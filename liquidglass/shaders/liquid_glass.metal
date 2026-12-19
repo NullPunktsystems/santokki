@@ -91,9 +91,11 @@ fragment float4 liquidGlassFragment(
     float uBevel = clamp(1.0 - edgeDist / max(u.optics.x, 1.0), 0.0, 1.0);
     float circleU = 1.0 - sqrt(max(0.0, 1.0 - uBevel * uBevel));
     float gradR = min(u.backdropAndShape.z * 1.5, min(u.rectOriginAndSize.z, u.rectOriginAndSize.w) * 0.5);
-    float tmpSD;
-    float2 smGrad;
-    evalSDF(in.localPx, u.rectOriginAndSize.zw, gradR, u.backdropAndShape.w, tmpSD, smGrad);
+    float2 smGrad = grad;
+    if (abs(gradR - u.backdropAndShape.z) > 0.5) {
+        float tmpSD;
+        evalSDF(in.localPx, u.rectOriginAndSize.zw, gradR, u.backdropAndShape.w, tmpSD, smGrad);
+    }
     float sinT = circleU * 0.88;
     float cosT = sqrt(max(0.0, 1.0 - sinT * sinT));
     float3 N = float3(smGrad * sinT, cosT);
@@ -118,7 +120,7 @@ fragment float4 liquidGlassFragment(
     float om = 1.0 - cosT;
     float om2 = om * om;
     float fresnel = u.lighting.x + (1.0 - u.lighting.x) * (om2 * om2 * om);
-    float rimWire = exp(-edgeDist / 1.15);
+    float rimWire = exp2(-edgeDist * 1.254517);
     float align = dot(smGrad, float2(-0.70710678, -0.70710678));
     float diagCatch = align > 0.0 ? align * sqrt(align) : (-align) * sqrt(-align) * 0.85;
     float gate = smoothstep(0.03, 0.72, rawLuma);
