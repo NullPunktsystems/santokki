@@ -106,6 +106,28 @@ func TestExternalImageOpRecord(t *testing.T) {
 	}
 }
 
+func TestExternalImageOpRecordDMABUFZeroAllocs(t *testing.T) {
+	ext := paint.NewExternalImageOp(paint.ExternalImageHandle{
+		Backend:        paint.ExternalBackendDMABUF,
+		DMABUFFD:       7,
+		DMABUFOffset:   512,
+		DMABUFFourCC:   0x34324241,
+		DMABUFModifier: 0x0100000000000002,
+		Size:           image.Pt(1920, 1080),
+		Stride:         1920 * 4,
+		Format:         paint.ExternalFormatRGBA8,
+		Generation:     1,
+	}, nil)
+	var o op.Ops
+	ext.Add(&o)
+	if allocs := testing.AllocsPerRun(100, func() {
+		o.Reset()
+		ext.Add(&o)
+	}); allocs != 0 {
+		t.Fatalf("DMABUF ExternalImageOp.Add allocs = %.1f, want 0", allocs)
+	}
+}
+
 func BenchmarkNewImageOpRGBA(b *testing.B) {
 	img := image.NewRGBA(image.Rect(0, 0, 1920, 1080))
 	var o op.Ops

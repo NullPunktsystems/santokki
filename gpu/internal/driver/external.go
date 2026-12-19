@@ -37,9 +37,12 @@ type ExternalTextureDesc struct {
 	VkImage      uint64
 	VkView       uint64
 	VkFormat     int32
-	VkLayout     int32
-	DMABUFFD     int
-	MTLTexture   uintptr
+	VkLayout       int32
+	DMABUFFD       int
+	DMABUFOffset   uint32
+	DMABUFFourCC   uint32
+	DMABUFModifier uint64
+	MTLTexture     uintptr
 	IOSurface    uintptr
 	D3D11Texture uintptr
 	DXGIHandle   uintptr
