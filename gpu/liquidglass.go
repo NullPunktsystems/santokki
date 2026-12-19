@@ -69,6 +69,47 @@ func PrepareLiquidGlassPass(origin, size, backdropSize image.Point, params liqui
 	}
 }
 
+// LiquidGlassFramePlan batches all GPU Dual-Kawase + Liquid Glass composite
+// passes for a single frame using reusable slices (0 allocs steady-state).
+type LiquidGlassFramePlan struct {
+	Backend      LiquidGlassBackend
+	ShaderSource string
+	BlurShader   string
+	BackdropSize image.Point
+	MaxBlurSize  image.Point
+	MaxBlurPass  int
+	Passes       []LiquidGlassPassSpec
+}
+
+// Reset clears the frame plan for the next frame while keeping backing capacity.
+func (p *LiquidGlassFramePlan) Reset(backend LiquidGlassBackend, backdropSize image.Point) {
+	p.Backend = backend
+	p.ShaderSource = LiquidGlassShaderSource(backend)
+	p.BlurShader = liquidglass.ShaderDualKawaseVulkanGLSL
+	p.BackdropSize = backdropSize
+	p.MaxBlurSize = image.Point{}
+	p.MaxBlurPass = 0
+	p.Passes = p.Passes[:0]
+}
+
+// Add appends a clamped Liquid Glass GPU draw pass to the frame plan.
+func (p *LiquidGlassFramePlan) Add(origin, size image.Point, params liquidglass.Params) {
+	spec := PrepareLiquidGlassPass(origin, size, p.BackdropSize, params)
+	if spec.Scissor.Empty() {
+		return
+	}
+	if spec.BlurPasses > p.MaxBlurPass {
+		p.MaxBlurPass = spec.BlurPasses
+	}
+	if spec.BlurHalfSize.X > p.MaxBlurSize.X {
+		p.MaxBlurSize.X = spec.BlurHalfSize.X
+	}
+	if spec.BlurHalfSize.Y > p.MaxBlurSize.Y {
+		p.MaxBlurSize.Y = spec.BlurHalfSize.Y
+	}
+	p.Passes = append(p.Passes, spec)
+}
+
 // RenderLiquidGlassFallback executes the 0-alloc CPU/reference Liquid Glass engine
 // when a GPU driver cannot sample the live swapchain backdrop directly.
 func RenderLiquidGlassFallback(engine *liquidglass.Engine, dst, backdrop *image.RGBA, origin, size image.Point, params liquidglass.Params) *image.RGBA {

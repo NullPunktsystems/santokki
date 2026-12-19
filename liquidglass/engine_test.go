@@ -154,9 +154,9 @@ func TestDualKawaseBlurReducesHighFrequencyEnergy(t *testing.T) {
 	t.Parallel()
 
 	bg := makeGridBackdrop(320, 180)
-	var b DualKawaseBlur
-	b1, _ := b.BlurRegion(bg, image.Rect(40, 20, 280, 160), 1)
-	b3, _ := b.BlurRegion(bg, image.Rect(40, 20, 280, 160), 3)
+	var b1Blur, b3Blur DualKawaseBlur
+	b1, _ := b1Blur.BlurRegion(bg, image.Rect(40, 20, 280, 160), 1)
+	b3, _ := b3Blur.BlurRegion(bg, image.Rect(40, 20, 280, 160), 3)
 
 	gradEnergy := func(img *image.RGBA) float64 {
 		w, h := img.Bounds().Dx(), img.Bounds().Dy()

@@ -61,8 +61,9 @@ type Params struct {
 
 // DefaultParams returns calibrated physically-inspired WWDC25-grade Liquid Glass
 // parameters for Precision Dark or Technical Daylight themes: crystal-clear
-// transmittance (~85-95% clear, light blur), 1.25x vibrancy, strong convex-lens
-// edge refraction (8-16px), and razor-sharp double-sided specular rim highlights.
+// transmittance (~91-96% clear, gentle optical blur), 1.24-1.28x vibrancy, deep
+// convex-lens meniscus edge refraction (24-32px bevel, 20-32px refractive pull),
+// and backdrop-lit adaptive specular rim highlights.
 func DefaultParams(dark, clear bool, tint color.NRGBA, radius float32) Params {
 	theme := ThemeTechnicalDaylight
 	if dark {
@@ -71,38 +72,40 @@ func DefaultParams(dark, clear bool, tint color.NRGBA, radius float32) Params {
 	if tint.A == 0 {
 		if dark {
 			if clear {
-				tint = color.NRGBA{R: 16, G: 20, B: 28, A: 14} // ~95% crystal clear, zero muddy gray
+				tint = color.NRGBA{R: 12, G: 14, B: 20, A: 10} // ~96% crystal clear, pure black on black
 			} else {
-				tint = color.NRGBA{R: 18, G: 22, B: 30, A: 28} // ~89% crystal clear light-blur glass
+				tint = color.NRGBA{R: 14, G: 16, B: 22, A: 22} // ~91% crystal clear soft-blur glass
 			}
 		} else {
 			if clear {
-				tint = color.NRGBA{R: 255, G: 255, B: 255, A: 18} // ~93% crystal clear
+				tint = color.NRGBA{R: 255, G: 255, B: 255, A: 14} // ~95% crystal clear
 			} else {
-				tint = color.NRGBA{R: 255, G: 255, B: 255, A: 42} // ~84% light-blur glass
+				tint = color.NRGBA{R: 255, G: 255, B: 255, A: 36} // ~86% soft daylight crystal
 			}
 		}
 	}
 	blurPasses := 1
-	bevel := float32(22.0)
-	thickness := float32(36.0)
-	disp := float32(0.045)
-	spec := float32(0.88)
-	vib := float32(1.22)
+	bevel := float32(28.0)
+	thickness := float32(54.0)
+	disp := float32(0.055)
+	spec := float32(0.95)
+	caustic := float32(0.06)
+	vib := float32(1.24)
 	if clear {
 		blurPasses = 0
-		bevel = 24.0
-		thickness = 40.0
-		disp = 0.055
-		spec = 0.95
-		vib = 1.26
+		bevel = 32.0
+		thickness = 62.0
+		disp = 0.065
+		spec = 1.00
+		vib = 1.28
 	}
 	if !dark {
 		spec *= 0.94
+		caustic = 0.09
 	}
 	return Params{
 		CornerRadius:     radius,
-		SquircleN:        3.0,
+		SquircleN:        4.0,
 		BevelWidth:       bevel,
 		Thickness:        thickness,
 		IOR:              1.50,
@@ -111,7 +114,7 @@ func DefaultParams(dark, clear bool, tint color.NRGBA, radius float32) Params {
 		Tint:             tint,
 		FresnelF0:        0.04,
 		SpecularStrength: spec,
-		CausticStrength:  0.05,
+		CausticStrength:  caustic,
 		Vibrancy:         vib,
 		Theme:            theme,
 	}
@@ -140,7 +143,7 @@ func (p Params) Sanitize(sz image.Point) Params {
 	maxR := minDim * 0.5
 	p.CornerRadius = clamp32(finite32(p.CornerRadius, 0), 0, maxR)
 	p.SquircleN = clamp32(finite32(p.SquircleN, 2.0), 2.0, 6.0)
-	p.BevelWidth = clamp32(finite32(p.BevelWidth, 16.0), 1.0, max(1.0, minDim*0.5))
+	p.BevelWidth = clamp32(finite32(p.BevelWidth, 16.0), 1.0, max(1.0, minDim*0.38))
 	p.Thickness = clamp32(finite32(p.Thickness, 18.0), 0.0, 128.0)
 	p.IOR = clamp32(finite32(p.IOR, 1.48), 1.0, 2.5)
 	p.Dispersion = clamp32(finite32(p.Dispersion, 0.0), 0.0, 0.25)

@@ -42,4 +42,12 @@ func TestPrepareLiquidGlassPassAndShaders(t *testing.T) {
 	if out == nil || out.Bounds().Dx() != 64 || out.Bounds().Dy() != 48 {
 		t.Fatalf("unexpected fallback output: %+v", out)
 	}
+
+	var plan LiquidGlassFramePlan
+	plan.Reset(LiquidGlassVulkan, image.Pt(1920, 1080))
+	plan.Add(image.Pt(100, 50), image.Pt(320, 900), p)
+	plan.Add(image.Pt(500, 100), image.Pt(400, 60), liquidglass.DefaultParams(true, true, color.NRGBA{}, 20))
+	if len(plan.Passes) != 2 || plan.MaxBlurPass != 1 || plan.MaxBlurSize.X <= 0 || plan.ShaderSource == "" {
+		t.Fatalf("unexpected GPU frame plan: %+v", plan)
+	}
 }

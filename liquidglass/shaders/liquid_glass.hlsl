@@ -28,6 +28,15 @@ void evalSDF(float2 localPx, float2 size, float radius, float squircleN, out flo
             grad = d > 1e-6 ? (s * q / d) : float2(0.0, 0.0);
             return;
         }
+        if (squircleN >= 3.99 && squircleN <= 4.01) {
+            float2 q2 = q * q;
+            float d = sqrt(sqrt(q2.x * q2.x + q2.y * q2.y));
+            sd = d - radius;
+            float2 g = q2 * q;
+            float gl = length(g);
+            grad = gl > 1e-6 ? (s * g / gl) : float2(0.0, 0.0);
+            return;
+        }
         float d = pow(pow(q.x, squircleN) + pow(q.y, squircleN), 1.0 / squircleN);
         sd = d - radius;
         float2 g = float2(pow(q.x, squircleN - 1.0), pow(q.y, squircleN - 1.0));
@@ -64,18 +73,25 @@ float4 PSMain(PSInput input) : SV_TARGET {
     }
 
     float edgeDist = max(-sd, 0.0);
+    float2 invBackdrop = 1.0 / max(uBackdropAndShape.xy, float2(1.0, 1.0));
+    float2 basePx = uRectOriginAndSize.xy + input.localPx;
+
+    if (edgeDist >= max(uOptics.x, 1.0) && cov >= 0.999) {
+        float3 bg = uBackdrop.Sample(uLinearSampler, saturate(basePx * invBackdrop)).rgb;
+        float luma = dot(bg, float3(0.2126, 0.7152, 0.0722));
+        bg = saturate(lerp(float3(luma, luma, luma), bg, uLighting.w));
+        return float4(lerp(bg, uTintRGBA.rgb, uTintRGBA.a), 1.0);
+    }
+
     float uBevel = saturate(1.0 - edgeDist / max(uOptics.x, 1.0));
     float circleU = 1.0 - sqrt(max(0.0, 1.0 - uBevel * uBevel));
     float gradR = min(uBackdropAndShape.z * 1.5, min(uRectOriginAndSize.z, uRectOriginAndSize.w) * 0.5);
     float tmpSD;
     float2 smGrad;
     evalSDF(input.localPx, uRectOriginAndSize.zw, gradR, uBackdropAndShape.w, tmpSD, smGrad);
-    float sinT = circleU * 0.86;
+    float sinT = circleU * 0.88;
     float cosT = sqrt(max(0.0, 1.0 - sinT * sinT));
     float3 N = float3(smGrad * sinT, cosT);
-
-    float2 invBackdrop = 1.0 / max(uBackdropAndShape.xy, float2(1.0, 1.0));
-    float2 basePx = uRectOriginAndSize.xy + input.localPx;
 
     float3 bg;
     if (uOptics.w > 1e-4 && uBevel > 1e-4) {
@@ -90,8 +106,8 @@ float4 PSMain(PSInput input) : SV_TARGET {
         bg = uBackdrop.Sample(uLinearSampler, saturate((basePx + offG) * invBackdrop)).rgb;
     }
 
-    float luma = dot(bg, float3(0.2126, 0.7152, 0.0722));
-    bg = saturate(lerp(float3(luma, luma, luma), bg, uLighting.w));
+    float rawLuma = dot(bg, float3(0.2126, 0.7152, 0.0722));
+    bg = saturate(lerp(float3(rawLuma, rawLuma, rawLuma), bg, uLighting.w));
     float3 tinted = lerp(bg, uTintRGBA.rgb, uTintRGBA.a);
 
     float om = 1.0 - cosT;
@@ -99,11 +115,14 @@ float4 PSMain(PSInput input) : SV_TARGET {
     float fresnel = uLighting.x + (1.0 - uLighting.x) * (om2 * om2 * om);
     float rimWire = exp(-edgeDist / 1.15);
     float align = dot(smGrad, float2(-0.70710678, -0.70710678));
-    float diagCatch = align > 0.0 ? pow(align, 1.4) : pow(-align, 1.6) * 0.85;
-    float spec = (0.18 + 0.82 * diagCatch) * rimWire * uLighting.y;
+    float diagCatch = align > 0.0 ? align * sqrt(align) : (-align) * sqrt(-align) * 0.85;
+    float gate = smoothstep(0.03, 0.72, rawLuma);
+    float rimAmb = (0.10 + 0.24 * diagCatch) * rimWire * uLighting.y;
+    float rimAdapt = ((0.68 + 0.55 * diagCatch) * uLighting.y + fresnel * 0.28) * rimWire;
+    float rimTotal = rimAmb + rimAdapt * gate;
     float caustic = uLighting.z * (4.0 * circleU * (1.0 - circleU)) * (0.5 - 0.5 * align);
 
-    float rimAdd = spec + fresnel * exp(-edgeDist / 1.25) * 0.28;
-    float3 col = saturate(tinted * (1.0 - caustic) + float3(rimAdd, rimAdd, rimAdd));
+    float3 baseCol = tinted * (1.0 - caustic);
+    float3 col = saturate(baseCol + rimTotal * lerp(float3(1.0, 1.0, 1.0), baseCol, 0.30));
     return float4(col * cov, cov);
 }

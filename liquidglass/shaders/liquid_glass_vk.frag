@@ -28,6 +28,15 @@ void evalSDF(vec2 localPx, vec2 size, float radius, float squircleN, out float s
             grad = d > 1e-6 ? (s * q / d) : vec2(0.0);
             return;
         }
+        if (squircleN >= 3.99 && squircleN <= 4.01) {
+            vec2 q2 = q * q;
+            float d = sqrt(sqrt(q2.x * q2.x + q2.y * q2.y));
+            sd = d - radius;
+            vec2 g = q2 * q;
+            float gl = length(g);
+            grad = gl > 1e-6 ? (s * g / gl) : vec2(0.0);
+            return;
+        }
         float d = pow(pow(q.x, squircleN) + pow(q.y, squircleN), 1.0 / squircleN);
         sd = d - radius;
         vec2 g = vec2(pow(q.x, squircleN - 1.0), pow(q.y, squircleN - 1.0));
@@ -78,18 +87,26 @@ void main() {
     float disp = u.optics.w;
 
     float edgeDist = max(-sd, 0.0);
+    vec2 invBackdrop = 1.0 / max(u.backdropAndShape.xy, vec2(1.0));
+    vec2 basePx = u.rectOriginAndSize.xy + vLocalPx;
+
+    // Fast flat-interior path: zero refraction, zero dispersion, zero rim math.
+    if (edgeDist >= bevelW && cov >= 0.999) {
+        vec3 bg = applyVibrancy(texture(uBackdrop, clamp(basePx * invBackdrop, 0.0, 1.0)).rgb, u.lighting.w);
+        vec3 tinted = mix(bg, u.tintRGBA.rgb, u.tintRGBA.a);
+        outColor = vec4(tinted, 1.0);
+        return;
+    }
+
     float uBevel = clamp(1.0 - edgeDist / bevelW, 0.0, 1.0);
     float circleU = 1.0 - sqrt(max(0.0, 1.0 - uBevel * uBevel));
     float gradR = min(radius * 1.5, min(size.x, size.y) * 0.5);
     float tmpSD;
     vec2 smGrad;
     evalSDF(vLocalPx, size, gradR, squircleN, tmpSD, smGrad);
-    float sinT = circleU * 0.86;
+    float sinT = circleU * 0.88;
     float cosT = sqrt(max(0.0, 1.0 - sinT * sinT));
     vec3 N = vec3(smGrad * sinT, cosT);
-
-    vec2 invBackdrop = 1.0 / max(u.backdropAndShape.xy, vec2(1.0));
-    vec2 basePx = u.rectOriginAndSize.xy + vLocalPx;
 
     vec3 bg;
     if (disp > 1e-4 && uBevel > 1e-4) {
@@ -104,21 +121,26 @@ void main() {
         bg = texture(uBackdrop, clamp((basePx + offG) * invBackdrop, 0.0, 1.0)).rgb;
     }
 
+    float rawLuma = dot(bg, vec3(0.2126, 0.7152, 0.0722));
     bg = applyVibrancy(bg, u.lighting.w);
     vec3 tinted = mix(bg, u.tintRGBA.rgb, u.tintRGBA.a);
 
-    // Schlick Fresnel + razor-sharp ~1.15px luminous double-sided perimeter rim wire.
+    // Schlick Fresnel + backdrop-lit adaptive ~1.15px specular rim wire.
     float om = 1.0 - cosT;
     float om2 = om * om;
     float fresnel = u.lighting.x + (1.0 - u.lighting.x) * (om2 * om2 * om);
 
     float rimWire = exp(-edgeDist / 1.15);
     float align = dot(smGrad, vec2(-0.70710678, -0.70710678));
-    float diagCatch = align > 0.0 ? pow(align, 1.4) : pow(-align, 1.6) * 0.85;
-    float spec = (0.18 + 0.82 * diagCatch) * rimWire * u.lighting.y;
+    float diagCatch = align > 0.0 ? align * sqrt(align) : (-align) * sqrt(-align) * 0.85;
+    float gate = smoothstep(0.03, 0.72, rawLuma);
+    float rimAmb = (0.10 + 0.24 * diagCatch) * rimWire * u.lighting.y;
+    float rimAdapt = ((0.68 + 0.55 * diagCatch) * u.lighting.y + fresnel * 0.28) * rimWire;
+    float rimTotal = rimAmb + rimAdapt * gate;
     float caustic = u.lighting.z * (4.0 * circleU * (1.0 - circleU)) * (0.5 - 0.5 * align);
 
-    vec3 col = tinted * (1.0 - caustic) + vec3(spec + fresnel * exp(-edgeDist / 1.25) * 0.28);
-    col = clamp(col, 0.0, 1.0);
+    vec3 baseCol = tinted * (1.0 - caustic);
+    vec3 rimTint = mix(vec3(1.0), baseCol, 0.30);
+    vec3 col = clamp(baseCol + rimTotal * rimTint, 0.0, 1.0);
     outColor = vec4(col * cov, cov);
 }
