@@ -57,38 +57,42 @@ func (e EditorStyle) Layout(gtx layout.Context) layout.Dimensions {
 	textColorMacro := op.Record(gtx.Ops)
 	paint.ColorOp{Color: e.Color}.Add(gtx.Ops)
 	textColor := textColorMacro.Stop()
-	hintColorMacro := op.Record(gtx.Ops)
-	paint.ColorOp{Color: e.HintColor}.Add(gtx.Ops)
-	hintColor := hintColorMacro.Stop()
 	selectionColorMacro := op.Record(gtx.Ops)
 	paint.ColorOp{Color: blendDisabledColor(!gtx.Enabled(), e.SelectionColor)}.Add(gtx.Ops)
 	selectionColor := selectionColorMacro.Stop()
+	var call op.CallOp
+	hasHint := e.Hint != ""
+	if hasHint {
+		hintColorMacro := op.Record(gtx.Ops)
+		paint.ColorOp{Color: e.HintColor}.Add(gtx.Ops)
+		hintColor := hintColorMacro.Stop()
 
-	var maxlines int
-	if e.Editor.SingleLine {
-		maxlines = 1
-	}
+		var maxlines int
+		if e.Editor.SingleLine {
+			maxlines = 1
+		}
 
-	macro := op.Record(gtx.Ops)
-	tl := widget.Label{
-		Alignment:       e.Editor.Alignment,
-		MaxLines:        maxlines,
-		LineHeight:      e.LineHeight,
-		LineHeightScale: e.LineHeightScale,
-	}
-	dims := tl.Layout(gtx, e.shaper, e.Font, e.TextSize, e.Hint, hintColor)
-	call := macro.Stop()
+		macro := op.Record(gtx.Ops)
+		tl := widget.Label{
+			Alignment:       e.Editor.Alignment,
+			MaxLines:        maxlines,
+			LineHeight:      e.LineHeight,
+			LineHeightScale: e.LineHeightScale,
+		}
+		dims := tl.Layout(gtx, e.shaper, e.Font, e.TextSize, e.Hint, hintColor)
+		call = macro.Stop()
 
-	if w := dims.Size.X; gtx.Constraints.Min.X < w {
-		gtx.Constraints.Min.X = w
-	}
-	if h := dims.Size.Y; gtx.Constraints.Min.Y < h {
-		gtx.Constraints.Min.Y = h
+		if w := dims.Size.X; gtx.Constraints.Min.X < w {
+			gtx.Constraints.Min.X = w
+		}
+		if h := dims.Size.Y; gtx.Constraints.Min.Y < h {
+			gtx.Constraints.Min.Y = h
+		}
 	}
 	e.Editor.LineHeight = e.LineHeight
 	e.Editor.LineHeightScale = e.LineHeightScale
-	dims = e.Editor.Layout(gtx, e.shaper, e.Font, e.TextSize, textColor, selectionColor)
-	if e.Editor.Len() == 0 {
+	dims := e.Editor.Layout(gtx, e.shaper, e.Font, e.TextSize, textColor, selectionColor)
+	if hasHint && e.Editor.Len() == 0 {
 		call.Add(gtx.Ops)
 	}
 	return dims

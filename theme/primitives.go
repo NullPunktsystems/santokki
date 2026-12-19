@@ -191,3 +191,53 @@ func clampRadius(gtx layout.Context, radius unit.Dp) int {
 	}
 	return gtx.Dp(radius)
 }
+
+// Divider renders a crisp 1px industrial hairline along axis (Horizontal draws a
+// 1px-tall full-width rule; Vertical draws a 1px-wide full-height rule).
+func Divider(gtx layout.Context, axis layout.Axis, col color.NRGBA) layout.Dimensions {
+	if col.A == 0 {
+		return layout.Dimensions{}
+	}
+	var sz image.Point
+	if axis == layout.Horizontal {
+		sz = image.Pt(gtx.Constraints.Max.X, 1)
+	} else {
+		sz = image.Pt(1, gtx.Constraints.Max.Y)
+	}
+	if sz.X <= 0 || sz.Y <= 0 {
+		return layout.Dimensions{}
+	}
+	paint.FillShape(gtx.Ops, col, clip.Rect{Max: sz}.Op())
+	return layout.Dimensions{Size: sz}
+}
+
+// FocusRing strokes a crisp 1px industrial focus bezel around rect with a
+// radius clamped to [0, 2dp].
+func FocusRing(gtx layout.Context, rect image.Rectangle, radius unit.Dp, col color.NRGBA) {
+	BorderedRect(gtx, rect, radius, 1, color.NRGBA{}, col)
+}
+
+// StatusBadge renders a compact machined inline badge (1dp radius, >=12sp text)
+// with optical vertical centering inside height h.
+func StatusBadge(gtx layout.Context, th *Theme, height unit.Dp, txt string, bg, fg color.NRGBA) layout.Dimensions {
+	h := gtx.Dp(height)
+	if h < 18 {
+		h = 18
+	}
+	padX := gtx.Dp(6)
+	lbl := Label(th, txt)
+	lbl.Color = fg
+	macro := op.Record(gtx.Ops)
+	mgtx := gtx
+	mgtx.Constraints.Min = image.Point{}
+	mgtx.Constraints.Max.Y = h
+	ldims := CenteredLabel(mgtx, th, h, layout.Center, lbl)
+	call := macro.Stop()
+
+	sz := image.Pt(ldims.Size.X+padX*2, h)
+	FillRect(gtx, image.Rectangle{Max: sz}, RadiusTight, bg)
+	st := op.Offset(image.Pt(padX, 0)).Push(gtx.Ops)
+	call.Add(gtx.Ops)
+	st.Pop()
+	return layout.Dimensions{Size: sz, Baseline: ldims.Baseline}
+}

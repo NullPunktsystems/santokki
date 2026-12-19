@@ -38,7 +38,8 @@ func (l *lru[K, V]) Get(k K) (V, bool) {
 	return v, false
 }
 
-// Put inserts the given value with the given key, evicting old
+// Put inserts the given value with the given key, updating in place if k
+// already exists (avoiding orphaned linked-list nodes) and evicting old
 // cache entries if necessary.
 func (l *lru[K, V]) Put(k K, v V) {
 	if l.m == nil {
@@ -47,6 +48,12 @@ func (l *lru[K, V]) Put(k K, v V) {
 		l.tail = new(entry[K, V])
 		l.head.prev = l.tail
 		l.tail.next = l.head
+	}
+	if existing, ok := l.m[k]; ok {
+		existing.v = v
+		l.remove(existing)
+		l.insert(existing)
+		return
 	}
 	val := &entry[K, V]{key: k, v: v}
 	l.m[k] = val
