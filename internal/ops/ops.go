@@ -215,17 +215,19 @@ func Reserve(o *Ops, dataCap, refsCap int) {
 	}
 }
 
-func growData(o *Ops, n int) []byte {
+func growDataRaw(o *Ops, n int) []byte {
 	oldLen := len(o.data)
 	newLen := oldLen + n
 	if cap(o.data) >= newLen {
 		o.data = o.data[:newLen]
-		out := o.data[oldLen:newLen]
-		clear(out)
-		return out
+		return o.data[oldLen:newLen]
 	}
 	o.data = slices.Grow(o.data, n)[:newLen]
-	out := o.data[oldLen:newLen]
+	return o.data[oldLen:newLen]
+}
+
+func growData(o *Ops, n int) []byte {
+	out := growDataRaw(o, n)
 	clear(out)
 	return out
 }
@@ -235,6 +237,15 @@ func Write(o *Ops, n int) []byte {
 		panic("cannot mix multi ops with single ones")
 	}
 	return growData(o, n)
+}
+
+// WriteRaw reserves n bytes in o.data without zero-clearing them.
+// Callers MUST overwrite every byte in the returned slice.
+func WriteRaw(o *Ops, n int) []byte {
+	if o.multipOp {
+		panic("cannot mix multi ops with single ones")
+	}
+	return growDataRaw(o, n)
 }
 
 func BeginMulti(o *Ops) {

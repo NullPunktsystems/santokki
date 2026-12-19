@@ -91,7 +91,7 @@ func (p Op) add(o *op.Ops) {
 		bo.PutUint32(data[1:], math.Float32bits(p.width))
 	}
 
-	data := ops.Write(&o.Internal, ops.TypeClipLen)
+	data := ops.WriteRaw(&o.Internal, ops.TypeClipLen)
 	data[0] = byte(ops.TypeClip)
 	bo.PutUint32(data[1:], uint32(bounds.Min.X))
 	bo.PutUint32(data[5:], uint32(bounds.Min.Y))
@@ -99,13 +99,15 @@ func (p Op) add(o *op.Ops) {
 	bo.PutUint32(data[13:], uint32(bounds.Max.Y))
 	if p.outline {
 		data[17] = byte(1)
+	} else {
+		data[17] = 0
 	}
 	data[18] = byte(path.shape)
 }
 
 func (s Stack) Pop() {
 	ops.PopOp(s.ops, ops.ClipStack, s.id, s.macroID)
-	data := ops.Write(s.ops, ops.TypePopClipLen)
+	data := ops.WriteRaw(s.ops, ops.TypePopClipLen)
 	data[0] = byte(ops.TypePopClip)
 }
 

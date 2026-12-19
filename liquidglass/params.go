@@ -120,6 +120,27 @@ func DefaultParams(dark, clear bool, tint color.NRGBA, radius float32) Params {
 	}
 }
 
+// AdaptiveParams returns optical Liquid Glass parameters tuned for a measured
+// backdrop luminance in [0..1] (0 = pure black, 1 = bright daylight), adapting
+// specular catchlights, rim chromatic dispersion, and smoked/clear absorption
+// cleanly for both Precision Dark and Technical Daylight themes.
+func AdaptiveParams(dark bool, backdropLuma, radius float32) Params {
+	luma := clamp32(finite32(backdropLuma, 0.5), 0, 1)
+	p := DefaultParams(dark, false, color.NRGBA{}, radius)
+	if dark {
+		// On darker backdrops keep absorption minimal and sharpen rim specular;
+		// on bright colorful backdrops slightly deepen smoked contrast for legibility.
+		p.Tint.A = uint8(12 + luma*20)
+		p.SpecularStrength = clamp32(0.88+0.24*(1-luma), 0.7, 1.2)
+		p.Dispersion = clamp32(0.052+0.018*luma, 0.04, 0.08)
+	} else {
+		p.Tint.A = uint8(18 + (1-luma)*22)
+		p.SpecularStrength = clamp32(0.84+0.22*luma, 0.7, 1.15)
+		p.Dispersion = clamp32(0.048+0.016*(1-luma), 0.04, 0.075)
+	}
+	return p
+}
+
 func finite32(v, fallback float32) float32 {
 	if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
 		return fallback

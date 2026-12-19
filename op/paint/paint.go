@@ -124,7 +124,7 @@ func (i ImageOp) Add(o *op.Ops) {
 }
 
 func (c ColorOp) Add(o *op.Ops) {
-	data := ops.Write(&o.Internal, ops.TypeColorLen)
+	data := ops.WriteRaw(&o.Internal, ops.TypeColorLen)
 	data[0] = byte(ops.TypeColor)
 	data[1] = c.Color.R
 	data[2] = c.Color.G
@@ -153,23 +153,29 @@ func (c LinearGradientOp) Add(o *op.Ops) {
 }
 
 func (d PaintOp) Add(o *op.Ops) {
-	data := ops.Write(&o.Internal, ops.TypePaintLen)
+	data := ops.WriteRaw(&o.Internal, ops.TypePaintLen)
 	data[0] = byte(ops.TypePaint)
 }
 
 // FillShape fills the clip shape with a color.
-func FillShape(ops *op.Ops, c color.NRGBA, shape clip.Op) {
-	defer shape.Push(ops).Pop()
-	Fill(ops, c)
+func FillShape(o *op.Ops, c color.NRGBA, shape clip.Op) {
+	st := shape.Push(o)
+	Fill(o, c)
+	st.Pop()
 }
 
 // Fill paints an infinitely large plane with the provided color. It
 // is intended to be used with a clip.Op already in place to limit
 // the painted area. Use FillShape unless you need to paint several
 // times within the same clip.Op.
-func Fill(ops *op.Ops, c color.NRGBA) {
-	ColorOp{Color: c}.Add(ops)
-	PaintOp{}.Add(ops)
+func Fill(o *op.Ops, c color.NRGBA) {
+	data := ops.WriteRaw(&o.Internal, ops.TypeColorLen+ops.TypePaintLen)
+	data[0] = byte(ops.TypeColor)
+	data[1] = c.R
+	data[2] = c.G
+	data[3] = c.B
+	data[4] = c.A
+	data[5] = byte(ops.TypePaint)
 }
 
 // PushOpacity creates a drawing layer with an opacity in the range [0;1].
