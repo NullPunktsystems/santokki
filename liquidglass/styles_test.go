@@ -43,3 +43,38 @@ func TestAllSevenStylePresets(t *testing.T) {
 		t.Fatalf("StyleTinted did not preserve accent RGB: got %+v", pt.Tint)
 	}
 }
+
+func TestCapsuleCircleContinuityAndConvexDomeProfile(t *testing.T) {
+	t.Parallel()
+
+	// Circular droplet buttons and full-height stadium pills must blend SquircleN
+	// to 2.0 (true Euclidean circle/capsule) and scale Thickness proportionally
+	// when BevelWidth is clamped to widget bounds.
+	raw := ParamsForStyle(StyleClear, false, 0.45, 36)
+	raw.BevelWidth = 44
+	raw.Thickness = 88
+	sanCircle := raw.Sanitize(image.Pt(60, 60))
+	if sanCircle.SquircleN != 2.0 {
+		t.Fatalf("circular button SquircleN = %v, want 2.0", sanCircle.SquircleN)
+	}
+	if sanCircle.Thickness >= raw.Thickness {
+		t.Fatalf("expected proportional Thickness scaling on compact circle, got %v", sanCircle.Thickness)
+	}
+
+	// Rectangular card with moderate corner radius preserves SquircleN = 4.0.
+	sanCard := raw.Sanitize(image.Pt(400, 260))
+	if sanCard.SquircleN != 4.0 {
+		t.Fatalf("rectangular card SquircleN = %v, want 4.0", sanCard.SquircleN)
+	}
+
+	// C2 convex dome must join flat center seamlessly at edgeDist == BevelWidth
+	// while delivering active convex lens tilt at mid-bevel (u = 0.5).
+	nx0, ny0, nz0, u0, _, _, _ := EvalBevelOptics(-sanCard.BevelWidth, 1, 0, sanCard)
+	if nx0 != 0 || ny0 != 0 || nz0 != 1 || u0 != 0 {
+		t.Fatalf("expected seamless flat join at inner bevel boundary, got N=(%v,%v,%v) u=%v", nx0, ny0, nz0, u0)
+	}
+	nxMid, _, nzMid, uMid, _, _, _ := EvalBevelOptics(-sanCard.BevelWidth*0.5, 1, 0, sanCard)
+	if nxMid < 0.30 || nzMid >= 0.96 || uMid < 0.49 || uMid > 0.51 {
+		t.Fatalf("expected full convex mid-dome tilt at u=0.5, got nx=%v nz=%v u=%v", nxMid, nzMid, uMid)
+	}
+}

@@ -83,159 +83,162 @@ func ParamsForTintedStyle(style StylePreset, accent color.NRGBA, dark bool, back
 	}
 	switch style {
 	case StyleClear:
-		// iOS 26 crystal water-droplet lens: 0 blur, deep 44px convex meniscus refraction,
-		// bright glossy 3D dual-angle rim, vivid 1.45x color lift.
-		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 14}
+		// WWDC25 / iOS 26 convex water-droplet crystal lens: 0 blur, continuous C2
+		// radial lens magnification across a 44px meniscus dome, luminous internal
+		// caustic focus, Schlick Fresnel sheen, and dual opposing rim catchlights.
+		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 12}
 		if dark {
-			tint = color.NRGBA{R: 16, G: 20, B: 28, A: 10}
+			tint = color.NRGBA{R: 16, G: 20, B: 28, A: 8}
 		}
 		return Params{
 			CornerRadius:     radius,
 			SquircleN:        4.0,
 			BevelWidth:       44.0,
-			Thickness:        115.0,
+			Thickness:        74.0,
 			IOR:              1.56,
-			Dispersion:       0.085,
+			Dispersion:       0.068,
 			BlurPasses:       0,
 			Tint:             tint,
-			FresnelF0:        0.05,
-			SpecularStrength: clamp32(1.22+0.18*(1-luma), 1.05, 1.45),
-			CausticStrength:  0.14,
-			Vibrancy:         1.45,
+			FresnelF0:        0.058,
+			SpecularStrength: clamp32(1.26+0.18*(1-luma), 1.08, 1.46),
+			CausticStrength:  0.17,
+			Vibrancy:         1.40,
 			Theme:            theme,
 		}
 
 	case StyleFrosted:
-		// Heavy creamy satin cloud diffusion (5-pass optical Kawase blur like
-		// iOS Biological Age card), soft warm sheen, velvety legibility.
-		tint := color.NRGBA{R: 255, G: 248, B: 240, A: uint8(62 + (1-luma)*22)}
+		// Silky subsurface satin frost (5-pass Dual-Kawase cloud diffusion like the
+		// Biological Age card): luminous warm-ivory pearlescent scatter that blooms
+		// underlying golden/sky hues (1.44x vibrancy) instead of grey muddiness.
+		tint := color.NRGBA{R: 255, G: 251, B: 245, A: uint8(46 + (1-luma)*20)}
 		if dark {
-			tint = color.NRGBA{R: 34, G: 32, B: 38, A: uint8(58 + luma*24)}
+			tint = color.NRGBA{R: 244, G: 236, B: 226, A: uint8(22 + luma*14)}
 		}
 		return Params{
 			CornerRadius:     radius,
 			SquircleN:        4.0,
-			BevelWidth:       34.0,
-			Thickness:        68.0,
-			IOR:              1.48,
-			Dispersion:       0.030,
+			BevelWidth:       36.0,
+			Thickness:        46.0,
+			IOR:              1.49,
+			Dispersion:       0.024,
 			BlurPasses:       5,
 			Tint:             tint,
-			FresnelF0:        0.04,
-			SpecularStrength: 1.05,
-			CausticStrength:  0.10,
-			Vibrancy:         1.32,
+			FresnelF0:        0.068,
+			SpecularStrength: 1.06,
+			CausticStrength:  0.13,
+			Vibrancy:         1.44,
 			Theme:            theme,
 		}
 
 	case StyleDarkObsidian:
-		// Deep smoked black crystal (65% obsidian interior) with blazing
-		// fiber-optic neon rim bleed + razor-bright specular edge (Hoy / Card ref).
+		// Deep volcanic smoked black crystal (~70% obsidian interior) with blazing
+		// fiber-optic neon/ribbon meniscus bleed + razor-crisp metallic catchlight
+		// (Credit Card & Hoy for Mac reference).
 		return Params{
 			CornerRadius:     radius,
 			SquircleN:        4.0,
-			BevelWidth:       42.0,
-			Thickness:        98.0,
+			BevelWidth:       40.0,
+			Thickness:        56.0,
 			IOR:              1.56,
-			Dispersion:       0.090,
+			Dispersion:       0.075,
 			BlurPasses:       2,
-			Tint:             color.NRGBA{R: 8, G: 9, B: 13, A: uint8(148 + luma*32)},
-			FresnelF0:        0.06,
-			SpecularStrength: clamp32(1.32+0.20*(1-luma), 1.15, 1.55),
-			CausticStrength:  0.16,
-			Vibrancy:         1.55,
+			Tint:             color.NRGBA{R: 7, G: 8, B: 12, A: uint8(166 + luma*28)},
+			FresnelF0:        0.065,
+			SpecularStrength: clamp32(1.34+0.20*(1-luma), 1.16, 1.56),
+			CausticStrength:  0.18,
+			Vibrancy:         1.62,
 			Theme:            ThemePrecisionDark,
 		}
 
 	case StyleTinted:
-		// Rich jewel-toned translucent colored glass infusing refracted light.
+		// Jewel-toned translucent dichroic colored crystal infusing refracted light.
 		if accent.A == 0 {
 			accent = color.NRGBA{R: 0xE8, G: 0x6F, B: 0x3A, A: 0xFF}
 		}
-		a := uint8(92 + luma*24)
+		a := uint8(70 + luma*20)
 		if !dark {
-			a = uint8(82 + (1-luma)*22)
+			a = uint8(64 + (1-luma)*18)
 		}
 		return Params{
 			CornerRadius:     radius,
 			SquircleN:        4.0,
-			BevelWidth:       38.0,
-			Thickness:        86.0,
+			BevelWidth:       36.0,
+			Thickness:        50.0,
 			IOR:              1.52,
-			Dispersion:       0.065,
+			Dispersion:       0.058,
 			BlurPasses:       2,
 			Tint:             color.NRGBA{R: accent.R, G: accent.G, B: accent.B, A: a},
-			FresnelF0:        0.05,
+			FresnelF0:        0.055,
 			SpecularStrength: 1.18,
-			CausticStrength:  0.12,
-			Vibrancy:         1.60,
+			CausticStrength:  0.15,
+			Vibrancy:         1.56,
 			Theme:            theme,
 		}
 
 	case StylePrism:
-		// Dramatic chromatic rainbow dispersion hero lens (IOR 1.82, wide RGB split).
-		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 12}
+		// High-dispersion optical flint prism lens (IOR 1.78, continuous RGB spectrum).
+		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 10}
 		if dark {
-			tint = color.NRGBA{R: 12, G: 14, B: 22, A: 12}
+			tint = color.NRGBA{R: 12, G: 15, B: 24, A: 10}
 		}
 		return Params{
 			CornerRadius:     radius,
 			SquircleN:        4.0,
-			BevelWidth:       50.0,
-			Thickness:        145.0,
-			IOR:              1.82,
-			Dispersion:       0.320,
+			BevelWidth:       46.0,
+			Thickness:        68.0,
+			IOR:              1.78,
+			Dispersion:       0.280,
 			BlurPasses:       0,
 			Tint:             tint,
-			FresnelF0:        0.08,
-			SpecularStrength: 1.42,
-			CausticStrength:  0.18,
-			Vibrancy:         1.50,
+			FresnelF0:        0.080,
+			SpecularStrength: 1.40,
+			CausticStrength:  0.20,
+			Vibrancy:         1.48,
 			Theme:            theme,
 		}
 
 	case StyleUltraThin:
-		// Gossamer VisionOS HUD veil: delicate 10px micro-bevel, crisp 1px ring.
-		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 20}
+		// Gossamer spatial HUD veil: delicate 11px micro-meniscus, featherlight 1-pass mist.
+		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 22}
 		if dark {
-			tint = color.NRGBA{R: 18, G: 20, B: 24, A: 26}
+			tint = color.NRGBA{R: 20, G: 24, B: 32, A: 24}
 		}
 		return Params{
-			CornerRadius:     min(radius, 12.0),
-			SquircleN:        2.0,
-			BevelWidth:       10.0,
-			Thickness:        22.0,
-			IOR:              1.45,
-			Dispersion:       0.025,
+			CornerRadius:     min(radius, 14.0),
+			SquircleN:        3.0,
+			BevelWidth:       11.0,
+			Thickness:        15.0,
+			IOR:              1.46,
+			Dispersion:       0.022,
 			BlurPasses:       1,
 			Tint:             tint,
-			FresnelF0:        0.04,
-			SpecularStrength: 0.92,
-			CausticStrength:  0.04,
-			Vibrancy:         1.20,
+			FresnelF0:        0.045,
+			SpecularStrength: 0.96,
+			CausticStrength:  0.06,
+			Vibrancy:         1.24,
 			Theme:            theme,
 		}
 
 	case StyleIndustrial:
-		// Nullpunkt Precision CAD smoked-quartz glass: strict 2-3px sharp corner
-		// ceiling, laser-crisp 1px specular hairline, clean high-contrast legibility.
-		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 108}
+		// Precision CAD machined smoked-quartz instrument panel: strict <=2px chamfer,
+		// tight 7px CNC bevel, laser-crisp 1px specular hairline, effortless legibility.
+		tint := color.NRGBA{R: 248, G: 250, B: 252, A: 118}
 		if dark {
-			tint = color.NRGBA{R: 0x1A, G: 0x1C, B: 0x1E, A: 124}
+			tint = color.NRGBA{R: 0x16, G: 0x19, B: 0x1F, A: 134}
 		}
 		return Params{
 			CornerRadius:     clamp32(radius, 0, 2),
 			SquircleN:        2.0,
-			BevelWidth:       8.0,
-			Thickness:        14.0,
-			IOR:              1.46,
-			Dispersion:       0.015,
-			BlurPasses:       1,
+			BevelWidth:       7.0,
+			Thickness:        10.0,
+			IOR:              1.47,
+			Dispersion:       0.014,
+			BlurPasses:       2,
 			Tint:             tint,
-			FresnelF0:        0.04,
-			SpecularStrength: 0.88,
-			CausticStrength:  0.03,
-			Vibrancy:         1.12,
+			FresnelF0:        0.042,
+			SpecularStrength: 0.94,
+			CausticStrength:  0.05,
+			Vibrancy:         1.16,
 			Theme:            theme,
 		}
 
