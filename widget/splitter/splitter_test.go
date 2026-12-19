@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Unlicense OR MIT
+// SPDX-License-Identifier: Apache-2.0
 
 package splitter
 
@@ -16,7 +16,7 @@ import (
 	"github.com/NullPunktsystems/santokki/unit"
 )
 
-func TestSplitHorizontalAndVerticalMinClamp(t *testing.T) {
+func TestSplitHorizontalAndVerticalMinMaxClamp(t *testing.T) {
 	t.Parallel()
 
 	s := New(layout.Horizontal, 0.05)
@@ -48,7 +48,21 @@ func TestSplitHorizontalAndVerticalMinClamp(t *testing.T) {
 		t.Fatalf("clamped horizontal panes = (%v, %v), want (150, 850)", gotFirst, gotSecond)
 	}
 
-	// NaN / Inf sanitization
+	// Explicit MinRatio / MaxRatio clamping.
+	s.MinFirst = 0
+	s.MinSecond = 0
+	s.MinRatio = 0.25
+	s.MaxRatio = 0.75
+	s.SetRatio(0.10)
+	if s.Ratio != 0.25 {
+		t.Fatalf("MinRatio clamp = %v, want 0.25", s.Ratio)
+	}
+	s.SetRatio(0.95)
+	if s.Ratio != 0.75 {
+		t.Fatalf("MaxRatio clamp = %v, want 0.75", s.Ratio)
+	}
+
+	// NaN / Inf sanitization respects bounds.
 	s.SetRatio(float32(math.NaN()))
 	if s.Ratio != 0.5 {
 		t.Fatalf("NaN ratio = %v, want 0.5", s.Ratio)
@@ -58,11 +72,12 @@ func TestSplitHorizontalAndVerticalMinClamp(t *testing.T) {
 		t.Fatalf("+Inf ratio = %v, want 0.5", s.Ratio)
 	}
 
-	// Vertical axis
+	// Vertical axis with pixel + ratio clamping.
 	sv := New(layout.Vertical, 0.95)
 	sv.Bar = 8
 	sv.MinFirst = 100
 	sv.MinSecond = 150
+	sv.MaxRatio = 0.65
 	ops.Reset()
 	gtx.Constraints = layout.Constraints{Max: image.Pt(800, 508)}
 	sv.Layout(gtx,
@@ -76,18 +91,20 @@ func TestSplitHorizontalAndVerticalMinClamp(t *testing.T) {
 		},
 		nil,
 	)
-	if gotFirst.Y != 350 || gotSecond.Y != 150 {
-		t.Fatalf("clamped vertical panes = (%v, %v), want (350, 150)", gotFirst, gotSecond)
+	if gotFirst.Y != 325 || gotSecond.Y != 175 {
+		t.Fatalf("clamped vertical panes = (%v, %v), want (325, 175)", gotFirst, gotSecond)
 	}
 }
 
-func TestSplitDragAndDoubleClickReset(t *testing.T) {
+func TestSplitHoverActiveDragAndDoubleClickReset(t *testing.T) {
 	t.Parallel()
 
 	var r input.Router
 	var ops op.Ops
 	s := New(layout.Horizontal, 0.5)
 	s.DefaultRatio = 0.5
+	s.MinRatio = 0.2
+	s.MaxRatio = 0.8
 	s.Bar = 6
 
 	noop := func(gtx layout.Context) layout.Dimensions {
@@ -104,25 +121,45 @@ func TestSplitDragAndDoubleClickReset(t *testing.T) {
 			Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
 			Constraints: layout.Constraints{Max: image.Pt(1006, 600)},
 		}
-		s.Layout(gtx, noop, noop, noop)
+		// Pass nil handle to exercise built-in hover/active handle drawing.
+		s.Layout(gtx, noop, noop, nil)
 		r.Frame(&ops)
 	}
 
 	// Initial frame registers hit area at X=[500..506].
 	frame(t0)
+	if s.State() != HandleIdle {
+		t.Fatalf("initial state = %v, want Idle", s.State())
+	}
 
-	// Drag bar +100px right -> ratio ~0.6 (input.Router turns Move+ButtonPrimary into Drag).
+	// Hover over divider handle.
+	r.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: f32.Pt(503, 300), PointerID: 1})
+	frame(t0.Add(8 * time.Millisecond))
+	if s.State() != HandleHovered || !s.Hovered() {
+		t.Fatalf("hovered state = %v (Hovered=%v), want Hovered", s.State(), s.Hovered())
+	}
+
+	// Press and drag +100px right -> Active state, ratio ~0.6.
 	r.Queue(
 		pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(503, 300), PointerID: 1},
 		pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(603, 300), PointerID: 1},
-		pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: f32.Pt(603, 300), PointerID: 1},
 	)
 	frame(t0.Add(16 * time.Millisecond))
+	if s.State() != HandleActive || !s.Dragging() {
+		t.Fatalf("active drag state = %v (Dragging=%v), want Active", s.State(), s.Dragging())
+	}
 	if math.Abs(float64(s.Ratio-0.6)) > 0.01 {
 		t.Fatalf("after +100px drag Ratio = %.3f, want ~0.600", s.Ratio)
 	}
 
-	// Double-click at new bar position (X=603) within 350ms resets to DefaultRatio (0.5).
+	// Release drag.
+	r.Queue(pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: f32.Pt(603, 300), PointerID: 1})
+	frame(t0.Add(24 * time.Millisecond))
+	if s.Dragging() {
+		t.Fatalf("expected Dragging=false after Release")
+	}
+
+	// Double-click at new bar position (X=603) within 350ms snaps back to DefaultRatio (0.5).
 	r.Queue(
 		pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(603, 300), PointerID: 2},
 		pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: f32.Pt(603, 300), PointerID: 2},
@@ -142,6 +179,8 @@ func TestSplitZeroAllocsSteadyState(t *testing.T) {
 	s := New(layout.Horizontal, 0.35)
 	s.MinFirst = 120
 	s.MinSecond = 120
+	s.MinRatio = 0.15
+	s.MaxRatio = 0.85
 
 	var ops op.Ops
 	ops.Reserve(4096, 16)
@@ -153,11 +192,12 @@ func TestSplitZeroAllocsSteadyState(t *testing.T) {
 		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
 		Constraints: layout.Constraints{Max: image.Pt(1280, 720)},
 	}
-	s.Layout(gtx, noop, noop, noop)
+	// Exercise built-in default handle chrome (handle == nil).
+	s.Layout(gtx, noop, noop, nil)
 
 	allocs := testing.AllocsPerRun(100, func() {
 		ops.Reset()
-		s.Layout(gtx, noop, noop, noop)
+		s.Layout(gtx, noop, noop, nil)
 	})
 	if allocs != 0 {
 		t.Fatalf("splitter steady-state Layout allocs/op = %.1f, want 0", allocs)
@@ -168,6 +208,8 @@ func BenchmarkSplitterLayout(b *testing.B) {
 	s := New(layout.Horizontal, 0.35)
 	s.MinFirst = 120
 	s.MinSecond = 120
+	s.MinRatio = 0.15
+	s.MaxRatio = 0.85
 	var ops op.Ops
 	ops.Reserve(4096, 16)
 	noop := func(gtx layout.Context) layout.Dimensions {
@@ -178,12 +220,12 @@ func BenchmarkSplitterLayout(b *testing.B) {
 		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
 		Constraints: layout.Constraints{Max: image.Pt(1280, 720)},
 	}
-	s.Layout(gtx, noop, noop, noop)
+	s.Layout(gtx, noop, noop, nil)
 
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
 		ops.Reset()
-		s.Layout(gtx, noop, noop, noop)
+		s.Layout(gtx, noop, noop, nil)
 	}
 }
