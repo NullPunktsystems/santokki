@@ -4,8 +4,8 @@
 package event
 
 import (
-	"gioui.org/internal/ops"
-	"gioui.org/op"
+	"github.com/NullPunktsystems/santokki/internal/ops"
+	"github.com/NullPunktsystems/santokki/op"
 )
 
 // Tag is the stable identifier for an event handler.

@@ -3,8 +3,8 @@
 package clip
 
 import (
-	"gioui.org/f32"
-	"gioui.org/op"
+	"github.com/NullPunktsystems/santokki/f32"
+	"github.com/NullPunktsystems/santokki/op"
 	"math"
 	"testing"
 )

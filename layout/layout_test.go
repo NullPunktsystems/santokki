@@ -6,7 +6,7 @@ import (
 	"image"
 	"testing"
 
-	"gioui.org/op"
+	"github.com/NullPunktsystems/santokki/op"
 )
 
 func TestStack(t *testing.T) {

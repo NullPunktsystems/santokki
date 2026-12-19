@@ -5,7 +5,7 @@
 package app
 
 import (
-	"gioui.org/internal/egl"
+	"github.com/NullPunktsystems/santokki/internal/egl"
 )
 
 type glContext struct {

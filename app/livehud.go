@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gioui.org/op"
+	"github.com/NullPunktsystems/santokki/op"
 )
 
 // LiveHUDCmd is an alias for [op.LiveHUDCmd] so callers can submit

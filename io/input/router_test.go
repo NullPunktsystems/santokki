@@ -5,8 +5,8 @@ package input
 import (
 	"testing"
 
-	"gioui.org/io/pointer"
-	"gioui.org/op"
+	"github.com/NullPunktsystems/santokki/io/pointer"
+	"github.com/NullPunktsystems/santokki/op"
 )
 
 func TestNoFilterAllocs(t *testing.T) {

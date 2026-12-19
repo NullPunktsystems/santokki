@@ -6,10 +6,10 @@ import (
 	"image"
 	"testing"
 
-	"gioui.org/gpu/internal/driver"
-	"gioui.org/internal/ops"
-	"gioui.org/op"
-	"gioui.org/op/paint"
+	"github.com/NullPunktsystems/santokki/gpu/internal/driver"
+	"github.com/NullPunktsystems/santokki/internal/ops"
+	"github.com/NullPunktsystems/santokki/op"
+	"github.com/NullPunktsystems/santokki/op/paint"
 )
 
 type mockTex struct {
@@ -124,4 +124,14 @@ func TestExternalImageOpZeroCopyAndFallback(t *testing.T) {
 		t.Fatalf("unexpected fallback size: %dx%d", texFB.width, texFB.height)
 	}
 	cacheFallback.release()
+}
+
+func TestGPUZeroViewportNoPanic(t *testing.T) {
+	var g gpu
+	if err := g.Frame(new(op.Ops), nil, image.Point{}); err != nil {
+		t.Fatalf("zero viewport returned error: %v", err)
+	}
+	if err := g.Frame(new(op.Ops), nil, image.Pt(-10, 100)); err != nil {
+		t.Fatalf("negative viewport returned error: %v", err)
+	}
 }

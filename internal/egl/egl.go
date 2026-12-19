@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"gioui.org/gpu"
+	"github.com/NullPunktsystems/santokki/gpu"
 )
 
 type Context struct {

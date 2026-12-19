@@ -3,14 +3,14 @@ package widget
 import (
 	"io"
 
-	"gioui.org/f32"
-	"gioui.org/gesture"
-	"gioui.org/io/event"
-	"gioui.org/io/pointer"
-	"gioui.org/io/transfer"
-	"gioui.org/layout"
-	"gioui.org/op"
-	"gioui.org/op/clip"
+	"github.com/NullPunktsystems/santokki/f32"
+	"github.com/NullPunktsystems/santokki/gesture"
+	"github.com/NullPunktsystems/santokki/io/event"
+	"github.com/NullPunktsystems/santokki/io/pointer"
+	"github.com/NullPunktsystems/santokki/io/transfer"
+	"github.com/NullPunktsystems/santokki/layout"
+	"github.com/NullPunktsystems/santokki/op"
+	"github.com/NullPunktsystems/santokki/op/clip"
 )
 
 // Draggable makes a widget draggable.

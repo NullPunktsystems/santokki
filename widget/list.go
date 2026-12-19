@@ -5,11 +5,11 @@ package widget
 import (
 	"image"
 
-	"gioui.org/gesture"
-	"gioui.org/io/key"
-	"gioui.org/io/pointer"
-	"gioui.org/layout"
-	"gioui.org/op"
+	"github.com/NullPunktsystems/santokki/gesture"
+	"github.com/NullPunktsystems/santokki/io/key"
+	"github.com/NullPunktsystems/santokki/io/pointer"
+	"github.com/NullPunktsystems/santokki/layout"
+	"github.com/NullPunktsystems/santokki/op"
 )
 
 // Scrollbar holds the persistent state for an area that can

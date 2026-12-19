@@ -5,14 +5,14 @@ import (
 	"image"
 	"testing"
 
-	"gioui.org/font"
-	"gioui.org/font/gofont"
-	"gioui.org/io/input"
-	"gioui.org/io/key"
-	"gioui.org/layout"
-	"gioui.org/op"
-	"gioui.org/text"
-	"gioui.org/unit"
+	"github.com/NullPunktsystems/santokki/font"
+	"github.com/NullPunktsystems/santokki/font/gofont"
+	"github.com/NullPunktsystems/santokki/io/input"
+	"github.com/NullPunktsystems/santokki/io/key"
+	"github.com/NullPunktsystems/santokki/layout"
+	"github.com/NullPunktsystems/santokki/op"
+	"github.com/NullPunktsystems/santokki/text"
+	"github.com/NullPunktsystems/santokki/unit"
 )
 
 func TestSelectableZeroValue(t *testing.T) {

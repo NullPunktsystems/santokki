@@ -20,14 +20,14 @@ import (
 	"golang.org/x/image/math/fixed"
 	"golang.org/x/text/unicode/bidi"
 
-	"gioui.org/f32"
-	giofont "gioui.org/font"
-	"gioui.org/font/opentype"
-	"gioui.org/internal/debug"
-	"gioui.org/io/system"
-	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
+	"github.com/NullPunktsystems/santokki/f32"
+	giofont "github.com/NullPunktsystems/santokki/font"
+	"github.com/NullPunktsystems/santokki/font/opentype"
+	"github.com/NullPunktsystems/santokki/internal/debug"
+	"github.com/NullPunktsystems/santokki/io/system"
+	"github.com/NullPunktsystems/santokki/op"
+	"github.com/NullPunktsystems/santokki/op/clip"
+	"github.com/NullPunktsystems/santokki/op/paint"
 )
 
 // document holds a collection of shaped lines and alignment information for

@@ -6,9 +6,9 @@ import (
 	"image"
 	"testing"
 
-	"gioui.org/internal/ops"
-	"gioui.org/op"
-	"gioui.org/op/paint"
+	"github.com/NullPunktsystems/santokki/internal/ops"
+	"github.com/NullPunktsystems/santokki/op"
+	"github.com/NullPunktsystems/santokki/op/paint"
 )
 
 func TestExternalImageHandleValid(t *testing.T) {

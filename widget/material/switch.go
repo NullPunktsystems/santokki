@@ -6,13 +6,13 @@ import (
 	"image"
 	"image/color"
 
-	"gioui.org/internal/f32color"
-	"gioui.org/io/semantic"
-	"gioui.org/layout"
-	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
-	"gioui.org/widget"
+	"github.com/NullPunktsystems/santokki/internal/f32color"
+	"github.com/NullPunktsystems/santokki/io/semantic"
+	"github.com/NullPunktsystems/santokki/layout"
+	"github.com/NullPunktsystems/santokki/op"
+	"github.com/NullPunktsystems/santokki/op/clip"
+	"github.com/NullPunktsystems/santokki/op/paint"
+	"github.com/NullPunktsystems/santokki/widget"
 )
 
 type SwitchStyle struct {
@@ -45,8 +45,8 @@ func (s SwitchStyle) Layout(gtx layout.Context) layout.Dimensions {
 	thumbSize := gtx.Dp(20)
 	trackOff := (thumbSize - trackHeight) / 2
 
-	// Draw track.
-	trackCorner := trackHeight / 2
+	// Draw sharp industrial track (2dp corner ceiling).
+	trackCorner := gtx.Dp(2)
 	trackRect := image.Rectangle{Max: image.Point{
 		X: trackWidth,
 		Y: trackHeight,
@@ -88,29 +88,14 @@ func (s SwitchStyle) Layout(gtx layout.Context) layout.Dimensions {
 		defer op.Offset(image.Point{X: xoff}).Push(gtx.Ops).Pop()
 	}
 
-	thumbRadius := thumbSize / 2
-
-	circle := func(x, y, r int) clip.Op {
-		b := image.Rectangle{
-			Min: image.Pt(x-r, y-r),
-			Max: image.Pt(x+r, y+r),
-		}
-		return clip.Ellipse(b).Op(gtx.Ops)
-	}
-	// Draw hover.
+	// Draw machined square thumb (2dp radius ceiling).
+	thumbRect := image.Rectangle{Max: image.Pt(thumbSize, thumbSize)}
+	thumbCorner := gtx.Dp(2)
 	if s.Switch.Hovered() || gtx.Focused(s.Switch) {
-		r := thumbRadius * 10 / 17
 		background := f32color.MulAlpha(s.Color.Enabled, 70)
-		paint.FillShape(gtx.Ops, background, circle(thumbRadius, thumbRadius, r))
+		paint.FillShape(gtx.Ops, background, clip.UniformRRect(thumbRect, thumbCorner).Op(gtx.Ops))
 	}
-
-	// Draw thumb shadow, a translucent disc slightly larger than the
-	// thumb itself.
-	// Center shadow horizontally and slightly adjust its Y.
-	paint.FillShape(gtx.Ops, argb(0x55000000), circle(thumbRadius, thumbRadius+gtx.Dp(.25), thumbRadius+1))
-
-	// Draw thumb.
-	paint.FillShape(gtx.Ops, col, circle(thumbRadius, thumbRadius, thumbRadius))
+	paint.FillShape(gtx.Ops, col, clip.UniformRRect(thumbRect, thumbCorner).Op(gtx.Ops))
 
 	// Set up click area.
 	clickSize := gtx.Dp(40)

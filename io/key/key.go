@@ -7,10 +7,10 @@ import (
 	"image"
 	"strings"
 
-	"gioui.org/f32"
-	"gioui.org/internal/ops"
-	"gioui.org/io/event"
-	"gioui.org/op"
+	"github.com/NullPunktsystems/santokki/f32"
+	"github.com/NullPunktsystems/santokki/internal/ops"
+	"github.com/NullPunktsystems/santokki/io/event"
+	"github.com/NullPunktsystems/santokki/op"
 )
 
 // Filter matches any [Event] that matches the parameters.

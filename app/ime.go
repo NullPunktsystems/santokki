@@ -7,8 +7,8 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"gioui.org/io/input"
-	"gioui.org/io/key"
+	"github.com/NullPunktsystems/santokki/io/input"
+	"github.com/NullPunktsystems/santokki/io/key"
 )
 
 type editorState struct {

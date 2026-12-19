@@ -9,8 +9,8 @@ import (
 	"runtime"
 	"unsafe"
 
-	"gioui.org/gpu"
-	"gioui.org/internal/gl"
+	"github.com/NullPunktsystems/santokki/gpu"
+	"github.com/NullPunktsystems/santokki/internal/gl"
 )
 
 /*

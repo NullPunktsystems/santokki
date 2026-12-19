@@ -8,12 +8,12 @@ import (
 	"image"
 	"math"
 
-	"gioui.org/f32"
-	f32internal "gioui.org/internal/f32"
-	"gioui.org/internal/ops"
-	"gioui.org/internal/scene"
-	"gioui.org/internal/stroke"
-	"gioui.org/op"
+	"github.com/NullPunktsystems/santokki/f32"
+	f32internal "github.com/NullPunktsystems/santokki/internal/f32"
+	"github.com/NullPunktsystems/santokki/internal/ops"
+	"github.com/NullPunktsystems/santokki/internal/scene"
+	"github.com/NullPunktsystems/santokki/internal/stroke"
+	"github.com/NullPunktsystems/santokki/op"
 )
 
 // Op represents a clip area. Op intersects the current clip area with

@@ -9,7 +9,7 @@ import (
 	"image"
 	"unsafe"
 
-	"gioui.org/internal/egl"
+	"github.com/NullPunktsystems/santokki/internal/egl"
 )
 
 /*

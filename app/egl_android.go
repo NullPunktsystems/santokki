@@ -13,7 +13,7 @@ import "C"
 import (
 	"unsafe"
 
-	"gioui.org/internal/egl"
+	"github.com/NullPunktsystems/santokki/internal/egl"
 )
 
 type androidContext struct {

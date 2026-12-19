@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"gioui.org/io/input"
-	"gioui.org/op"
-	"gioui.org/unit"
+	"github.com/NullPunktsystems/santokki/io/input"
+	"github.com/NullPunktsystems/santokki/op"
+	"github.com/NullPunktsystems/santokki/unit"
 )
 
 func TestPresentModeOptions(t *testing.T) {

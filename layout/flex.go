@@ -5,7 +5,7 @@ package layout
 import (
 	"image"
 
-	"gioui.org/op"
+	"github.com/NullPunktsystems/santokki/op"
 )
 
 // Flex lays out child elements along an axis,
@@ -106,8 +106,12 @@ func (f Flex) Layout(gtx Context, children ...FlexChild) Dimensions {
 		dims Dimensions
 	}
 	var scratchArray [32]scratchSpace
-	scratch := scratchArray[:0]
-	scratch = append(scratch, make([]scratchSpace, len(children))...)
+	var scratch []scratchSpace
+	if len(children) <= len(scratchArray) {
+		scratch = scratchArray[:len(children)]
+	} else {
+		scratch = make([]scratchSpace, len(children))
+	}
 	// Lay out Rigid children.
 	for i, child := range children {
 		if child.flex {
@@ -207,9 +211,13 @@ func (f Flex) Layout(gtx Context, children ...FlexChild) Dimensions {
 			}
 		}
 		pt := f.Axis.Convert(image.Pt(mainSize, cross))
-		trans := op.Offset(pt).Push(gtx.Ops)
-		scratchChild.call.Add(gtx.Ops)
-		trans.Pop()
+		if pt != (image.Point{}) {
+			trans := op.Offset(pt).Push(gtx.Ops)
+			scratchChild.call.Add(gtx.Ops)
+			trans.Pop()
+		} else {
+			scratchChild.call.Add(gtx.Ops)
+		}
 		mainSize += f.Axis.Convert(dims.Size).X
 		if i < len(children)-1 {
 			mainSize += f.Gap
@@ -255,7 +263,7 @@ func (s Spacing) String() string {
 	case SpaceAround:
 		return "SpaceAround"
 	case SpaceBetween:
-		return "SpaceAround"
+		return "SpaceBetween"
 	case SpaceEvenly:
 		return "SpaceEvenly"
 	default:

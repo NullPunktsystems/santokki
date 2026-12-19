@@ -5,7 +5,7 @@
 package headless
 
 import (
-	"gioui.org/internal/egl"
+	"github.com/NullPunktsystems/santokki/internal/egl"
 )
 
 func init() {

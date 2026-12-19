@@ -19,7 +19,7 @@ import (
 	"log"
 	"unsafe"
 
-	_ "gioui.org/internal/cocoainit"
+	_ "github.com/NullPunktsystems/santokki/internal/cocoainit"
 )
 
 func init() {

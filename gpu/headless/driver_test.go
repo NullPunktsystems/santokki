@@ -12,9 +12,9 @@ import (
 	"runtime"
 	"testing"
 
-	"gioui.org/gpu/internal/driver"
-	"gioui.org/internal/byteslice"
-	"gioui.org/internal/f32color"
+	"github.com/NullPunktsystems/santokki/gpu/internal/driver"
+	"github.com/NullPunktsystems/santokki/internal/byteslice"
+	"github.com/NullPunktsystems/santokki/internal/f32color"
 	"gioui.org/shader"
 	"gioui.org/shader/gio"
 )

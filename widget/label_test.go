@@ -5,7 +5,7 @@ import (
 	"math"
 	"testing"
 
-	"gioui.org/text"
+	"github.com/NullPunktsystems/santokki/text"
 	"golang.org/x/image/math/fixed"
 )
 

@@ -23,16 +23,26 @@
    - `(*app.Window).SetLiveHUDRate(hz float64)` and `app.LiveHUDCmd` (`op.LiveHUDCmd`) for always-updating FPS/telemetry HUD overlays.
    - Thread-safe atomic rate control, coalesced invalidation, and zero idle goroutines or CPU usage when disabled (`hz <= 0`).
 
-4. **Hot-Path Allocation Cuts (`op`, `internal/ops`, `op/paint`, `gpu`)**
-   - Allocation-free `paint.NewImageOp(*image.RGBA)` via monotonic `uint64` texture cache keys (`0 allocs/op`, 1 fewer GC-scanned ref per image op).
-   - Capacity-checked `ops.Ops` and `gpu` vertex-cache growth with `clear` memclr resets and `(*op.Ops).Reserve(dataBytes, refs)`.
+4. **Built-In Industrial CAD UI (`theme`, `widget/material`)**
+   - Default **Precision Dark** (`#131415` canvas, `#1A1C1E` surface, `#E86F3A` Signal Orange accent, `#111213` ContrastFg) and **Technical Daylight** (`#F2F1EC` canvas, `#FFFFFF` surface, `#B84316` accent, `#FFFFFF` ContrastFg).
+   - Sharp `0-2dp` corner ceiling, `>=12sp` typography floor, and zero-Material-slop `theme.HRow`, `theme.CenteredLabel`, `theme.FillRect`, and `theme.BorderedRect` primitives.
 
-## Usage (Drop-In Module Replace)
+5. **Hot-Path Allocation Cuts & Stability (`op`, `internal/ops`, `op/paint`, `layout`, `text`, `io/input`, `gpu`)**
+   - Allocation-free `paint.NewImageOp(*image.RGBA)` via monotonic `uint64` texture cache keys (`0 B/op, 0 allocs/op`).
+   - Capacity-checked `ops.Ops` and `gpu` vertex-cache growth with `clear` memclr resets, `(*op.Ops).Reserve`, state-deduplicated `gpu.drawOps`, single-line + hot-cache `text.Shaper`, and cached inverse-transform hit-testing in `io/input`.
+   - Hardened against `NaN`/`Inf` transforms and metrics, singular matrix inversions, negative `RRect` radii, zero viewports, and timer leaks.
 
-Santokki preserves `module gioui.org` for drop-in compatibility with existing Gio codebases:
+## Usage
+
+Import Santokki directly as `github.com/NullPunktsystems/santokki`:
 
 ```go
-replace gioui.org => github.com/NullPunktsystems/santokki <commit-or-tag>
+import (
+    "github.com/NullPunktsystems/santokki/app"
+    "github.com/NullPunktsystems/santokki/op"
+    "github.com/NullPunktsystems/santokki/op/paint"
+    "github.com/NullPunktsystems/santokki/theme"
+)
 ```
 
 ## Upstream Attribution & License

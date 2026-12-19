@@ -44,7 +44,7 @@ For example, to display a blank but otherwise functional window:
 
 	package main
 
-	import "gioui.org/app"
+	import "github.com/NullPunktsystems/santokki/app"
 
 	func main() {
 		go func() {

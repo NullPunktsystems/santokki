@@ -6,13 +6,13 @@ import (
 	"image"
 	"image/color"
 
-	"gioui.org/internal/f32color"
-	"gioui.org/layout"
-	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
-	"gioui.org/unit"
-	"gioui.org/widget"
+	"github.com/NullPunktsystems/santokki/internal/f32color"
+	"github.com/NullPunktsystems/santokki/layout"
+	"github.com/NullPunktsystems/santokki/op"
+	"github.com/NullPunktsystems/santokki/op/clip"
+	"github.com/NullPunktsystems/santokki/op/paint"
+	"github.com/NullPunktsystems/santokki/unit"
+	"github.com/NullPunktsystems/santokki/widget"
 )
 
 // Slider is for selecting a value in a range.
@@ -84,13 +84,13 @@ func (s SliderStyle) Layout(gtx layout.Context) layout.Dimensions {
 	)
 	paint.FillShape(gtx.Ops, f32color.MulAlpha(color, 96), clip.Rect(track).Op())
 
-	// Draw thumb.
+	// Draw sharp machined thumb (2dp radius ceiling).
 	pt := image.Pt(thumbPos, sizeCross/2)
 	thumb := rect(
 		pt.X-tr, pt.Y-tr,
 		pt.X+tr, pt.Y+tr,
 	)
-	paint.FillShape(gtx.Ops, color, clip.Ellipse(thumb).Op(gtx.Ops))
+	paint.FillShape(gtx.Ops, color, clip.UniformRRect(thumb, gtx.Dp(2)).Op(gtx.Ops))
 
 	return layout.Dimensions{Size: size}
 }

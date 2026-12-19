@@ -8,7 +8,7 @@ import (
 	"image"
 	"testing"
 
-	"gioui.org/op"
+	"github.com/NullPunktsystems/santokki/op"
 )
 
 func TestStackAllocs(t *testing.T) {

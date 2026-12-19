@@ -8,7 +8,7 @@ import (
 	"errors"
 	"unsafe"
 
-	"gioui.org/io/pointer"
+	"github.com/NullPunktsystems/santokki/io/pointer"
 )
 
 type X11ViewEvent struct {

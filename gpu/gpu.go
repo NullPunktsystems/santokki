@@ -18,23 +18,23 @@ import (
 	"time"
 	"unsafe"
 
-	"gioui.org/gpu/internal/driver"
-	"gioui.org/internal/byteslice"
-	"gioui.org/internal/f32"
-	"gioui.org/internal/f32color"
-	"gioui.org/internal/ops"
-	"gioui.org/internal/scene"
-	"gioui.org/internal/stroke"
-	"gioui.org/layout"
-	"gioui.org/op"
+	"github.com/NullPunktsystems/santokki/gpu/internal/driver"
+	"github.com/NullPunktsystems/santokki/internal/byteslice"
+	"github.com/NullPunktsystems/santokki/internal/f32"
+	"github.com/NullPunktsystems/santokki/internal/f32color"
+	"github.com/NullPunktsystems/santokki/internal/ops"
+	"github.com/NullPunktsystems/santokki/internal/scene"
+	"github.com/NullPunktsystems/santokki/internal/stroke"
+	"github.com/NullPunktsystems/santokki/layout"
+	"github.com/NullPunktsystems/santokki/op"
 	"gioui.org/shader"
 	"gioui.org/shader/gio"
 
 	// Register backends.
-	_ "gioui.org/gpu/internal/d3d11"
-	_ "gioui.org/gpu/internal/metal"
-	_ "gioui.org/gpu/internal/opengl"
-	_ "gioui.org/gpu/internal/vulkan"
+	_ "github.com/NullPunktsystems/santokki/gpu/internal/d3d11"
+	_ "github.com/NullPunktsystems/santokki/gpu/internal/metal"
+	_ "github.com/NullPunktsystems/santokki/gpu/internal/opengl"
+	_ "github.com/NullPunktsystems/santokki/gpu/internal/vulkan"
 )
 
 type GPU interface {
@@ -427,6 +427,9 @@ func (g *gpu) Release() {
 }
 
 func (g *gpu) Frame(frameOps *op.Ops, target RenderTarget, viewport image.Point) error {
+	if viewport.X <= 0 || viewport.Y <= 0 {
+		return nil
+	}
 	g.collect(viewport, frameOps)
 	return g.frame(target)
 }
@@ -1330,27 +1333,36 @@ func (r *renderer) prepareDrawOps(ops []imageOp) {
 
 func (r *renderer) drawOps(isFBO bool, opOff, viewport image.Point, ops []imageOp) {
 	var coverTex driver.Texture
+	var boundTex0 driver.Texture
+	var boundPipe driver.Pipeline
+	boundVB := false
+	fboIdx := 0
+	if isFBO {
+		fboIdx = 1
+	}
 	for i := 0; i < len(ops); i++ {
 		img := ops[i]
 		i += img.layerOps
 		m := img.material
-		switch m.material {
-		case materialTexture:
+		if m.material == materialTexture && m.tex != boundTex0 {
+			boundTex0 = m.tex
 			r.ctx.BindTexture(0, m.tex)
 		}
 		drc := img.clip.Add(opOff)
 
 		scale, off := clipSpaceTransform(drc, viewport)
 		var fbo FBO
-		fboIdx := 0
-		if isFBO {
-			fboIdx = 1
-		}
 		switch img.clipType {
 		case clipTypeNone:
 			p := r.blitter.pipelines[fboIdx][m.material]
-			r.ctx.BindPipeline(p.pipeline)
-			r.ctx.BindVertexBuffer(r.blitter.quadVerts, 0)
+			if boundPipe != p.pipeline {
+				boundPipe = p.pipeline
+				r.ctx.BindPipeline(p.pipeline)
+			}
+			if !boundVB {
+				boundVB = true
+				r.ctx.BindVertexBuffer(r.blitter.quadVerts, 0)
+			}
 			r.blitter.blit(m.material, isFBO, m.color, m.color1, m.color2, scale, off, m.opacity, m.uvTrans)
 			continue
 		case clipTypePath:
@@ -1368,8 +1380,14 @@ func (r *renderer) drawOps(isFBO bool, opOff, viewport image.Point, ops []imageO
 		}
 		coverScale, coverOff := texSpaceTransform(f32.FRect(uv), fbo.size)
 		p := r.pather.coverer.pipelines[fboIdx][m.material]
-		r.ctx.BindPipeline(p.pipeline)
-		r.ctx.BindVertexBuffer(r.blitter.quadVerts, 0)
+		if boundPipe != p.pipeline {
+			boundPipe = p.pipeline
+			r.ctx.BindPipeline(p.pipeline)
+		}
+		if !boundVB {
+			boundVB = true
+			r.ctx.BindVertexBuffer(r.blitter.quadVerts, 0)
+		}
 		r.pather.cover(m.material, isFBO, m.color, m.color1, m.color2, scale, off, m.uvTrans, coverScale, coverOff)
 	}
 }
@@ -1380,7 +1398,6 @@ func (b *blitter) blit(mat materialType, fbo bool, col f32color.RGBA, col1, col2
 		fboIdx = 1
 	}
 	p := b.pipelines[fboIdx][mat]
-	b.ctx.BindPipeline(p.pipeline)
 	var uniforms *blitUniforms
 	switch mat {
 	case materialColor:

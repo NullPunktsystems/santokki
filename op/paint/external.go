@@ -6,8 +6,8 @@ import (
 	"encoding/binary"
 	"image"
 
-	"gioui.org/internal/ops"
-	"gioui.org/op"
+	"github.com/NullPunktsystems/santokki/internal/ops"
+	"github.com/NullPunktsystems/santokki/op"
 )
 
 // ExternalImageFormat describes the pixel layout of an external GPU image.

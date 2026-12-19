@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"gioui.org/io/clipboard"
-	"gioui.org/io/transfer"
-	"gioui.org/op"
+	"github.com/NullPunktsystems/santokki/io/clipboard"
+	"github.com/NullPunktsystems/santokki/io/transfer"
+	"github.com/NullPunktsystems/santokki/op"
 )
 
 func TestClipboardDuplicateEvent(t *testing.T) {

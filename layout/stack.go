@@ -5,7 +5,7 @@ package layout
 import (
 	"image"
 
-	"gioui.org/op"
+	"github.com/NullPunktsystems/santokki/op"
 )
 
 // Stack lays out child elements on top of each other,
@@ -60,8 +60,12 @@ func (s Stack) Layout(gtx Context, children ...StackChild) Dimensions {
 		dims Dimensions
 	}
 	var scratchArray [32]scratchSpace
-	scratch := scratchArray[:0]
-	scratch = append(scratch, make([]scratchSpace, len(children))...)
+	var scratch []scratchSpace
+	if len(children) <= len(scratchArray) {
+		scratch = scratchArray[:len(children)]
+	} else {
+		scratch = make([]scratchSpace, len(children))
+	}
 	for i, w := range children {
 		if w.expanded {
 			continue
@@ -114,9 +118,13 @@ func (s Stack) Layout(gtx Context, children ...StackChild) Dimensions {
 		case SW, S, SE:
 			p.Y = maxSZ.Y - sz.Y
 		}
-		trans := op.Offset(p).Push(gtx.Ops)
-		scratchChild.call.Add(gtx.Ops)
-		trans.Pop()
+		if p != (image.Point{}) {
+			trans := op.Offset(p).Push(gtx.Ops)
+			scratchChild.call.Add(gtx.Ops)
+			trans.Pop()
+		} else {
+			scratchChild.call.Add(gtx.Ops)
+		}
 		if baseline == 0 {
 			if b := scratchChild.dims.Baseline; b != 0 {
 				baseline = b + maxSZ.Y - sz.Y - p.Y

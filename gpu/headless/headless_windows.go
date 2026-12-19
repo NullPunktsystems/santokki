@@ -5,8 +5,8 @@ package headless
 import (
 	"unsafe"
 
-	"gioui.org/gpu"
-	"gioui.org/internal/d3d11"
+	"github.com/NullPunktsystems/santokki/gpu"
+	"github.com/NullPunktsystems/santokki/internal/d3d11"
 )
 
 type d3d11Context struct {

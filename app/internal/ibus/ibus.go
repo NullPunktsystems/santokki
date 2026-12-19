@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"strings"
 
-	"gioui.org/internal/debug"
-	"gioui.org/io/key"
+	"github.com/NullPunktsystems/santokki/internal/debug"
+	"github.com/NullPunktsystems/santokki/io/key"
 
 	"github.com/godbus/dbus/v5"
 )

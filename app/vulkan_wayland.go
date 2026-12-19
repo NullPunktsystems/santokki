@@ -8,8 +8,8 @@ import (
 	"image"
 	"unsafe"
 
-	"gioui.org/gpu"
-	"gioui.org/internal/vk"
+	"github.com/NullPunktsystems/santokki/gpu"
+	"github.com/NullPunktsystems/santokki/internal/vk"
 )
 
 type wlVkContext struct {

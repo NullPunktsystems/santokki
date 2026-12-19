@@ -8,9 +8,9 @@ import (
 	"math"
 	"slices"
 
-	"gioui.org/f32"
-	"gioui.org/internal/byteslice"
-	"gioui.org/internal/scene"
+	"github.com/NullPunktsystems/santokki/f32"
+	"github.com/NullPunktsystems/santokki/internal/byteslice"
+	"github.com/NullPunktsystems/santokki/internal/scene"
 )
 
 type Ops struct {

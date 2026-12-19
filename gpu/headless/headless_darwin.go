@@ -5,8 +5,8 @@ package headless
 import (
 	"errors"
 
-	"gioui.org/gpu"
-	_ "gioui.org/internal/cocoainit"
+	"github.com/NullPunktsystems/santokki/gpu"
+	_ "github.com/NullPunktsystems/santokki/internal/cocoainit"
 )
 
 /*

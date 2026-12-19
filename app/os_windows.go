@@ -5,7 +5,7 @@ package app
 import (
 	"errors"
 	"fmt"
-	"gioui.org/io/transfer"
+	"github.com/NullPunktsystems/santokki/io/transfer"
 	syscall "golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 	"image"
@@ -21,16 +21,16 @@ import (
 	"unicode/utf8"
 	"unsafe"
 
-	"gioui.org/app/internal/windows"
-	"gioui.org/op"
-	"gioui.org/unit"
+	"github.com/NullPunktsystems/santokki/app/internal/windows"
+	"github.com/NullPunktsystems/santokki/op"
+	"github.com/NullPunktsystems/santokki/unit"
 	gowindows "golang.org/x/sys/windows"
 
-	"gioui.org/f32"
-	"gioui.org/io/event"
-	"gioui.org/io/key"
-	"gioui.org/io/pointer"
-	"gioui.org/io/system"
+	"github.com/NullPunktsystems/santokki/f32"
+	"github.com/NullPunktsystems/santokki/io/event"
+	"github.com/NullPunktsystems/santokki/io/key"
+	"github.com/NullPunktsystems/santokki/io/pointer"
+	"github.com/NullPunktsystems/santokki/io/system"
 )
 
 type Win32ViewEvent struct {

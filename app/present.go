@@ -5,7 +5,7 @@ package app
 import (
 	"image"
 
-	"gioui.org/unit"
+	"github.com/NullPunktsystems/santokki/unit"
 )
 
 // PresentMode controls swapchain presentation synchronization and latency.

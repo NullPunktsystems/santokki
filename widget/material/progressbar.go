@@ -6,11 +6,11 @@ import (
 	"image"
 	"image/color"
 
-	"gioui.org/internal/f32color"
-	"gioui.org/layout"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
-	"gioui.org/unit"
+	"github.com/NullPunktsystems/santokki/internal/f32color"
+	"github.com/NullPunktsystems/santokki/layout"
+	"github.com/NullPunktsystems/santokki/op/clip"
+	"github.com/NullPunktsystems/santokki/op/paint"
+	"github.com/NullPunktsystems/santokki/unit"
 )
 
 type ProgressBarStyle struct {
@@ -62,11 +62,11 @@ func (p ProgressBarStyle) Layout(gtx layout.Context) layout.Dimensions {
 	)
 }
 
-// clamp1 limits v to range [0..1].
+// clamp1 limits v to range [0..1], mapping NaN safely to 0.
 func clamp1(v float32) float32 {
 	if v >= 1 {
 		return 1
-	} else if v <= 0 {
+	} else if v <= 0 || v != v {
 		return 0
 	} else {
 		return v
