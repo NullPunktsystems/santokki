@@ -225,6 +225,7 @@ type Shaper struct {
 	bitmapShapeCache bitmapShapeCache
 	layoutCache      layoutCache
 	hotLayout        [64]hotLayoutEntry
+	fastDigits       fastDigitState
 	runesBuf         []rune
 
 	reader     *bufio.Reader
@@ -408,6 +409,9 @@ func (l *Shaper) layoutText(params Parameters, str string, txt io.Reader) {
 		// Fast-path single-line strings (HUD counters, labels, toolbar items)
 		// without allocating or invoking the paragraph iterator closure.
 		if strings.IndexByte(str, '\n') == -1 {
+			if l.tryFastTelemetryLayout(params, str) {
+				return
+			}
 			params.forceTruncate = false
 			lines := l.layoutParagraph(params, str)
 			l.txt.append(lines)
