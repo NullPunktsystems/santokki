@@ -162,6 +162,17 @@ func TestExternalTextureRegistryRegisterDMABUFLifecycleAndDecode(t *testing.T) {
 	if slotReleased.Load() != 1 || regReleased.Load() != 1 {
 		t.Fatalf("double release detected: slot=%d reg=%d", slotReleased.Load(), regReleased.Load())
 	}
+
+	// Verify SRGB opt-in maps DMABUF handle format to ExternalFormatSRGBA.
+	srgbDesc := desc
+	srgbDesc.SRGB = true
+	srgbHandle, err := srgbDesc.Handle()
+	if err != nil {
+		t.Fatalf("SRGB DMABUF Handle() error: %v", err)
+	}
+	if srgbHandle.Format != paint.ExternalFormatSRGBA {
+		t.Fatalf("SRGB DMABUF Format = %v, want ExternalFormatSRGBA", srgbHandle.Format)
+	}
 }
 
 func TestExternalTextureRegistryDMABUFConcurrentAndZeroAllocs(t *testing.T) {

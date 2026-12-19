@@ -38,8 +38,26 @@ func (b *Backend) DMABUFModifiersSupported() bool {
 	return b != nil && b.dmabuf.supported && b.dmabuf.hasModifiers
 }
 
+// DMABUFSRGBSupported reports whether the active EGL display supports
+// importing sRGB-encoded DMABUF planes via EGL_EXT_image_gl_colorspace
+// (preventing hardware sRGB framebuffer double-gamma lift on pre-tonemapped
+// VK_FORMAT_R8G8B8A8_UNORM / sRGB DMABUFs).
+func (b *Backend) DMABUFSRGBSupported() bool {
+	return b != nil && b.dmabuf.supported && b.dmabuf.hasColorspace
+}
+
 // ImportExternalTexture imports a zero-copy Linux DMABUF into an OpenGL
 // texture backed by EGLImageKHR without CPU readback or pixel upload.
+//
+// Color-space semantics: Santokki's OpenGL/EGL compositor renders in linear
+// light into an sRGB framebuffer (_EGL_GL_COLORSPACE_SRGB_KHR / GL_FRAMEBUFFER_SRGB).
+// When desc.Format is driver.ExternalFormatRGBA8 or ExternalFormatBGRA8, the
+// DMABUF is imported as linear GL_RGBA8 (so 8-bit values 0, 1, 2 written by a
+// linear shader are hardware-encoded to sRGB #00, #14, #1C on presentation).
+// When desc.Format is driver.ExternalFormatSRGBA and EGL_EXT_image_gl_colorspace
+// is available, EGL_GL_COLORSPACE_SRGB_KHR is requested so hardware sRGB decode
+// cancels the framebuffer sRGB encode 1:1 (matching paint.ImageOp).
+//
 // Returns ErrUnsupported when the backend or active EGL/GL context lacks the
 // required extensions so callers gracefully fall back to software upload.
 func (b *Backend) ImportExternalTexture(desc driver.ExternalTextureDesc) (driver.Texture, error) {

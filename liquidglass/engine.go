@@ -237,7 +237,7 @@ func evalDomeLighting(sd, gx, gy float32, p Params) (nx, ny, nz, u, domeU, fresn
 	}
 	u = 1.0 - edgeDist/p.BevelWidth
 	domeU = domeMapFast(u)
-	sinT := domeU * 0.93
+	sinT := domeU * 0.90
 	cosT := float32(math.Sqrt(float64(max(0.0, 1.0-sinT*sinT))))
 	nx = gx * sinT
 	ny = gy * sinT
@@ -249,7 +249,7 @@ func evalDomeLighting(sd, gx, gy float32, p Params) (nx, ny, nz, u, domeU, fresn
 	grazingFresnel := (1.0 - p.FresnelF0) * om5
 	fresnel = p.FresnelF0 + grazingFresnel
 
-	// Elevated top-left studio key light (-0.58, -0.81462) + opposing bottom-right bounce light.
+	// Elevated top-left studio key light (-0.58, -0.81462) + delicate opposing bottom-right catchlight.
 	const keyLX = float32(-0.58)
 	const keyLY = float32(-0.81461647)
 	align := gx*keyLX + gy*keyLY
@@ -258,15 +258,16 @@ func evalDomeLighting(sd, gx, gy float32, p Params) (nx, ny, nz, u, domeU, fresn
 		keyCatch = align * float32(math.Sqrt(float64(align)))
 	} else {
 		bncPos = -align
-		bounceCatch = bncPos * bncPos * 0.68
+		bounceCatch = bncPos * bncPos * 0.45
 	}
 	dirCatch := keyCatch + bounceCatch
 
-	rimWire := float32(math.Exp(float64(-edgeDist / 1.25)))
-	fresnelSheen := grazingFresnel * (0.42 + 0.88*keyCatch + 0.30*bounceCatch)
+	// Razor-crisp 1.0-1.3px Gaussian hairline catchlight (zero wide fuzzy white halo).
+	rimWire := float32(math.Exp(float64(-edgeDist * edgeDist * 1.15)))
+	fresnelSheen := grazingFresnel * (0.14 + 0.34*keyCatch + 0.12*bounceCatch)
 	if p.SpecularStrength > 0 || p.FresnelF0 > 0 {
-		rimAmb = ((0.16+0.56*dirCatch)*rimWire + fresnelSheen*0.48) * p.SpecularStrength
-		rimAdapt = ((0.58+0.72*dirCatch)*rimWire + fresnelSheen*0.95) * p.SpecularStrength
+		rimAmb = min(((0.10+0.42*dirCatch)*rimWire+fresnelSheen*0.22)*p.SpecularStrength, 0.52)
+		rimAdapt = min(((0.20+0.44*dirCatch)*rimWire+fresnelSheen*0.36)*p.SpecularStrength, 0.48)
 	}
 
 	causticMod = 1.0
@@ -321,6 +322,9 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 	e.plan.maxSampleY16 = math.MinInt
 
 	fw, fh := float32(w), float32(h)
+	minDim := min(fw, fh)
+	p.BevelWidth = clamp32(min(p.BevelWidth, 0.24*minDim), 1.0, max(1.0, 0.24*minDim))
+	p.Thickness = min(p.Thickness, max(1.0, 0.55*minDim))
 	hasDisp := p.Dispersion > 1e-4
 	iorR := max(1.0, p.IOR-p.Dispersion)
 	iorG := p.IOR
@@ -376,7 +380,7 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 			}
 
 			sd, _, _ := EvalSDF(float32(x), ly, fw, fh, p.CornerRadius, p.SquircleN)
-			if sd >= 0.5 {
+			if sd >= 0.6 {
 				continue
 			}
 			if int32(x) < firstIn {
@@ -385,7 +389,8 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 			if int32(x+1) > lastIn {
 				lastIn = int32(x + 1)
 			}
-			cov := clamp32(0.5-sd, 0, 1)
+			tCov := clamp32((0.6-sd)*(1.0/1.2), 0, 1)
+			cov := tCov * tCov * (3.0 - 2.0*tCov)
 			edgeDist := -sd
 			if edgeDist >= p.BevelWidth && cov >= 0.999 {
 				if int32(x) < flatX0 {
@@ -434,8 +439,8 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 			// 1.7 fixed-point optical modulation (128 = 1.0x; >128 = focused inner caustic glow; <128 = meniscus wall depth).
 			causticU := uint8(clamp32(causticMod*128.0, 0, 255) + 0.5)
 			covU := uint8(clamp32(cov*255.0, 0, 255) + 0.5)
-			// Fiber-optic rim tint bleed: inner half preserves legibility, curved outer meniscus glows with refracted color.
-			rimTintA := uint8(clamp32(float32(p.Tint.A)*(1.0-0.85*domeU*domeU), 0, 255) + 0.5)
+			// Controlled rim tint bleed: preserves dark smoked legibility while allowing subtle meniscus luminance.
+			rimTintA := uint8(clamp32(float32(p.Tint.A)*(1.0-0.45*domeU*domeU), 0, 255) + 0.5)
 
 			// Promote optically flat inner-bevel pixels to the zero-cost interior span.
 			if !pixDisp && offGX == 0 && offGY == 0 && rimAmbU == 0 && rimAdaptU == 0 && causticU >= 127 && causticU <= 129 && covU == 255 && rimTintA == p.Tint.A {

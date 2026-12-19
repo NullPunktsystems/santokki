@@ -121,6 +121,7 @@ func TestLiquidGlassCarbonC2ShaderUniformCoverage(t *testing.T) {
 				"uDrawRect",
 				"uLighting",
 				"uOptics",
+				"uOutputLinear",
 				"uPanelOrigin",
 				"uRectOriginAndSize",
 				"uTintRGBA",
@@ -133,6 +134,7 @@ func TestLiquidGlassCarbonC2ShaderUniformCoverage(t *testing.T) {
 			frag: liquidglass.ShaderInteriorOpenGLESGLSL,
 			boundLocs: []string{
 				"uDrawRect",
+				"uOutputLinear",
 				"uPreTintedBlur",
 				"uUVRect",
 				"uViewport",
@@ -145,6 +147,7 @@ func TestLiquidGlassCarbonC2ShaderUniformCoverage(t *testing.T) {
 			boundLocs: []string{
 				"uFlipY",
 				"uSrc",
+				"uSrcLinear",
 				"uSrcUVRect",
 				"uTexelAndOffset",
 				"uTintRGBA",
@@ -207,6 +210,9 @@ func TestLiquidGlassAllUniformsValid(t *testing.T) {
 	valid.kawaseLocs.vibrancy = loc(16)
 	valid.kawaseLocs.srcUVRect = loc(17)
 	valid.kawaseLocs.flipY = loc(18)
+	valid.rimLocs.outputLinear = loc(19)
+	valid.interiorLocs.outputLinear = loc(20)
+	valid.kawaseLocs.srcLinear = loc(21)
 
 	if !valid.allUniformsValid() {
 		t.Fatal("fully populated liquidGlassState must report allUniformsValid() == true")

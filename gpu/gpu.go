@@ -28,7 +28,6 @@ import (
 	"github.com/NullPunktsystems/santokki/layout"
 	"github.com/NullPunktsystems/santokki/liquidglass"
 	"github.com/NullPunktsystems/santokki/op"
-	"github.com/NullPunktsystems/santokki/op/paint"
 	"gioui.org/shader"
 	"gioui.org/shader/gio"
 
@@ -273,117 +272,6 @@ func decodeExternalImageOp(data []byte, refs []any) imageOpData {
 			Width:        int(int32(bo.Uint32(data[80:]))),
 			Height:       int(int32(bo.Uint32(data[84:]))),
 			Stride:       int(int32(bo.Uint32(data[88:]))),
-		},
-	}
-}
-
-type liquidGlassOpData struct {
-	origin      image.Point
-	size        image.Point
-	blurPasses  int
-	theme       liquidglass.ThemeMode
-	uniforms    liquidglass.Uniforms
-	handle      uint64
-	backdrop    *image.RGBA
-	extBackdrop *paint.ExternalImageHandle
-}
-
-func getVec4(bo binary.ByteOrder, src []byte) [4]float32 {
-	return [4]float32{
-		math.Float32frombits(bo.Uint32(src[0:])),
-		math.Float32frombits(bo.Uint32(src[4:])),
-		math.Float32frombits(bo.Uint32(src[8:])),
-		math.Float32frombits(bo.Uint32(src[12:])),
-	}
-}
-
-func decodeLiquidGlassOp(data []byte, refs []any) liquidGlassOpData {
-	data = data[:ops.TypeLiquidGlassLen]
-	bo := binary.LittleEndian
-	var backdrop *image.RGBA
-	if len(refs) > 0 && refs[0] != nil {
-		backdrop, _ = refs[0].(*image.RGBA)
-	}
-	var extBackdrop *paint.ExternalImageHandle
-	if len(refs) > 1 && refs[1] != nil {
-		extBackdrop, _ = refs[1].(*paint.ExternalImageHandle)
-	}
-	return liquidGlassOpData{
-		origin:     image.Pt(int(int32(bo.Uint32(data[4:]))), int(int32(bo.Uint32(data[8:])))),
-		size:       image.Pt(int(int32(bo.Uint32(data[12:]))), int(int32(bo.Uint32(data[16:])))),
-		blurPasses: int(data[1]),
-		theme:      liquidglass.ThemeMode(data[2]),
-		uniforms: liquidglass.Uniforms{
-			RectOriginAndSize: getVec4(bo, data[20:]),
-			BackdropAndShape:  getVec4(bo, data[36:]),
-			Optics:            getVec4(bo, data[52:]),
-			TintRGBA:          getVec4(bo, data[68:]),
-			Lighting:          getVec4(bo, data[84:]),
-		},
-		handle:      bo.Uint64(data[100:]),
-		backdrop:    backdrop,
-		extBackdrop: extBackdrop,
-	}
-}
-
-func (d liquidGlassOpData) params() liquidglass.Params {
-	u := d.uniforms
-	clampByte := func(v float32) uint8 {
-		if v <= 0 {
-			return 0
-		}
-		if v >= 1 {
-			return 255
-		}
-		return uint8(v*255.0 + 0.5)
-	}
-	return liquidglass.Params{
-		CornerRadius:     u.BackdropAndShape[2],
-		SquircleN:        u.BackdropAndShape[3],
-		BevelWidth:       u.Optics[0],
-		Thickness:        u.Optics[1],
-		IOR:              u.Optics[2],
-		Dispersion:       u.Optics[3],
-		BlurPasses:       d.blurPasses,
-		Tint:             color.NRGBA{R: clampByte(u.TintRGBA[0]), G: clampByte(u.TintRGBA[1]), B: clampByte(u.TintRGBA[2]), A: clampByte(u.TintRGBA[3])},
-		FresnelF0:        u.Lighting[0],
-		SpecularStrength: u.Lighting[1],
-		CausticStrength:  u.Lighting[2],
-		Vibrancy:         u.Lighting[3],
-		Theme:            d.theme,
-	}
-}
-
-func (d liquidGlassOpData) extImageOpData() imageOpData {
-	h := d.extBackdrop
-	if h == nil {
-		return imageOpData{}
-	}
-	return imageOpData{
-		src:        d.backdrop,
-		handle:     d.handle,
-		filter:     filterLinear,
-		external:   true,
-		generation: h.Generation,
-		extDesc: driver.ExternalTextureDesc{
-			Backend:        uint8(h.Backend),
-			Format:         uint8(h.Format),
-			VkImage:        h.VkImage,
-			VkView:         h.VkView,
-			VkFormat:       h.VkFormat,
-			VkLayout:       h.VkLayout,
-			DMABUFFD:       h.DMABUFFD,
-			DMABUFOffset:   h.DMABUFOffset,
-			DMABUFFourCC:   h.DMABUFFourCC,
-			DMABUFModifier: h.DMABUFModifier,
-			MTLTexture:     h.MTLTexture,
-			IOSurface:      h.IOSurface,
-			D3D11Texture:   h.D3D11Texture,
-			DXGIHandle:     h.DXGIHandle,
-			GLTexture:      h.GLTexture,
-			Width:          h.Size.X,
-			Height:         h.Size.Y,
-			Stride:         h.Stride,
 		},
 	}
 }
@@ -1465,6 +1353,8 @@ func (d *drawState) materialFor(rect f32.Rectangle, off f32.Point, partTrans f32
 		m.material = materialLiquidGlass
 		m.lg = d.liquidGlass
 		dr := rect.Add(off).Round()
+		m.lg.drawOrigin = dr.Min
+		m.lg.hasDrawOrigin = true
 		if m.lg.origin == (image.Point{}) && dr.Min != (image.Point{}) {
 			m.lg.origin = dr.Min
 		}
@@ -1560,11 +1450,20 @@ func (r *renderer) drawOps(isFBO bool, opOff, viewport image.Point, ops []imageO
 		if m.material == materialLiquidGlass {
 			if lgRenderer, ok := r.ctx.(driver.LiquidGlassRenderer); ok && lgRenderer.LiquidGlassSupported() {
 				drc := img.clip.Add(opOff)
-				origin := m.lg.origin.Add(opOff)
-				spec := PrepareLiquidGlassPass(origin, m.lg.size, viewport, m.lg.params())
+				screenOrigin := m.lg.origin.Add(opOff)
+				if m.lg.hasDrawOrigin {
+					screenOrigin = m.lg.drawOrigin.Add(opOff)
+				}
+				sampleOrigin := screenOrigin
+				if m.tex != nil {
+					sampleOrigin = m.lg.origin
+				}
+				spec := PrepareLiquidGlassPass(screenOrigin, m.lg.size, viewport, m.lg.params())
 				// Preserve the exact sanitized Carbon C2 optical uniforms encoded by
 				// paint.LiquidGlassOp.Add so SquircleN pill-blending and TintRGBA are
 				// never double-sanitized or re-quantized.
+				spec.Uniforms.RectOriginAndSize[0] = float32(sampleOrigin.X)
+				spec.Uniforms.RectOriginAndSize[1] = float32(sampleOrigin.Y)
 				spec.Uniforms.BackdropAndShape[2] = m.lg.uniforms.BackdropAndShape[2]
 				spec.Uniforms.BackdropAndShape[3] = m.lg.uniforms.BackdropAndShape[3]
 				spec.Uniforms.Optics = m.lg.uniforms.Optics
@@ -1573,6 +1472,10 @@ func (r *renderer) drawOps(isFBO bool, opOff, viewport image.Point, ops []imageO
 				spec.Scissor = spec.Scissor.Intersect(drc)
 				if !spec.Scissor.Empty() {
 					desc := makeLiquidGlassDriverDesc(viewport, spec, m.tex, m.tex != nil)
+					if screenOrigin != sampleOrigin {
+						desc.PanelOrigin = [2]float32{float32(screenOrigin.X), float32(screenOrigin.Y)}
+						desc.HasPanelOrigin = true
+					}
 					_ = lgRenderer.DrawLiquidGlass(desc)
 					boundTex0 = nil
 					boundPipe = nil

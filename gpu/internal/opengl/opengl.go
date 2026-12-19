@@ -39,8 +39,10 @@ type Backend struct {
 	srgbaTriple textureTriple
 	storage     [storageBindings]*buffer
 
-	outputFBO gl.Framebuffer
-	sRGBFBO   *SRGBFBO
+	outputFBO     gl.Framebuffer
+	sRGBFBO       *SRGBFBO
+	mainFBOSRGB   bool
+	activeFBOSRGB bool
 
 	// vertArray is bound during a frame. We don't need it, but
 	// core desktop OpenGL profile 3.3 requires some array bound.
@@ -274,17 +276,23 @@ func (b *Backend) BeginFrame(target driver.RenderTarget, clear bool, viewport im
 				panic(err)
 			}
 			renderFBO = b.sRGBFBO.Framebuffer()
-		} else if b.sRGBFBO != nil {
-			b.sRGBFBO.Release()
-			b.sRGBFBO = nil
+			b.mainFBOSRGB = b.sRGBFBO.format.internalFormat == gl.SRGB8_ALPHA8 || b.sRGBFBO.format.internalFormat == gl.SRGB_ALPHA_EXT
+		} else {
+			if b.sRGBFBO != nil {
+				b.sRGBFBO.Release()
+				b.sRGBFBO = nil
+			}
+			b.mainFBOSRGB = fbSRGB
 		}
 	} else {
 		b.glstate.set(b.funcs, gl.FRAMEBUFFER_SRGB, true)
+		b.mainFBOSRGB = true
 		if !b.vertArray.Valid() {
 			b.vertArray = b.funcs.CreateVertexArray()
 		}
 		b.glstate.bindVertexArray(b.funcs, b.vertArray)
 	}
+	b.activeFBOSRGB = b.mainFBOSRGB
 	b.glstate.bindFramebuffer(b.funcs, gl.FRAMEBUFFER, renderFBO)
 	if b.sRGBFBO != nil && !clear {
 		b.clearOutput(0, 0, 0, 0)
@@ -629,7 +637,7 @@ func (s *glState) setBlendFuncSeparate(f *gl.Functions, srcRGB, dstRGB, srcA, ds
 		s.blend.dstRGB = dstRGB
 		s.blend.srcA = srcA
 		s.blend.dstA = dstA
-		f.BlendFuncSeparate(srcA, dstA, srcA, dstA)
+		f.BlendFuncSeparate(srcRGB, dstRGB, srcA, dstA)
 	}
 }
 
@@ -1203,7 +1211,14 @@ func (b *Backend) EndCompute() {
 }
 
 func (b *Backend) BeginRenderPass(tex driver.Texture, desc driver.LoadDesc) {
-	fbo := tex.(*texture).ensureFBO()
+	t := tex.(*texture)
+	if t.foreign {
+		b.activeFBOSRGB = b.mainFBOSRGB
+	} else {
+		isSRGB := t.triple.internalFormat == gl.SRGB8_ALPHA8 || t.triple.internalFormat == gl.SRGB_ALPHA_EXT
+		b.activeFBOSRGB = isSRGB && (b.gles || b.glstate.srgb)
+	}
+	fbo := t.ensureFBO()
 	b.glstate.bindFramebuffer(b.funcs, gl.FRAMEBUFFER, fbo)
 	switch desc.Action {
 	case driver.LoadActionClear:
@@ -1344,26 +1359,6 @@ func floatTripleFor(f *gl.Functions, ver [2]int, exts []string) (textureTriple, 
 		attempts = append(attempts, fmt.Sprintf("(0x%x, 0x%x, 0x%x): 0x%x", tt.internalFormat, tt.format, tt.typ, st))
 	}
 	return textureTriple{}, fmt.Errorf("floating point fbos not supported (attempted %s)", attempts)
-}
-
-func srgbaTripleFor(ver [2]int, exts []string) (textureTriple, error) {
-	switch {
-	case ver[0] >= 3:
-		return textureTriple{gl.SRGB8_ALPHA8, gl.Enum(gl.RGBA), gl.Enum(gl.UNSIGNED_BYTE)}, nil
-	case hasExtension(exts, "GL_EXT_sRGB"):
-		return textureTriple{gl.SRGB_ALPHA_EXT, gl.Enum(gl.SRGB_ALPHA_EXT), gl.Enum(gl.UNSIGNED_BYTE)}, nil
-	default:
-		return textureTriple{}, errors.New("no sRGB texture formats found")
-	}
-}
-
-func alphaTripleFor(ver [2]int) textureTriple {
-	intf, f := gl.Enum(gl.R8), gl.Enum(gl.RED)
-	if ver[0] < 3 {
-		// R8, RED not supported on OpenGL ES 2.0.
-		intf, f = gl.LUMINANCE, gl.Enum(gl.LUMINANCE)
-	}
-	return textureTriple{intf, f, gl.UNSIGNED_BYTE}
 }
 
 func hasExtension(exts []string, ext string) bool {

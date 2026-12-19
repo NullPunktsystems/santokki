@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/NullPunktsystems/santokki/internal/f32color"
+	"github.com/NullPunktsystems/santokki/liquidglass"
 	"github.com/NullPunktsystems/santokki/op"
 	"github.com/NullPunktsystems/santokki/op/clip"
 	"github.com/NullPunktsystems/santokki/op/paint"
@@ -133,6 +134,68 @@ func TestNoOps(t *testing.T) {
 	defer release()
 	if err := w.Frame(nil); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestLiquidGlassThinPillSRGBAndSplitDraw(t *testing.T) {
+	w, release := newTestWindow(t)
+	defer release()
+
+	var ops op.Ops
+	// Dark studio obsidian backdrop (#0B0E14) across the whole window.
+	bgCol := color.NRGBA{R: 0x0B, G: 0x0E, B: 0x14, A: 0xFF}
+	paint.FillShape(&ops, bgCol, clip.Rect(image.Rectangle{Max: w.Size()}).Op())
+
+	// 1. Thin 220x34px dark-mode StyleClear pill at (60, 60): must NOT double-gamma
+	// wash out #0B0E14 + rgba(18,22,30,0.42) into chalky #40+ grey, and outer
+	// pixels >= 4px outside must remain untouched #0B0E14 without a wide white halo.
+	pillOrigin := image.Pt(60, 60)
+	pillSize := image.Pt(220, 34)
+	pillParams := liquidglass.ParamsForStyle(liquidglass.StyleClear, true, 0.08, 17)
+	offPill := op.Offset(pillOrigin).Push(&ops)
+	lgPill := paint.NewLiquidGlassOp(image.Point{}, pillSize, pillParams)
+	lgPill.Backdrop = image.NewRGBA(image.Rect(0, 0, 16, 16))
+	lgPill.Add(&ops)
+	paint.PaintOp{}.Add(&ops)
+	offPill.Pop()
+
+	// 2. Large 320x240px StyleFrosted modal at (60, 140) exercising Split-Draw
+	// interior + 4 rim strips on sRGB FBO.
+	modalOrigin := image.Pt(60, 140)
+	modalSize := image.Pt(320, 240)
+	modalParams := liquidglass.ParamsForStyle(liquidglass.StyleFrosted, true, 0.08, 16)
+	offModal := op.Offset(modalOrigin).Push(&ops)
+	lgModal := paint.NewLiquidGlassOp(image.Point{}, modalSize, modalParams)
+	lgModal.Backdrop = image.NewRGBA(image.Rect(0, 0, 16, 16))
+	lgModal.Add(&ops)
+	paint.PaintOp{}.Add(&ops)
+	offModal.Pop()
+
+	if err := w.Frame(&ops); err != nil {
+		t.Fatal(err)
+	}
+	img := image.NewRGBA(image.Rectangle{Max: w.Size()})
+	if err := w.Screenshot(img); err != nil {
+		t.Fatal(err)
+	}
+
+	// Pill interior center (170, 77): blend of #0B0E14 (11,14,20) and #12161E (18,22,30)
+	// at alpha 0.42 is ~(14, 17, 24). Without sRGB output linearization this washed out to >60!
+	pillCenter := img.RGBAAt(170, 77)
+	if pillCenter.R > 32 || pillCenter.G > 36 || pillCenter.B > 46 {
+		t.Fatalf("thin pill center double-gamma washed out on sRGB FBO: got %+v, want dark obsidian <= (32,36,46)", pillCenter)
+	}
+
+	// Modal Split-Draw interior center (220, 260) must match dark frosted obsidian without washout.
+	modalCenter := img.RGBAAt(220, 260)
+	if modalCenter.R > 36 || modalCenter.G > 40 || modalCenter.B > 52 {
+		t.Fatalf("frosted modal Split-Draw interior double-gamma washed out: got %+v", modalCenter)
+	}
+
+	// Far outside pill (60+110, 52) must be exact backdrop #0B0E14 (zero wide halo).
+	outside := img.RGBAAt(170, 52)
+	if outside != f32color.NRGBAToRGBA(bgCol) {
+		t.Fatalf("unexpected halo 8px above pill: got %+v, want %+v", outside, bgCol)
 	}
 }
 

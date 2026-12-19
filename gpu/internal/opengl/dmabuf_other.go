@@ -11,8 +11,9 @@ import (
 )
 
 type dmabufLoader struct {
-	supported    bool
-	hasModifiers bool
+	supported     bool
+	hasModifiers  bool
+	hasColorspace bool
 }
 
 func initDMABUFLoader([]string) dmabufLoader {

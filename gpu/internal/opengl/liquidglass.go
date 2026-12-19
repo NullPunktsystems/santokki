@@ -75,18 +75,33 @@ uniform sampler2D uSrc;
 uniform vec4 uTexelAndOffset; // (invW, invH, offsetPx, mode)
 uniform vec4 uTintRGBA;       // (r, g, b, a)
 uniform float uVibrancy;      // chroma vibrancy factor (1.0 = neutral)
+uniform float uSrcLinear;     // 1.0 when uSrc returns linear RGB that must be stored in perceptual sRGB
+
+vec3 linearToSRGB(vec3 lin) {
+    vec3 c = clamp(lin, 0.0, 1.0);
+    vec3 lo = c * 12.92;
+    vec3 hi = 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055;
+    return mix(hi, lo, vec3(lessThanEqual(c, vec3(0.0031308))));
+}
 
 void main() {
     float mode = uTexelAndOffset.w;
     if (mode >= 2.5) {
         vec3 bg = textureLod(uSrc, clamp(vUV, 0.0, 1.0), 0.0).rgb;
+        if (uSrcLinear > 0.5) {
+            bg = linearToSRGB(bg);
+        }
         float luma = dot(bg, vec3(0.2126, 0.7152, 0.0722));
         bg = clamp(bg * uVibrancy + luma * (1.0 - uVibrancy), 0.0, 1.0);
         outColor = vec4(mix(bg, uTintRGBA.rgb, uTintRGBA.a), 1.0);
         return;
     }
     if (mode >= 1.5) {
-        outColor = vec4(textureLod(uSrc, clamp(vUV, 0.0, 1.0), 0.0).rgb, 1.0);
+        vec3 rgb = textureLod(uSrc, clamp(vUV, 0.0, 1.0), 0.0).rgb;
+        if (uSrcLinear > 0.5) {
+            rgb = linearToSRGB(rgb);
+        }
+        outColor = vec4(rgb, 1.0);
         return;
     }
     vec2 halfPixel = uTexelAndOffset.xy * uTexelAndOffset.z;
@@ -96,7 +111,11 @@ void main() {
         sum += textureLod(uSrc, clamp(vUV + halfPixel, 0.0, 1.0), 0.0);
         sum += textureLod(uSrc, clamp(vUV + vec2(halfPixel.x, -halfPixel.y), 0.0, 1.0), 0.0);
         sum += textureLod(uSrc, clamp(vUV - vec2(halfPixel.x, -halfPixel.y), 0.0, 1.0), 0.0);
-        outColor = vec4((sum / 6.0).rgb, 1.0);
+        vec3 rgb = (sum / 6.0).rgb;
+        if (uSrcLinear > 0.5) {
+            rgb = linearToSRGB(rgb);
+        }
+        outColor = vec4(rgb, 1.0);
     } else {
         vec4 sum = textureLod(uSrc, clamp(vUV + vec2(-halfPixel.x * 2.0, 0.0), 0.0, 1.0), 0.0);
         sum += textureLod(uSrc, clamp(vUV + vec2(-halfPixel.x, halfPixel.y), 0.0, 1.0), 0.0) * 2.0;
@@ -194,6 +213,7 @@ type liquidGlassState struct {
 		tintRGBA          gl.Uniform
 		lighting          gl.Uniform
 		viewport          gl.Uniform
+		outputLinear      gl.Uniform
 	}
 
 	interiorProg gl.Program
@@ -202,6 +222,7 @@ type liquidGlassState struct {
 		drawRect      gl.Uniform
 		uvRect        gl.Uniform
 		viewport      gl.Uniform
+		outputLinear  gl.Uniform
 	}
 
 	kawaseProg gl.Program
@@ -212,6 +233,7 @@ type liquidGlassState struct {
 		vibrancy       gl.Uniform
 		srcUVRect      gl.Uniform
 		flipY          gl.Uniform
+		srcLinear      gl.Uniform
 	}
 
 	capture    lgRenderTarget
@@ -320,12 +342,14 @@ func (b *Backend) initLiquidGlass() bool {
 	b.lg.rimLocs.tintRGBA = f.GetUniformLocation(rimProg, "uTintRGBA")
 	b.lg.rimLocs.lighting = f.GetUniformLocation(rimProg, "uLighting")
 	b.lg.rimLocs.viewport = f.GetUniformLocation(rimProg, "uViewport")
+	b.lg.rimLocs.outputLinear = f.GetUniformLocation(rimProg, "uOutputLinear")
 
 	b.lg.interiorProg = interiorProg
 	b.lg.interiorLocs.preTintedBlur = f.GetUniformLocation(interiorProg, "uPreTintedBlur")
 	b.lg.interiorLocs.drawRect = f.GetUniformLocation(interiorProg, "uDrawRect")
 	b.lg.interiorLocs.uvRect = f.GetUniformLocation(interiorProg, "uUVRect")
 	b.lg.interiorLocs.viewport = f.GetUniformLocation(interiorProg, "uViewport")
+	b.lg.interiorLocs.outputLinear = f.GetUniformLocation(interiorProg, "uOutputLinear")
 
 	b.lg.kawaseProg = kawaseProg
 	b.lg.kawaseLocs.src = f.GetUniformLocation(kawaseProg, "uSrc")
@@ -334,6 +358,7 @@ func (b *Backend) initLiquidGlass() bool {
 	b.lg.kawaseLocs.vibrancy = f.GetUniformLocation(kawaseProg, "uVibrancy")
 	b.lg.kawaseLocs.srcUVRect = f.GetUniformLocation(kawaseProg, "uSrcUVRect")
 	b.lg.kawaseLocs.flipY = f.GetUniformLocation(kawaseProg, "uFlipY")
+	b.lg.kawaseLocs.srcLinear = f.GetUniformLocation(kawaseProg, "uSrcLinear")
 
 	if !b.lg.allUniformsValid() {
 		b.funcs.DeleteProgram(rimProg)
@@ -363,16 +388,19 @@ func (s *liquidGlassState) allUniformsValid() bool {
 		s.rimLocs.tintRGBA,
 		s.rimLocs.lighting,
 		s.rimLocs.viewport,
+		s.rimLocs.outputLinear,
 		s.interiorLocs.preTintedBlur,
 		s.interiorLocs.drawRect,
 		s.interiorLocs.uvRect,
 		s.interiorLocs.viewport,
+		s.interiorLocs.outputLinear,
 		s.kawaseLocs.src,
 		s.kawaseLocs.texelAndOffset,
 		s.kawaseLocs.tintRGBA,
 		s.kawaseLocs.vibrancy,
 		s.kawaseLocs.srcUVRect,
 		s.kawaseLocs.flipY,
+		s.kawaseLocs.srcLinear,
 	}
 	for _, loc := range locs {
 		if !loc.Valid() {
@@ -425,21 +453,74 @@ func (b *Backend) DrawLiquidGlass(desc driver.LiquidGlassPassDesc) error {
 		b.glstate.bindTexture(f, 0, origTex0)
 	}()
 
-	// Step 1: Acquire backdrop texture on GPU (zero CPU readback).
+	// Step 1: Acquire cropped backdrop sub-region on GPU (zero CPU readback).
+	panelX := desc.RectOriginAndSize[0]
+	panelY := desc.RectOriginAndSize[1]
+	if desc.HasPanelOrigin {
+		panelX = desc.PanelOrigin[0]
+		panelY = desc.PanelOrigin[1]
+	}
+	sampleX := desc.RectOriginAndSize[0]
+	sampleY := desc.RectOriginAndSize[1]
+	panelW := desc.RectOriginAndSize[2]
+	panelH := desc.RectOriginAndSize[3]
+
+	outputLinear := float32(0.0)
+	if b.activeFBOSRGB {
+		outputLinear = 1.0
+	}
+
 	var srcTex gl.Texture
 	var capRect image.Rectangle
 	srcTopLeft := desc.BackdropTopLeft
 	srcUVRect := [4]float32{0, 0, 1, 1}
+	srcLinear := float32(0.0)
+	needSubCrop := false
+	pad := 28 + desc.BlurPasses*8
 
 	if desc.BackdropTex != nil {
 		t, ok := desc.BackdropTex.(*texture)
-		if !ok || t.obj.Equal(gl.Texture{}) {
+		if !ok || t.obj.Equal(gl.Texture{}) || t.width <= 0 || t.height <= 0 {
 			return fmt.Errorf("opengl: invalid liquid glass backdrop texture")
 		}
 		srcTex = t.obj
-		capRect = image.Rect(0, 0, t.width, t.height)
+		sRect := image.Rect(
+			int(math.Floor(float64(sampleX))),
+			int(math.Floor(float64(sampleY))),
+			int(math.Ceil(float64(sampleX+panelW))),
+			int(math.Ceil(float64(sampleY+panelH))),
+		)
+		capRect = image.Rect(
+			max(0, sRect.Min.X-pad),
+			max(0, sRect.Min.Y-pad),
+			min(t.width, sRect.Max.X+pad),
+			min(t.height, sRect.Max.Y+pad),
+		)
+		if capRect.Empty() {
+			capRect = image.Rect(0, 0, min(t.width, 1), min(t.height, 1))
+		}
+		invTW := 1.0 / float32(t.width)
+		invTH := 1.0 / float32(t.height)
+		if srcTopLeft {
+			srcUVRect = [4]float32{
+				float32(capRect.Min.X) * invTW,
+				float32(capRect.Min.Y) * invTH,
+				float32(capRect.Dx()) * invTW,
+				float32(capRect.Dy()) * invTH,
+			}
+		} else {
+			srcUVRect = [4]float32{
+				float32(capRect.Min.X) * invTW,
+				float32(t.height-capRect.Max.Y) * invTH,
+				float32(capRect.Dx()) * invTW,
+				float32(capRect.Dy()) * invTH,
+			}
+		}
+		needSubCrop = capRect != image.Rect(0, 0, t.width, t.height)
+		if b.activeFBOSRGB {
+			srcLinear = 1.0
+		}
 	} else {
-		pad := 28 + desc.BlurPasses*8
 		capRect = image.Rect(
 			max(0, panelRect.Min.X-pad),
 			max(0, panelRect.Min.Y-pad),
@@ -451,6 +532,7 @@ func (b *Backend) DrawLiquidGlass(desc driver.LiquidGlassPassDesc) error {
 			return driver.ErrLiquidGlassUnsupported
 		}
 		// Copy sub-region directly from the live active framebuffer (GPU-to-GPU).
+		// CopyTexSubImage2D preserves raw perceptual sRGB bytes from an sRGB FBO.
 		glY := desc.Viewport.Y - capRect.Max.Y
 		b.glstate.bindTexture(f, 0, b.lg.capture.tex)
 		f.CopyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, capRect.Min.X, glY, capW, capH)
@@ -458,7 +540,7 @@ func (b *Backend) DrawLiquidGlass(desc driver.LiquidGlassPassDesc) error {
 		srcTopLeft = false
 	}
 
-	// Step 2: Dual-Kawase blur FBO pass (or 1:1 Y-flip copy for live GL FBO when BlurPasses == 0).
+	// Step 2: Dual-Kawase blur FBO pass (or 1:1 crop/Y-flip/sRGB-normalize copy when BlurPasses == 0).
 	backdropTex := srcTex
 	backdropW := capRect.Dx()
 	backdropH := capRect.Dy()
@@ -476,8 +558,8 @@ func (b *Backend) DrawLiquidGlass(desc driver.LiquidGlassPassDesc) error {
 			flipY = 1
 		}
 
-		// First downsample: srcTex -> blurA
-		b.runKawasePass(srcTex, b.lg.blurA.fbo, halfW, halfH, float32(backdropW), float32(backdropH), 1.0, 0.0, flipY, srcUVRect, desc.TintRGBA, desc.Lighting[3])
+		// First downsample: srcTex (cropped via srcUVRect) -> blurA (perceptual sRGB).
+		b.runKawasePass(srcTex, b.lg.blurA.fbo, halfW, halfH, float32(backdropW), float32(backdropH), 1.0, 0.0, flipY, srcLinear, srcUVRect, desc.TintRGBA, desc.Lighting[3])
 
 		// Additional Dual-Kawase downsample/upsample iterations in ping-pong FBOs.
 		curTex := b.lg.blurA.tex
@@ -487,7 +569,7 @@ func (b *Backend) DrawLiquidGlass(desc driver.LiquidGlassPassDesc) error {
 			if !curIsA {
 				dst = &b.lg.blurA
 			}
-			b.runKawasePass(curTex, dst.fbo, halfW, halfH, float32(halfW), float32(halfH), 1.0+float32(p), 0.0, 0.0, [4]float32{0, 0, 1, 1}, desc.TintRGBA, desc.Lighting[3])
+			b.runKawasePass(curTex, dst.fbo, halfW, halfH, float32(halfW), float32(halfH), 1.0+float32(p), 0.0, 0.0, 0.0, [4]float32{0, 0, 1, 1}, desc.TintRGBA, desc.Lighting[3])
 			curTex = dst.tex
 			curIsA = !curIsA
 		}
@@ -497,39 +579,52 @@ func (b *Backend) DrawLiquidGlass(desc driver.LiquidGlassPassDesc) error {
 		if !curIsA {
 			dst = &b.lg.blurA
 		}
-		b.runKawasePass(curTex, dst.fbo, halfW, halfH, float32(halfW), float32(halfH), 1.0, 1.0, 0.0, [4]float32{0, 0, 1, 1}, desc.TintRGBA, desc.Lighting[3])
+		b.runKawasePass(curTex, dst.fbo, halfW, halfH, float32(halfW), float32(halfH), 1.0, 1.0, 0.0, 0.0, [4]float32{0, 0, 1, 1}, desc.TintRGBA, desc.Lighting[3])
 		backdropTex = dst.tex
-	} else if !srcTopLeft {
-		// BlurPasses == 0 on live GL FBO: single fast GPU Y-flip copy into blurA.
+	} else if !srcTopLeft || srcLinear > 0.5 || needSubCrop {
+		// BlurPasses == 0: single fast GPU sub-crop / Y-flip / perceptual-sRGB normalize into blurA.
 		if !b.lg.blurA.ensure(b, backdropW, backdropH, true) {
 			return driver.ErrLiquidGlassUnsupported
 		}
-		b.runKawasePass(srcTex, b.lg.blurA.fbo, backdropW, backdropH, float32(backdropW), float32(backdropH), 0.0, 2.0, 1.0, srcUVRect, desc.TintRGBA, desc.Lighting[3])
+		flipY := float32(0)
+		if !srcTopLeft {
+			flipY = 1
+		}
+		b.runKawasePass(srcTex, b.lg.blurA.fbo, backdropW, backdropH, float32(backdropW), float32(backdropH), 0.0, 2.0, flipY, srcLinear, srcUVRect, desc.TintRGBA, desc.Lighting[3])
 		backdropTex = b.lg.blurA.tex
 	}
 
 	// Step 3: Split-Draw interior fast-path + optical rim composite into origDrawFBO.
-	originX := desc.RectOriginAndSize[0]
-	originY := desc.RectOriginAndSize[1]
-	panelW := desc.RectOriginAndSize[2]
-	panelH := desc.RectOriginAndSize[3]
-	radius := desc.BackdropAndShape[2]
-	bevelW := max(desc.Optics[0], 1.0)
-	margin := int(math.Ceil(float64(max(bevelW, radius))))
+	minDim := min(panelW, panelH)
+	radius := min(max(desc.BackdropAndShape[2], 0.0), minDim*0.5)
+	maxBevel := max(1.0, 0.24*minDim)
+	bevelW := min(max(desc.Optics[0], 1.0), maxBevel)
+	margin := int(math.Ceil(float64(max(bevelW, radius)))) + 1
 
-	// Uniform origin relative to the captured backdrop texture.
-	relOriginX := originX - float32(capRect.Min.X)
-	relOriginY := originY - float32(capRect.Min.Y)
+	// Uniform origin relative to the cropped backdrop texture.
+	relOriginX := sampleX - float32(capRect.Min.X)
+	relOriginY := sampleY - float32(capRect.Min.Y)
 
-	pInt := image.Rect(int(originX), int(originY), int(originX+panelW), int(originY+panelH))
-	useSplit := pInt.Dx() > 2*margin+16 && pInt.Dy() > 2*margin+16
+	pInt := image.Rect(int(panelX), int(panelY), int(panelX+panelW), int(panelY+panelH))
+	unclipped := panelRect == pInt.Intersect(image.Rectangle{Max: desc.Viewport})
+	outerRect := panelRect
+	if unclipped {
+		const shadowPad = 3
+		outerRect = image.Rect(
+			max(0, pInt.Min.X-shadowPad),
+			max(0, pInt.Min.Y-shadowPad),
+			min(desc.Viewport.X, pInt.Max.X+shadowPad),
+			min(desc.Viewport.Y, pInt.Max.Y+shadowPad),
+		)
+	}
+	useSplit := unclipped && pInt.Dx() > 2*margin+16 && pInt.Dy() > 2*margin+16
 
 	var preTintReady bool
 	if useSplit {
 		ptW := max(1, (backdropW+1)/2)
 		ptH := max(1, (backdropH+1)/2)
 		if b.lg.preTint.ensure(b, ptW, ptH, true) {
-			b.runKawasePass(backdropTex, b.lg.preTint.fbo, ptW, ptH, float32(backdropW), float32(backdropH), 0.0, 3.0, 0.0, [4]float32{0, 0, 1, 1}, desc.TintRGBA, desc.Lighting[3])
+			b.runKawasePass(backdropTex, b.lg.preTint.fbo, ptW, ptH, float32(backdropW), float32(backdropH), 0.0, 3.0, 0.0, 0.0, [4]float32{0, 0, 1, 1}, desc.TintRGBA, desc.Lighting[3])
 			preTintReady = true
 		}
 	}
@@ -545,6 +640,7 @@ func (b *Backend) DrawLiquidGlass(desc driver.LiquidGlassPassDesc) error {
 		b.glstate.useProgram(f, b.lg.interiorProg)
 		b.glstate.bindTexture(f, 0, b.lg.preTint.tex)
 		f.Uniform1i(b.lg.interiorLocs.preTintedBlur, 0)
+		f.Uniform1f(b.lg.interiorLocs.outputLinear, outputLinear)
 		f.Uniform2f(b.lg.interiorLocs.viewport, float32(desc.Viewport.X), float32(desc.Viewport.Y))
 		f.Uniform4f(b.lg.interiorLocs.drawRect,
 			float32(innerRect.Min.X), float32(innerRect.Min.Y),
@@ -552,22 +648,24 @@ func (b *Backend) DrawLiquidGlass(desc driver.LiquidGlassPassDesc) error {
 		)
 		invBW := 1.0 / float32(max(backdropW, 1))
 		invBH := 1.0 / float32(max(backdropH, 1))
+		innerLocalX := float32(innerRect.Min.X) - panelX
+		innerLocalY := float32(innerRect.Min.Y) - panelY
 		f.Uniform4f(b.lg.interiorLocs.uvRect,
-			float32(innerRect.Min.X-capRect.Min.X)*invBW,
-			float32(innerRect.Min.Y-capRect.Min.Y)*invBH,
+			(relOriginX+innerLocalX)*invBW,
+			(relOriginY+innerLocalY)*invBH,
 			float32(innerRect.Dx())*invBW,
 			float32(innerRect.Dy())*invBH,
 		)
 		f.DrawArrays(gl.TRIANGLE_STRIP, 0, 4)
 
-		// 3b. Optical SDF bevel/refraction/dispersion/Fresnel rim strips (premultiplied blend).
+		// 3b. Optical SDF bevel/refraction/dispersion/Fresnel rim strips + outer contact shadow.
 		strips := [4]image.Rectangle{
-			image.Rect(pInt.Min.X, pInt.Min.Y, pInt.Max.X, innerRect.Min.Y),             // Top
-			image.Rect(pInt.Min.X, innerRect.Max.Y, pInt.Max.X, pInt.Max.Y),             // Bottom
-			image.Rect(pInt.Min.X, innerRect.Min.Y, innerRect.Min.X, innerRect.Max.Y),   // Left
-			image.Rect(innerRect.Max.X, innerRect.Min.Y, pInt.Max.X, innerRect.Max.Y),   // Right
+			image.Rect(outerRect.Min.X, outerRect.Min.Y, outerRect.Max.X, innerRect.Min.Y),           // Top
+			image.Rect(outerRect.Min.X, innerRect.Max.Y, outerRect.Max.X, outerRect.Max.Y),           // Bottom
+			image.Rect(outerRect.Min.X, innerRect.Min.Y, innerRect.Min.X, innerRect.Max.Y),           // Left
+			image.Rect(innerRect.Max.X, innerRect.Min.Y, outerRect.Max.X, innerRect.Max.Y),           // Right
 		}
-		b.setupRimProgram(backdropTex, desc, relOriginX, relOriginY, float32(backdropW), float32(backdropH))
+		b.setupRimProgram(backdropTex, desc, panelX, panelY, relOriginX, relOriginY, float32(backdropW), float32(backdropH), outputLinear)
 		for _, r := range strips {
 			if r.Empty() {
 				continue
@@ -579,20 +677,25 @@ func (b *Backend) DrawLiquidGlass(desc driver.LiquidGlassPassDesc) error {
 	}
 
 	// Single-pass full optical Liquid Glass draw (for small pills/buttons).
-	b.setupRimProgram(backdropTex, desc, relOriginX, relOriginY, float32(backdropW), float32(backdropH))
-	f.Uniform4f(b.lg.rimLocs.drawRect, originX, originY, panelW, panelH)
+	b.setupRimProgram(backdropTex, desc, panelX, panelY, relOriginX, relOriginY, float32(backdropW), float32(backdropH), outputLinear)
+	if unclipped {
+		f.Uniform4f(b.lg.rimLocs.drawRect, float32(outerRect.Min.X), float32(outerRect.Min.Y), float32(outerRect.Dx()), float32(outerRect.Dy()))
+	} else {
+		f.Uniform4f(b.lg.rimLocs.drawRect, float32(panelRect.Min.X), float32(panelRect.Min.Y), float32(panelRect.Dx()), float32(panelRect.Dy()))
+	}
 	f.DrawArrays(gl.TRIANGLE_STRIP, 0, 4)
 	return nil
 }
 
-func (b *Backend) setupRimProgram(backdropTex gl.Texture, desc driver.LiquidGlassPassDesc, relOriginX, relOriginY, backdropW, backdropH float32) {
+func (b *Backend) setupRimProgram(backdropTex gl.Texture, desc driver.LiquidGlassPassDesc, panelX, panelY, relOriginX, relOriginY, backdropW, backdropH, outputLinear float32) {
 	f := b.funcs
 	b.glstate.set(f, gl.BLEND, true)
 	b.glstate.setBlendFuncSeparate(f, gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
 	b.glstate.useProgram(f, b.lg.rimProg)
 	b.glstate.bindTexture(f, 0, backdropTex)
 	f.Uniform1i(b.lg.rimLocs.backdrop, 0)
-	f.Uniform2f(b.lg.rimLocs.panelOrigin, desc.RectOriginAndSize[0], desc.RectOriginAndSize[1])
+	f.Uniform1f(b.lg.rimLocs.outputLinear, outputLinear)
+	f.Uniform2f(b.lg.rimLocs.panelOrigin, panelX, panelY)
 	f.Uniform2f(b.lg.rimLocs.viewport, float32(desc.Viewport.X), float32(desc.Viewport.Y))
 	f.Uniform4f(b.lg.rimLocs.rectOriginAndSize, relOriginX, relOriginY, desc.RectOriginAndSize[2], desc.RectOriginAndSize[3])
 	f.Uniform4f(b.lg.rimLocs.backdropAndShape, backdropW, backdropH, desc.BackdropAndShape[2], desc.BackdropAndShape[3])
@@ -601,7 +704,7 @@ func (b *Backend) setupRimProgram(backdropTex gl.Texture, desc driver.LiquidGlas
 	f.Uniform4f(b.lg.rimLocs.lighting, desc.Lighting[0], desc.Lighting[1], desc.Lighting[2], desc.Lighting[3])
 }
 
-func (b *Backend) runKawasePass(srcTex gl.Texture, dstFBO gl.Framebuffer, dstW, dstH int, srcW, srcH, offsetPx, mode, flipY float32, srcUVRect, tint [4]float32, vibrancy float32) {
+func (b *Backend) runKawasePass(srcTex gl.Texture, dstFBO gl.Framebuffer, dstW, dstH int, srcW, srcH, offsetPx, mode, flipY, srcLinear float32, srcUVRect, tint [4]float32, vibrancy float32) {
 	f := b.funcs
 	b.glstate.bindFramebuffer(f, gl.FRAMEBUFFER, dstFBO)
 	b.glstate.setViewport(f, 0, 0, dstW, dstH)
@@ -613,5 +716,6 @@ func (b *Backend) runKawasePass(srcTex gl.Texture, dstFBO gl.Framebuffer, dstW, 
 	f.Uniform1f(b.lg.kawaseLocs.vibrancy, vibrancy)
 	f.Uniform4f(b.lg.kawaseLocs.srcUVRect, srcUVRect[0], srcUVRect[1], srcUVRect[2], srcUVRect[3])
 	f.Uniform1f(b.lg.kawaseLocs.flipY, flipY)
+	f.Uniform1f(b.lg.kawaseLocs.srcLinear, srcLinear)
 	f.DrawArrays(gl.TRIANGLE_STRIP, 0, 4)
 }

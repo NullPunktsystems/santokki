@@ -29,6 +29,11 @@ type LiquidGlassPassDesc struct {
 	// BackdropTopLeft indicates BackdropTex uses top-left UV origin (true for
 	// DMABUF/Vulkan/uploaded RGBA; false for OpenGL FBO bottom-left origin).
 	BackdropTopLeft bool
+	// PanelOrigin overrides the screen-space top-left draw position in Viewport
+	// when HasPanelOrigin is true (allowing RectOriginAndSize.xy to address a
+	// sub-viewport BackdropTex independently of window coordinates).
+	PanelOrigin    [2]float32
+	HasPanelOrigin bool
 
 	// 16-byte-aligned shader uniforms matching liquidglass.Uniforms.
 	RectOriginAndSize [4]float32

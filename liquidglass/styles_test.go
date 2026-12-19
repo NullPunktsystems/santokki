@@ -78,3 +78,54 @@ func TestCapsuleCircleContinuityAndConvexDomeProfile(t *testing.T) {
 		t.Fatalf("expected full convex mid-dome tilt at u=0.5, got nx=%v nz=%v u=%v", nxMid, nzMid, uMid)
 	}
 }
+
+func TestThinPillOpticalClampingAndWhisperDispersion(t *testing.T) {
+	t.Parallel()
+
+	// Thin 34px-tall toolbar pill: effective bevel <= 0.24*34 = 8.16px,
+	// effective thickness <= 0.55*34 = 18.7px, calm undistorted center,
+	// silky 1-pass frost, dark translucent tint rgba(18,22,30,0.42),
+	// whisper-subtle dispersion (0.012), and controlled 0.55..0.72 specular rim.
+	clearDark := ParamsForStyle(StyleClear, true, 0.20, 17)
+	if clearDark.Dispersion != 0.012 {
+		t.Fatalf("StyleClear dispersion = %v, want 0.012", clearDark.Dispersion)
+	}
+	if clearDark.BlurPasses < 1 {
+		t.Fatalf("StyleClear BlurPasses = %d, want >= 1 silky frost", clearDark.BlurPasses)
+	}
+	if clearDark.Tint != (color.NRGBA{R: 18, G: 22, B: 30, A: 107}) {
+		t.Fatalf("StyleClear dark tint = %+v, want rgba(18,22,30,107)", clearDark.Tint)
+	}
+	if clearDark.SpecularStrength < 0.55 || clearDark.SpecularStrength > 0.72 {
+		t.Fatalf("StyleClear SpecularStrength = %v, want in [0.55, 0.72]", clearDark.SpecularStrength)
+	}
+
+	if d := ParamsForStyle(StyleFrosted, true, 0.2, 16).Dispersion; d != 0.008 {
+		t.Fatalf("StyleFrosted dispersion = %v, want 0.008", d)
+	}
+	if d := ParamsForStyle(StyleDarkObsidian, true, 0.2, 16).Dispersion; d != 0.014 {
+		t.Fatalf("StyleDarkObsidian dispersion = %v, want 0.014", d)
+	}
+	if d := ParamsForStyle(StyleUltraThin, true, 0.2, 14).Dispersion; d != 0.008 {
+		t.Fatalf("StyleUltraThin dispersion = %v, want 0.008", d)
+	}
+
+	// Even an oversized custom hero preset (BevelWidth=44, Thickness=115) must
+	// clamp proportionally to minDim on a 220x34px toolbar pill so Snell shift
+	// stays a gentle ~2.5-6px lip meniscus with zero S-loop grid inversion.
+	oversized := clearDark
+	oversized.BevelWidth = 44.0
+	oversized.Thickness = 115.0
+	sanPill := oversized.Sanitize(image.Pt(220, 34))
+	if sanPill.BevelWidth > 0.24*34.0+1e-4 {
+		t.Fatalf("34px pill BevelWidth = %v, want <= %v", sanPill.BevelWidth, 0.24*34.0)
+	}
+	if sanPill.Thickness > 0.55*34.0+1e-4 {
+		t.Fatalf("34px pill Thickness = %v, want <= %v", sanPill.Thickness, 0.55*34.0)
+	}
+	// Center row y=17 must have zero vertical Snell displacement (calm text band).
+	nxC, nyC, nzC, uC, _, _, _ := EvalBevelOptics(-17.0, 0, 1, sanPill)
+	if nxC != 0 || nyC != 0 || nzC != 1 || uC != 0 {
+		t.Fatalf("34px pill center row expected flat normal, got (%v,%v,%v) u=%v", nxC, nyC, nzC, uC)
+	}
+}
