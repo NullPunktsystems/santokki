@@ -5,20 +5,52 @@ package liquidglass
 import (
 	"image"
 	"math"
-	"runtime"
 	"sync"
-	"unsafe"
 )
 
+var (
+	circleMapLUT [257]float32
+	lumaGateLUT  [256]uint8
+)
+
+func init() {
+	for i := 0; i <= 256; i++ {
+		u := float64(i) / 256.0
+		v := 1.0 - u*u
+		if v < 0 {
+			v = 0
+		}
+		circleMapLUT[i] = float32(1.0 - math.Sqrt(v))
+	}
+	for i := 0; i < 256; i++ {
+		luma := float64(i) / 255.0
+		// Smoothstep(0.03, 0.72, luma): dim on pure black, blazing where bright ribbons cross rim.
+		t := (luma - 0.03) / (0.72 - 0.03)
+		if t < 0 {
+			t = 0
+		} else if t > 1 {
+			t = 1
+		}
+		s := t * t * (3.0 - 2.0*t)
+		lumaGateLUT[i] = uint8(s*255.0 + 0.5)
+	}
+}
+
+// Compact 20-byte precomputed bevel sample (high L1/L2 cache density).
 type bevelSample struct {
-	x          int32
-	offRX, offRY float32
-	offGX, offGY float32
-	offBX, offBY float32
-	specAdd    float32
-	causticMul float32
-	cov        float32
-	hasDisp    bool
+	x           int16
+	offRX       int16 // 12.4 fixed-point offset in sampleImg coordinates
+	offRY       int16
+	offGX       int16
+	offGY       int16
+	offBX       int16
+	offBY       int16
+	rimAmbient  uint8 // subtle base rim wire on pure black backdrop (0..255)
+	rimAdaptive uint8 // backdrop-lit adaptive rim boost (0..255)
+	causticMul  uint8 // 0..255 (255 = 1.0)
+	cov         uint8 // 0..255 (255 = 1.0)
+	hasDisp     uint8
+	_           uint8
 }
 
 type rowSpan struct {
@@ -26,6 +58,8 @@ type rowSpan struct {
 	bevelEnd   int32
 	flatX0     int32
 	flatX1     int32
+	clearLeft  int32 // pixels [0, clearLeft) outside rounded corner
+	clearRight int32 // pixels [clearRight, w) outside rounded corner
 }
 
 type planKey struct {
@@ -34,14 +68,19 @@ type planKey struct {
 }
 
 type lensPlan struct {
-	key    planKey
-	rows   []rowSpan
-	bevels []bevelSample
+	key          planKey
+	rows         []rowSpan
+	bevels       []bevelSample
+	minSampleX16 int // min (x<<shift + offX) across all bevel samples
+	maxSampleX16 int // max (x<<shift + offX) across all bevel samples
+	minSampleY16 int // min (y<<shift + offY) across all bevel samples
+	maxSampleY16 int // max (y<<shift + offY) across all bevel samples
 }
 
 // Engine is a reusable, bit-deterministic, 0-alloc per-frame CPU Liquid Glass
 // renderer implementing exact SDF bevel normals, Snell's-law refraction,
-// rim chromatic dispersion, Schlick Fresnel specular highlights, and Dual-Kawase blur.
+// rim chromatic dispersion, Schlick Fresnel specular highlights, backdrop-lit
+// adaptive rim lighting, and Dual-Kawase blur.
 // Safe for concurrent use from multiple goroutines.
 type Engine struct {
 	mu   sync.Mutex
@@ -57,6 +96,7 @@ func NewEngine() *Engine {
 
 // EvalSDF evaluates the analytical rounded-box or squircle signed distance field
 // and unit outward 2D gradient at local coordinates (lx, ly) inside a box of size (w, h).
+// Uses zero-math.Pow fast paths for n=2 (rounded box), n=3, and n=4 (Apple squircle).
 func EvalSDF(lx, ly, w, h, radius, squircleN float32) (sd, gx, gy float32) {
 	halfW := w * 0.5
 	halfH := h * 0.5
@@ -92,12 +132,41 @@ func EvalSDF(lx, ly, w, h, radius, squircleN float32) (sd, gx, gy float32) {
 			}
 			return sd, gx, gy
 		}
+		if squircleN >= 3.99 && squircleN <= 4.01 {
+			qx2 := float64(qx) * float64(qx)
+			qy2 := float64(qy) * float64(qy)
+			d := math.Sqrt(math.Sqrt(qx2*qx2 + qy2*qy2))
+			sd = float32(d) - radius
+			dx := qx2 * float64(qx)
+			dy := qy2 * float64(qy)
+			gl := math.Sqrt(dx*dx + dy*dy)
+			if gl > 1e-9 {
+				invG := 1.0 / gl
+				gx = sx * float32(dx*invG)
+				gy = sy * float32(dy*invG)
+			}
+			return sd, gx, gy
+		}
+		if squircleN >= 2.99 && squircleN <= 3.01 {
+			qx64 := float64(qx)
+			qy64 := float64(qy)
+			d := math.Cbrt(qx64*qx64*qx64 + qy64*qy64*qy64)
+			sd = float32(d) - radius
+			dx := qx64 * qx64
+			dy := qy64 * qy64
+			gl := math.Sqrt(dx*dx + dy*dy)
+			if gl > 1e-9 {
+				invG := 1.0 / gl
+				gx = sx * float32(dx*invG)
+				gy = sy * float32(dy*invG)
+			}
+			return sd, gx, gy
+		}
 		n := float64(squircleN)
 		qxN := math.Pow(float64(qx), n)
 		qyN := math.Pow(float64(qy), n)
 		d := math.Pow(qxN+qyN, 1.0/n)
 		sd = float32(d) - radius
-		// Analytical Lp gradient: (qx^(n-1), qy^(n-1)) normalized.
 		dx := math.Pow(float64(qx), n-1.0)
 		dy := math.Pow(float64(qy), n-1.0)
 		gl := math.Hypot(dx, dy)
@@ -127,7 +196,6 @@ func EvalSnellOffset(nx, ny, nz, ior, thickness float32) (dx, dy float32) {
 	if k < 0 {
 		k = 0
 	}
-	// Refracted ray T = eta*I + (eta*cosI - sqrt(k))*N, where I = (0, 0, -1).
 	coeff := eta*cosI - float32(math.Sqrt(float64(k)))
 	tx := coeff * nx
 	ty := coeff * ny
@@ -140,8 +208,23 @@ func EvalSnellOffset(nx, ny, nz, ior, thickness float32) (dx, dy float32) {
 	return tx * scale, ty * scale
 }
 
-// EvalBevelOptics evaluates the 3D bevel normal, Fresnel reflectance, directional
-// specular highlight, and inner caustic factor at signed distance sd (sd <= 0 inside).
+func circleMapFast(u float32) float32 {
+	if u <= 0 {
+		return 0
+	}
+	if u >= 1 {
+		return 1
+	}
+	idx := u * 256.0
+	i := int(idx)
+	f := idx - float32(i)
+	return circleMapLUT[i] + (circleMapLUT[i+1]-circleMapLUT[i])*f
+}
+
+// EvalBevelOptics evaluates the 3D spherical-meniscus bevel normal using the
+// LUT-accelerated circular profile circleMap(u) = 1 - sqrt(1 - u^2) for deep
+// perimeter refraction curving, Schlick Fresnel reflectance, and razor-sharp
+// ~1.15px double-sided specular rim wire.
 func EvalBevelOptics(sd, gx, gy float32, p Params) (nx, ny, nz, u, fresnel, spec, caustic float32) {
 	edgeDist := -sd
 	if edgeDist < 0 {
@@ -151,36 +234,45 @@ func EvalBevelOptics(sd, gx, gy float32, p Params) (nx, ny, nz, u, fresnel, spec
 		return 0, 0, 1, 0, p.FresnelF0, 0, 0
 	}
 	u = 1.0 - edgeDist/p.BevelWidth
-	// Smooth C1 Hermite bevel curvature profile.
-	smoothU := u * u * (3.0 - 2.0*u)
-	sinT := smoothU * 0.72
+	circleU := circleMapFast(u)
+	sinT := circleU * 0.88
 	cosT := float32(math.Sqrt(float64(max(0.0, 1.0-sinT*sinT))))
 	nx = gx * sinT
 	ny = gy * sinT
 	nz = cosT
 
-	// Schlick Fresnel: F0 + (1 - F0) * (1 - cosT)^5.
 	om := 1.0 - cosT
 	om2 := om * om
 	om5 := om2 * om2 * om
 	fresnel = p.FresnelF0 + (1.0-p.FresnelF0)*om5
 
-	// Top-left directional light L = normalize(-0.55, -0.68, 0.48), V = (0, 0, 1).
-	// Half-vector H = normalize(L + V) = (-0.3194, -0.3949, 0.8613).
-	const hx, hy, hz float32 = -0.3194, -0.3949, 0.8613
-	const lx, ly float32 = -0.55, -0.68
-	ndoth := nx*hx + ny*hy + nz*hz
-	if ndoth > 0 {
-		s2 := ndoth * ndoth
-		s4 := s2 * s2
-		s8 := s4 * s4
-		s16 := s8 * s8
-		spec = s16 * s8 * s4 * p.SpecularStrength * u
+	rimWire := float32(math.Exp(float64(-edgeDist / 1.15)))
+	const lDiag = float32(0.70710678)
+	align := gx*(-lDiag) + gy*(-lDiag)
+	var diagCatch float32
+	if align > 0 {
+		diagCatch = align * float32(math.Sqrt(float64(align)))
+	} else {
+		a := -align
+		diagCatch = a * float32(math.Sqrt(float64(a))) * 0.85
 	}
-
-	// Subtle inner-edge caustic shading proportional to rim curvature.
-	caustic = p.CausticStrength * (4.0 * u * (1.0 - u)) * (0.5 - 0.5*(gx*lx+gy*ly))
+	spec = (0.14 + 0.86*diagCatch) * rimWire * p.SpecularStrength
+	caustic = p.CausticStrength * (4.0 * circleU * (1.0 - circleU)) * (0.5 - 0.5*align)
 	return nx, ny, nz, u, fresnel, spec, caustic
+}
+
+func toFixed16(v float32) int16 {
+	s := v * 16.0
+	if s > 32767 {
+		return 32767
+	}
+	if s < -32768 {
+		return -32768
+	}
+	if s >= 0 {
+		return int16(s + 0.5)
+	}
+	return int16(s - 0.5)
 }
 
 func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
@@ -195,27 +287,75 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 		e.plan.rows = e.plan.rows[:h]
 	}
 	e.plan.bevels = e.plan.bevels[:0]
+	e.plan.minSampleX16 = math.MaxInt
+	e.plan.maxSampleX16 = math.MinInt
+	e.plan.minSampleY16 = math.MaxInt
+	e.plan.maxSampleY16 = math.MinInt
 
 	fw, fh := float32(w), float32(h)
 	hasDisp := p.Dispersion > 1e-4
 	iorR := max(1.0, p.IOR-p.Dispersion)
 	iorG := p.IOR
 	iorB := p.IOR + p.Dispersion
+	sampleScale := float32(1.0)
+	shift := 4
+	if p.BlurPasses > 0 {
+		sampleScale = 0.5
+		shift = 3
+	}
 	specScale := float32(255.0)
 	if p.Theme == ThemeTechnicalDaylight {
-		specScale = 220.0
+		specScale = 230.0
 	}
+	gradR := min(p.CornerRadius*1.5, min(fw, fh)*0.5)
+
+	// Fast interior bounding box where sd is guaranteed <= -BevelWidth.
+	inset := int(math.Ceil(float64(max(p.CornerRadius, p.BevelWidth)))) + 2
+	innerX0 := inset
+	innerX1 := w - inset
+	innerY0 := inset
+	innerY1 := h - inset
+	hasFastCore := innerX0 < innerX1 && innerY0 < innerY1
+
+	const lDiag = float32(0.70710678)
 
 	for y := 0; y < h; y++ {
 		ly := float32(y)
 		bStart := int32(len(e.plan.bevels))
 		flatX0 := int32(w)
 		flatX1 := int32(0)
+		firstIn := int32(w)
+		lastIn := int32(0)
+
+		inCoreY := hasFastCore && y >= innerY0 && y < innerY1
 
 		for x := 0; x < w; x++ {
-			sd, gx, gy := EvalSDF(float32(x), ly, fw, fh, p.CornerRadius, p.SquircleN)
+			if inCoreY && x == innerX0 {
+				if int32(innerX0) < flatX0 {
+					flatX0 = int32(innerX0)
+				}
+				if int32(innerX1) > flatX1 {
+					flatX1 = int32(innerX1)
+				}
+				if int32(innerX0) < firstIn {
+					firstIn = int32(innerX0)
+				}
+				if int32(innerX1) > lastIn {
+					lastIn = int32(innerX1)
+				}
+				x = innerX1 - 1
+				continue
+			}
+
+			sd, _, _ := EvalSDF(float32(x), ly, fw, fh, p.CornerRadius, p.SquircleN)
 			if sd >= 0.5 {
 				continue
+			}
+			if int32(x) < firstIn {
+				firstIn = int32(x)
+			}
+			if int32(x+1) > lastIn {
+				lastIn = int32(x + 1)
 			}
 			cov := clamp32(0.5-sd, 0, 1)
 			edgeDist := -sd
@@ -229,7 +369,8 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 				continue
 			}
 
-			nx, ny, nz, u, fresnel, spec, caustic := EvalBevelOptics(sd, gx, gy, p)
+			_, smGX, smGY := EvalSDF(float32(x), ly, fw, fh, gradR, p.SquircleN)
+			nx, ny, nz, u, fresnel, _, caustic := EvalBevelOptics(sd, smGX, smGY, p)
 			dxG, dyG := EvalSnellOffset(nx, ny, nz, iorG, p.Thickness)
 			dxR, dyR := dxG, dyG
 			dxB, dyB := dxG, dyG
@@ -239,192 +380,100 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 				dxB, dyB = EvalSnellOffset(nx, ny, nz, iorB, p.Thickness)
 			}
 
-			// Combine grazing Fresnel rim + directional specular catchlight.
-			specAdd := (fresnel*0.55 + spec) * specScale
-			causticMul := 1.0 - caustic
+			// Backdrop-lit adaptive rim: dim sleek edge on black, blazing luminous where bright ribbons cross.
+			rimWire := float32(math.Exp(float64(-max(edgeDist, 0) / 1.15)))
+			align := smGX*(-lDiag) + smGY*(-lDiag)
+			var diagCatch float32
+			if align > 0 {
+				diagCatch = align * float32(math.Sqrt(float64(align)))
+			} else {
+				a := -align
+				diagCatch = a * float32(math.Sqrt(float64(a))) * 0.85
+			}
+			rimAmbF := (0.10 + 0.24*diagCatch) * rimWire * p.SpecularStrength
+			rimAdaptF := (0.68 + 0.55*diagCatch) * rimWire * p.SpecularStrength + fresnel*rimWire*0.28
+			if p.SpecularStrength <= 0 && p.FresnelF0 <= 0 {
+				rimAmbF = 0
+				rimAdaptF = 0
+			}
 
+			offRX := toFixed16(dxR * sampleScale)
+			offRY := toFixed16(dyR * sampleScale)
+			offGX := toFixed16(dxG * sampleScale)
+			offGY := toFixed16(dyG * sampleScale)
+			offBX := toFixed16(dxB * sampleScale)
+			offBY := toFixed16(dyB * sampleScale)
+			if offRX == offBX && offRY == offBY {
+				pixDisp = false
+			}
+			rimAmbU := uint8(clamp32(rimAmbF*specScale, 0, 255) + 0.5)
+			rimAdaptU := uint8(clamp32(rimAdaptF*specScale, 0, 255) + 0.5)
+			causticU := uint8(clamp32((1.0-caustic)*255.0, 0, 255) + 0.5)
+			covU := uint8(clamp32(cov*255.0, 0, 255) + 0.5)
+
+			// Promote optically flat inner-bevel pixels to the zero-cost interior span.
+			if !pixDisp && offGX == 0 && offGY == 0 && rimAmbU == 0 && rimAdaptU == 0 && causticU >= 253 && covU == 255 {
+				if int32(x) < flatX0 {
+					flatX0 = int32(x)
+				}
+				if int32(x+1) > flatX1 {
+					flatX1 = int32(x + 1)
+				}
+				continue
+			}
+
+			bx16 := x << shift
+			by16 := y << shift
+			updateSampleBounds(&e.plan.minSampleX16, &e.plan.maxSampleX16, bx16+int(offRX), bx16+int(offGX), bx16+int(offBX))
+			updateSampleBounds(&e.plan.minSampleY16, &e.plan.maxSampleY16, by16+int(offRY), by16+int(offGY), by16+int(offBY))
+
+			var dispFlag uint8
+			if pixDisp {
+				dispFlag = 1
+			}
 			e.plan.bevels = append(e.plan.bevels, bevelSample{
-				x:          int32(x),
-				offRX:      dxR,
-				offRY:      dyR,
-				offGX:      dxG,
-				offGY:      dyG,
-				offBX:      dxB,
-				offBY:      dyB,
-				specAdd:    specAdd,
-				causticMul: causticMul,
-				cov:        cov,
-				hasDisp:    pixDisp,
+				x:           int16(x),
+				offRX:       offRX,
+				offRY:       offRY,
+				offGX:       offGX,
+				offGY:       offGY,
+				offBX:       offBX,
+				offBY:       offBY,
+				rimAmbient:  rimAmbU,
+				rimAdaptive: rimAdaptU,
+				causticMul:  causticU,
+				cov:         covU,
+				hasDisp:     dispFlag,
 			})
 		}
 
 		if flatX0 > flatX1 {
 			flatX0, flatX1 = 0, 0
 		}
+		if firstIn > lastIn {
+			firstIn, lastIn = int32(w), int32(w)
+		}
 		e.plan.rows[y] = rowSpan{
 			bevelStart: bStart,
 			bevelEnd:   int32(len(e.plan.bevels)),
 			flatX0:     flatX0,
 			flatX1:     flatX1,
+			clearLeft:  firstIn,
+			clearRight: lastIn,
 		}
 	}
 	return &e.plan
 }
 
-type renderRowCfg struct {
-	sz           image.Point
-	dpix         []byte
-	dstride      int
-	rows         []rowSpan
-	bevels       []bevelSample
-	bPix         []byte
-	bStride      int
-	bw, bh       int
-	maxBX, maxBY float32
-	ox, oy       float32
-	sampleScale  float32
-	isUnitSample bool
-	invA256      uint32
-	tintR256     uint32
-	tintG256     uint32
-	tintB256     uint32
-	invTintA     float32
-	tintR        float32
-	tintG        float32
-	tintB        float32
-	vib          float32
-}
-
-func renderLiquidGlassRows(c *renderRowCfg, y0, y1 int) {
-	w := c.sz.X
-	dpix := c.dpix
-	dstride := c.dstride
-	rows := c.rows
-	bevels := c.bevels
-	bPix := c.bPix
-	bStride := c.bStride
-	bw, bh := c.bw, c.bh
-	maxBX, maxBY := c.maxBX, c.maxBY
-	ox, oy := c.ox, c.oy
-	sampleScale := c.sampleScale
-	isUnitSample := c.isUnitSample
-	invA256 := c.invA256
-	tintR256, tintG256, tintB256 := c.tintR256, c.tintG256, c.tintB256
-	invTintA := c.invTintA
-	tintR, tintG, tintB := c.tintR, c.tintG, c.tintB
-	vib := c.vib
-
-	for y := y0; y < y1; y++ {
-		rs := rows[y]
-		drow := dpix[y*dstride : y*dstride+w*4]
-		d32 := unsafe.Slice((*uint32)(unsafe.Pointer(&drow[0])), w)
-
-		// Clear pixels outside rounded corners on rows that have exterior margins.
-		if rs.bevelStart < rs.bevelEnd {
-			clear(d32)
+func updateSampleBounds(minV, maxV *int, a, b, c int) {
+	for _, v := range [3]int{a, b, c} {
+		if v < *minV {
+			*minV = v
 		}
-
-		// 1. Flat crystal-clear interior span (zero refraction, zero dispersion).
-		if rs.flatX0 < rs.flatX1 {
-			sy := (oy + float32(y)) * sampleScale
-			if isUnitSample {
-				iy := clampInt(int(sy+0.5), 0, bh-1)
-				sRowOff := iy * bStride
-				baseX := int(ox + 0.5)
-				for x := int(rs.flatX0); x < int(rs.flatX1); x++ {
-					ix := clampInt(baseX+x, 0, bw-1)
-					off := sRowOff + ix*4
-					r := (uint32(bPix[off])*invA256 + tintR256 + 127) / 255
-					g := (uint32(bPix[off+1])*invA256 + tintG256 + 127) / 255
-					b := (uint32(bPix[off+2])*invA256 + tintB256 + 127) / 255
-					d32[x] = r | (g << 8) | (b << 16) | 0xFF000000
-				}
-			} else {
-				for x := int(rs.flatX0); x < int(rs.flatX1); x++ {
-					sx := (ox + float32(x)) * sampleScale
-					r, g, b := sampleBilinearRGB(bPix, bStride, bw, bh, maxBX, maxBY, sx, sy)
-					r, g, b = applyVibrancy(r, g, b, vib)
-					r = r*invTintA + tintR
-					g = g*invTintA + tintG
-					b = b*invTintA + tintB
-					d32[x] = packRGB32(r, g, b, 255)
-				}
-			}
-		}
-
-		// 2. Curved bevel rim samples (Snell refraction + chromatic dispersion + Fresnel + specular).
-		for bi := rs.bevelStart; bi < rs.bevelEnd; bi++ {
-			bs := &bevels[bi]
-			baseX := ox + float32(bs.x)
-			baseY := oy + float32(y)
-
-			var r, g, b float32
-			if bs.hasDisp {
-				r, _, _ = sampleBilinearRGB(bPix, bStride, bw, bh, maxBX, maxBY, (baseX+bs.offRX)*sampleScale, (baseY+bs.offRY)*sampleScale)
-				_, g, _ = sampleBilinearRGB(bPix, bStride, bw, bh, maxBX, maxBY, (baseX+bs.offGX)*sampleScale, (baseY+bs.offGY)*sampleScale)
-				_, _, b = sampleBilinearRGB(bPix, bStride, bw, bh, maxBX, maxBY, (baseX+bs.offBX)*sampleScale, (baseY+bs.offBY)*sampleScale)
-			} else {
-				r, g, b = sampleBilinearRGB(bPix, bStride, bw, bh, maxBX, maxBY, (baseX+bs.offGX)*sampleScale, (baseY+bs.offGY)*sampleScale)
-			}
-
-			r, g, b = applyVibrancy(r, g, b, vib)
-			r = (r*invTintA+tintR)*bs.causticMul + bs.specAdd
-			g = (g*invTintA+tintG)*bs.causticMul + bs.specAdd
-			b = (b*invTintA+tintB)*bs.causticMul + bs.specAdd
-
-			alpha := uint32(255)
-			if bs.cov < 0.999 {
-				// Premultiplied alpha for smooth anti-aliased rounded corners.
-				r *= bs.cov
-				g *= bs.cov
-				b *= bs.cov
-				alpha = uint32(bs.cov*255.0 + 0.5)
-			}
-			d32[bs.x] = packRGB32(r, g, b, alpha)
+		if v > *maxV {
+			*maxV = v
 		}
 	}
-}
-
-type lgWorkerTask struct {
-	cfg *renderRowCfg
-	y0  int
-	y1  int
-}
-
-type lgRowWorkerPool struct {
-	mu      sync.Mutex
-	workers int
-	ch      []chan lgWorkerTask
-	done    []chan struct{}
-}
-
-var (
-	globalLGPoolOnce sync.Once
-	globalLGPool     lgRowWorkerPool
-)
-
-func getLGRowPool() *lgRowWorkerPool {
-	globalLGPoolOnce.Do(func() {
-		w := min(max(runtime.GOMAXPROCS(0), 1), 8)
-		globalLGPool.workers = w
-		if w > 1 {
-			globalLGPool.ch = make([]chan lgWorkerTask, w-1)
-			globalLGPool.done = make([]chan struct{}, w-1)
-			for i := 0; i < w-1; i++ {
-				ch := make(chan lgWorkerTask, 1)
-				dn := make(chan struct{}, 1)
-				globalLGPool.ch[i] = ch
-				globalLGPool.done[i] = dn
-				go func(in chan lgWorkerTask, out chan struct{}) {
-					for task := range in {
-						renderLiquidGlassRows(task.cfg, task.y0, task.y1)
-						out <- struct{}{}
-					}
-				}(ch, dn)
-			}
-		}
-	})
-	return &globalLGPool
 }
 
 // Render renders a physically-inspired Liquid Glass panel of size sz located at
@@ -448,18 +497,18 @@ func (e *Engine) Render(dst, backdrop *image.RGBA, origin, sz image.Point, param
 	plan := e.ensurePlan(sz.X, sz.Y, sp)
 
 	sampleImg := backdrop
-	sampleScale := float32(1.0)
-	sampleOffX := float32(backdrop.Bounds().Min.X)
-	sampleOffY := float32(backdrop.Bounds().Min.Y)
+	isHalf := false
+	sampleOffX := backdrop.Bounds().Min.X
+	sampleOffY := backdrop.Bounds().Min.Y
 
 	if sp.BlurPasses > 0 {
 		rect := image.Rectangle{Min: origin, Max: origin.Add(sz)}
 		blurred, originHalf := e.blur.BlurRegion(backdrop, rect, sp.BlurPasses)
 		if blurred != nil && blurred != backdrop {
 			sampleImg = blurred
-			sampleScale = 0.5
-			sampleOffX = float32(backdrop.Bounds().Min.X) + float32(originHalf.X)*2.0
-			sampleOffY = float32(backdrop.Bounds().Min.Y) + float32(originHalf.Y)*2.0
+			isHalf = true
+			sampleOffX = backdrop.Bounds().Min.X + originHalf.X*2
+			sampleOffY = backdrop.Bounds().Min.Y + originHalf.Y*2
 		}
 	}
 
@@ -472,51 +521,77 @@ func (e *Engine) Render(dst, backdrop *image.RGBA, origin, sz image.Point, param
 		return dst
 	}
 
-	tintA := float32(sp.Tint.A) / 255.0
-	tintA256 := uint32(sp.Tint.A)
-	e.cfg = renderRowCfg{
-		sz:           sz,
-		dpix:         dst.Pix,
-		dstride:      dst.Stride,
-		rows:         plan.rows,
-		bevels:       plan.bevels,
-		bPix:         bPix,
-		bStride:      bStride,
-		bw:           bw,
-		bh:           bh,
-		maxBX:        float32(bw - 1),
-		maxBY:        float32(bh - 1),
-		ox:           float32(origin.X) - sampleOffX,
-		oy:           float32(origin.Y) - sampleOffY,
-		sampleScale:  sampleScale,
-		isUnitSample: sampleScale == 1.0 && sp.Vibrancy >= 0.999 && sp.Vibrancy <= 1.001,
-		invA256:      255 - tintA256,
-		tintR256:     uint32(sp.Tint.R) * tintA256,
-		tintG256:     uint32(sp.Tint.G) * tintA256,
-		tintB256:     uint32(sp.Tint.B) * tintA256,
-		invTintA:     1.0 - tintA,
-		tintR:        float32(sp.Tint.R) * tintA,
-		tintG:        float32(sp.Tint.G) * tintA,
-		tintB:        float32(sp.Tint.B) * tintA,
-		vib:          sp.Vibrancy,
+	tintA256 := int32(sp.Tint.A)
+	// Map 0..255 alpha into exact 0..256 fixed-point weight.
+	if tintA256 == 255 {
+		tintA256 = 256
+	}
+	invA256 := 256 - tintA256
+	tintR256 := int32(sp.Tint.R) * tintA256
+	tintG256 := int32(sp.Tint.G) * tintA256
+	tintB256 := int32(sp.Tint.B) * tintA256
+	vib256 := int32(sp.Vibrancy*256.0 + 0.5)
+	hasVib := vib256 != 256
+
+	tintedImg := sampleImg
+	if isHalf {
+		tintedImg = e.blur.prepareTintedHalf(sampleImg, vib256, invA256, tintR256, tintG256, tintB256)
 	}
 
-	if sz.X*sz.Y >= 65536 && sz.Y >= 64 {
+	oxInt := origin.X - sampleOffX
+	oyInt := origin.Y - sampleOffY
+	shift := 4
+	if isHalf {
+		shift = 3
+	}
+	bevelInBounds := true
+	if len(plan.bevels) > 0 {
+		minX16 := (oxInt << shift) + plan.minSampleX16
+		maxX16 := (oxInt << shift) + plan.maxSampleX16
+		minY16 := (oyInt << shift) + plan.minSampleY16
+		maxY16 := (oyInt << shift) + plan.maxSampleY16
+		bevelInBounds = minX16 >= 0 && minY16 >= 0 && maxX16 < ((bw-1)<<4) && maxY16 < ((bh-1)<<4)
+	}
+
+	e.cfg = renderRowCfg{
+		sz:                 sz,
+		dpix:               dst.Pix,
+		dstride:            dst.Stride,
+		rows:               plan.rows,
+		bevels:             plan.bevels,
+		bPix:               bPix,
+		bStride:            bStride,
+		tPix:               tintedImg.Pix,
+		tStride:            tintedImg.Stride,
+		bw:                 bw,
+		bh:                 bh,
+		maxBX16:            (bw - 1) << 4,
+		maxBY16:            (bh - 1) << 4,
+		oxInt:              oxInt,
+		oyInt:              oyInt,
+		isHalfSample:       isHalf,
+		isIdentityInterior: !hasVib && tintA256 == 0,
+		bevelInBounds:      bevelInBounds,
+		hasVib:             hasVib,
+		vib256:             vib256,
+		c0:                 ((256 - vib256) * invA256) >> 8,
+		c1:                 (vib256 * invA256) >> 8,
+		invA256:            invA256,
+		tintR256:           tintR256,
+		tintG256:           tintG256,
+		tintB256:           tintB256,
+	}
+
+	if sz.X*sz.Y >= 16384 && sz.Y >= 32 {
 		pool := getLGRowPool()
 		if pool.workers > 1 && pool.mu.TryLock() {
-			workers := pool.workers
-			chunk := (sz.Y + workers - 1) / workers
+			workers := min(pool.workers, sz.Y)
 			dispatched := 0
 			for w := 1; w < workers; w++ {
-				s0 := w * chunk
-				if s0 >= sz.Y {
-					break
-				}
-				s1 := min(s0+chunk, sz.Y)
-				pool.ch[w-1] <- lgWorkerTask{cfg: &e.cfg, y0: s0, y1: s1}
+				pool.ch[w-1] <- lgWorkerTask{kind: taskRender, cfg: &e.cfg, y0: w, y1: sz.Y, yStep: workers}
 				dispatched++
 			}
-			renderLiquidGlassRows(&e.cfg, 0, min(chunk, sz.Y))
+			renderLiquidGlassRows(&e.cfg, 0, sz.Y, workers)
 			for w := 0; w < dispatched; w++ {
 				<-pool.done[w]
 			}
@@ -525,76 +600,7 @@ func (e *Engine) Render(dst, backdrop *image.RGBA, origin, sz image.Point, param
 		}
 	}
 
-	renderLiquidGlassRows(&e.cfg, 0, sz.Y)
+	renderLiquidGlassRows(&e.cfg, 0, sz.Y, 1)
 	return dst
 }
 
-func clampInt(v, lo, hi int) int {
-	if v < lo {
-		return lo
-	}
-	if v > hi {
-		return hi
-	}
-	return v
-}
-
-func sampleBilinearRGB(pix []byte, stride, w, h int, maxX, maxY, x, y float32) (r, g, b float32) {
-	if x < 0 {
-		x = 0
-	} else if x > maxX {
-		x = maxX
-	}
-	if y < 0 {
-		y = 0
-	} else if y > maxY {
-		y = maxY
-	}
-	x0 := int(x)
-	y0 := int(y)
-	x1 := x0 + 1
-	if x1 >= w {
-		x1 = w - 1
-	}
-	y1 := y0 + 1
-	if y1 >= h {
-		y1 = h - 1
-	}
-	fx := x - float32(x0)
-	fy := y - float32(y0)
-	invFX := 1.0 - fx
-	invFY := 1.0 - fy
-
-	w00 := invFX * invFY
-	w10 := fx * invFY
-	w01 := invFX * fy
-	w11 := fx * fy
-
-	o00 := y0*stride + x0*4
-	o10 := y0*stride + x1*4
-	o01 := y1*stride + x0*4
-	o11 := y1*stride + x1*4
-
-	r = float32(pix[o00])*w00 + float32(pix[o10])*w10 + float32(pix[o01])*w01 + float32(pix[o11])*w11
-	g = float32(pix[o00+1])*w00 + float32(pix[o10+1])*w10 + float32(pix[o01+1])*w01 + float32(pix[o11+1])*w11
-	b = float32(pix[o00+2])*w00 + float32(pix[o10+2])*w10 + float32(pix[o01+2])*w01 + float32(pix[o11+2])*w11
-	return r, g, b
-}
-
-func applyVibrancy(r, g, b, vib float32) (float32, float32, float32) {
-	if vib >= 0.999 && vib <= 1.001 {
-		return r, g, b
-	}
-	luma := 0.2126*r + 0.7152*g + 0.0722*b
-	r = luma + (r-luma)*vib
-	g = luma + (g-luma)*vib
-	b = luma + (b-luma)*vib
-	return clamp32(r, 0, 255), clamp32(g, 0, 255), clamp32(b, 0, 255)
-}
-
-func packRGB32(r, g, b float32, a uint32) uint32 {
-	ri := uint32(clamp32(r, 0, 255) + 0.5)
-	gi := uint32(clamp32(g, 0, 255) + 0.5)
-	bi := uint32(clamp32(b, 0, 255) + 0.5)
-	return ri | (gi << 8) | (bi << 16) | (a << 24)
-}

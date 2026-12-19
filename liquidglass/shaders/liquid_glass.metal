@@ -28,6 +28,15 @@ static inline void evalSDF(float2 localPx, float2 size, float radius, float squi
             grad = d > 1e-6 ? (s * q / d) : float2(0.0);
             return;
         }
+        if (squircleN >= 3.99 && squircleN <= 4.01) {
+            float2 q2 = q * q;
+            float d = sqrt(sqrt(q2.x * q2.x + q2.y * q2.y));
+            sd = d - radius;
+            float2 g = q2 * q;
+            float gl = length(g);
+            grad = gl > 1e-6 ? (s * g / gl) : float2(0.0);
+            return;
+        }
         float d = pow(pow(q.x, squircleN) + pow(q.y, squircleN), 1.0 / squircleN);
         sd = d - radius;
         float2 g = float2(pow(q.x, squircleN - 1.0), pow(q.y, squircleN - 1.0));
@@ -69,14 +78,25 @@ fragment float4 liquidGlassFragment(
     }
 
     float edgeDist = max(-sd, 0.0);
-    float uBevel = clamp(1.0 - edgeDist / max(u.optics.x, 1.0), 0.0, 1.0);
-    float smoothU = uBevel * uBevel * (3.0 - 2.0 * uBevel);
-    float sinT = smoothU * 0.72;
-    float cosT = sqrt(max(0.0, 1.0 - sinT * sinT));
-    float3 N = float3(grad * sinT, cosT);
-
     float2 invBackdrop = 1.0 / max(u.backdropAndShape.xy, float2(1.0));
     float2 basePx = u.rectOriginAndSize.xy + in.localPx;
+
+    if (edgeDist >= max(u.optics.x, 1.0) && cov >= 0.999) {
+        float3 bg = backdrop.sample(linearSampler, clamp(basePx * invBackdrop, 0.0, 1.0)).rgb;
+        float luma = dot(bg, float3(0.2126, 0.7152, 0.0722));
+        bg = clamp(mix(float3(luma), bg, u.lighting.w), 0.0, 1.0);
+        return float4(mix(bg, u.tintRGBA.rgb, u.tintRGBA.a), 1.0);
+    }
+
+    float uBevel = clamp(1.0 - edgeDist / max(u.optics.x, 1.0), 0.0, 1.0);
+    float circleU = 1.0 - sqrt(max(0.0, 1.0 - uBevel * uBevel));
+    float gradR = min(u.backdropAndShape.z * 1.5, min(u.rectOriginAndSize.z, u.rectOriginAndSize.w) * 0.5);
+    float tmpSD;
+    float2 smGrad;
+    evalSDF(in.localPx, u.rectOriginAndSize.zw, gradR, u.backdropAndShape.w, tmpSD, smGrad);
+    float sinT = circleU * 0.88;
+    float cosT = sqrt(max(0.0, 1.0 - sinT * sinT));
+    float3 N = float3(smGrad * sinT, cosT);
 
     float3 bg;
     if (u.optics.w > 1e-4 && uBevel > 1e-4) {
@@ -91,16 +111,23 @@ fragment float4 liquidGlassFragment(
         bg = backdrop.sample(linearSampler, clamp((basePx + offG) * invBackdrop, 0.0, 1.0)).rgb;
     }
 
-    float luma = dot(bg, float3(0.2126, 0.7152, 0.0722));
-    bg = clamp(mix(float3(luma), bg, u.lighting.w), 0.0, 1.0);
+    float rawLuma = dot(bg, float3(0.2126, 0.7152, 0.0722));
+    bg = clamp(mix(float3(rawLuma), bg, u.lighting.w), 0.0, 1.0);
     float3 tinted = mix(bg, u.tintRGBA.rgb, u.tintRGBA.a);
 
     float om = 1.0 - cosT;
     float om2 = om * om;
     float fresnel = u.lighting.x + (1.0 - u.lighting.x) * (om2 * om2 * om);
-    float spec = pow(max(dot(N, float3(-0.3194, -0.3949, 0.8613)), 0.0), 28.0) * u.lighting.y * uBevel;
-    float caustic = u.lighting.z * (4.0 * uBevel * (1.0 - uBevel)) * (0.5 - 0.5 * dot(grad, float2(-0.55, -0.68)));
+    float rimWire = exp(-edgeDist / 1.15);
+    float align = dot(smGrad, float2(-0.70710678, -0.70710678));
+    float diagCatch = align > 0.0 ? align * sqrt(align) : (-align) * sqrt(-align) * 0.85;
+    float gate = smoothstep(0.03, 0.72, rawLuma);
+    float rimAmb = (0.10 + 0.24 * diagCatch) * rimWire * u.lighting.y;
+    float rimAdapt = ((0.68 + 0.55 * diagCatch) * u.lighting.y + fresnel * 0.28) * rimWire;
+    float rimTotal = rimAmb + rimAdapt * gate;
+    float caustic = u.lighting.z * (4.0 * circleU * (1.0 - circleU)) * (0.5 - 0.5 * align);
 
-    float3 col = clamp(tinted * (1.0 - caustic) + float3(fresnel * 0.55 + spec), 0.0, 1.0);
+    float3 baseCol = tinted * (1.0 - caustic);
+    float3 col = clamp(baseCol + rimTotal * mix(float3(1.0), baseCol, 0.30), 0.0, 1.0);
     return float4(col * cov, cov);
 }
