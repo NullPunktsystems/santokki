@@ -60,6 +60,9 @@ type rowSpan struct {
 	flatX1     int32
 	clearLeft  int32 // pixels [0, clearLeft) outside rounded corner
 	clearRight int32 // pixels [clearRight, w) outside rounded corner
+	hBevelX0   int32 // straight horizontal bevel span [hBevelX0, hBevelX1)
+	hBevelX1   int32
+	hBevelIdx  int32 // index into lensPlan.hBevels, or -1 if none
 }
 
 type planKey struct {
@@ -71,6 +74,7 @@ type lensPlan struct {
 	key          planKey
 	rows         []rowSpan
 	bevels       []bevelSample
+	hBevels      []bevelSample
 	minSampleX16 int // min (x<<shift + offX) across all bevel samples
 	maxSampleX16 int // max (x<<shift + offX) across all bevel samples
 	minSampleY16 int // min (y<<shift + offY) across all bevel samples
@@ -287,6 +291,7 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 		e.plan.rows = e.plan.rows[:h]
 	}
 	e.plan.bevels = e.plan.bevels[:0]
+	e.plan.hBevels = e.plan.hBevels[:0]
 	e.plan.minSampleX16 = math.MaxInt
 	e.plan.maxSampleX16 = math.MinInt
 	e.plan.minSampleY16 = math.MaxInt
@@ -469,13 +474,58 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 		if firstIn > lastIn {
 			firstIn, lastIn = int32(w), int32(w)
 		}
+		// Compress long straight horizontal top/bottom bevel runs into a single
+		// constant-optics span so renderHBevelQuarterSpan hoists Y-row lookups
+		// once per row and steps 4 pixels per quarter-texel.
+		hBevelX0, hBevelX1, hBevelIdx := int32(0), int32(0), int32(-1)
+		bEnd := int32(len(e.plan.bevels))
+		if bEnd-bStart >= 32 {
+			bestS, bestE := int32(0), int32(0)
+			i := bStart
+			for i < bEnd {
+				ref := e.plan.bevels[i]
+				if ref.offRX != 0 || ref.offGX != 0 || ref.offBX != 0 {
+					i++
+					continue
+				}
+				j := i + 1
+				for j < bEnd {
+					cur := e.plan.bevels[j]
+					if int(cur.x) != int(e.plan.bevels[j-1].x)+1 ||
+						cur.offRX != 0 || cur.offGX != 0 || cur.offBX != 0 ||
+						cur.offRY != ref.offRY || cur.offGY != ref.offGY || cur.offBY != ref.offBY ||
+						cur.rimAmbient != ref.rimAmbient || cur.rimAdaptive != ref.rimAdaptive ||
+						cur.causticMul != ref.causticMul || cur.cov != ref.cov ||
+						cur.hasDisp != ref.hasDisp || cur.tintAlpha != ref.tintAlpha {
+						break
+					}
+					j++
+				}
+				if j-i > bestE-bestS {
+					bestS, bestE = i, j
+				}
+				i = j
+			}
+			if bestE-bestS >= 32 {
+				hBevelX0 = int32(e.plan.bevels[bestS].x)
+				hBevelX1 = int32(e.plan.bevels[bestE-1].x) + 1
+				hBevelIdx = int32(len(e.plan.hBevels))
+				e.plan.hBevels = append(e.plan.hBevels, e.plan.bevels[bestS])
+				copy(e.plan.bevels[bestS:], e.plan.bevels[bestE:bEnd])
+				bEnd -= bestE - bestS
+				e.plan.bevels = e.plan.bevels[:bEnd]
+			}
+		}
 		e.plan.rows[y] = rowSpan{
 			bevelStart: bStart,
-			bevelEnd:   int32(len(e.plan.bevels)),
+			bevelEnd:   bEnd,
 			flatX0:     flatX0,
 			flatX1:     flatX1,
 			clearLeft:  firstIn,
 			clearRight: lastIn,
+			hBevelX0:   hBevelX0,
+			hBevelX1:   hBevelX1,
+			hBevelIdx:  hBevelIdx,
 		}
 	}
 	return &e.plan
@@ -560,7 +610,7 @@ func (e *Engine) Render(dst, backdrop *image.RGBA, origin, sz image.Point, param
 		shift = 2
 	}
 	bevelInBounds := true
-	if len(plan.bevels) > 0 {
+	if len(plan.bevels) > 0 || len(plan.hBevels) > 0 {
 		minX16 := (oxInt << shift) + plan.minSampleX16
 		maxX16 := (oxInt << shift) + plan.maxSampleX16
 		minY16 := (oyInt << shift) + plan.minSampleY16
@@ -574,6 +624,7 @@ func (e *Engine) Render(dst, backdrop *image.RGBA, origin, sz image.Point, param
 		dstride:            dst.Stride,
 		rows:               plan.rows,
 		bevels:             plan.bevels,
+		hBevels:            plan.hBevels,
 		bPix:               bPix,
 		bStride:            bStride,
 		tPix:               tintedImg.Pix,
@@ -603,6 +654,32 @@ func (e *Engine) Render(dst, backdrop *image.RGBA, origin, sz image.Point, param
 	if sz.X*sz.Y >= 16384 && sz.Y >= 32 {
 		pool := getLGRowPool()
 		if pool.workers > 1 && pool.mu.TryLock() {
+			if isQuarter && useAVX2 {
+				// Split top/bottom full-width bevel bands (balanced 1-row-per-worker)
+				// from the 4-row-aligned middle quad-AVX2 interior band.
+				bevelRows := int(sp.BevelWidth) + 2
+				topEnd := min(sz.Y, bevelRows)
+				if rem := (oyInt + topEnd) & 3; rem != 0 {
+					topEnd = min(sz.Y, topEnd+(4-rem))
+				}
+				botStart := max(topEnd, sz.Y-bevelRows)
+				botStart = topEnd + ((botStart - topEnd) &^ 3)
+				e.cfg.topBevelEnd = topEnd
+				e.cfg.botBevelStart = botStart
+
+				workers := min(pool.workers, sz.Y)
+				dispatched := 0
+				for w := 1; w < workers; w++ {
+					pool.ch[w-1] <- lgWorkerTask{kind: taskRenderQuad, cfg: &e.cfg, y0: w, yStep: workers}
+					dispatched++
+				}
+				renderLiquidGlassBalanced(&e.cfg, 0, workers)
+				for w := 0; w < dispatched; w++ {
+					<-pool.done[w]
+				}
+				pool.mu.Unlock()
+				return dst
+			}
 			workers := min(pool.workers, sz.Y)
 			dispatched := 0
 			for w := 1; w < workers; w++ {
@@ -616,6 +693,18 @@ func (e *Engine) Render(dst, backdrop *image.RGBA, origin, sz image.Point, param
 			pool.mu.Unlock()
 			return dst
 		}
+	}
+
+	if isQuarter && useAVX2 && sz.Y >= 8 {
+		yBase := (4 - (oyInt & 3)) & 3
+		if yBase > sz.Y {
+			yBase = sz.Y
+		}
+		if yBase > 0 {
+			renderLiquidGlassRows(&e.cfg, 0, yBase, 1)
+		}
+		renderLiquidGlassQuadRows(&e.cfg, yBase, sz.Y, 4)
+		return dst
 	}
 
 	renderLiquidGlassRows(&e.cfg, 0, sz.Y, 1)
