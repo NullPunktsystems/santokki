@@ -153,7 +153,11 @@ const (
 	//   [80:84]  width (int32)
 	//   [84:88]  height (int32)
 	//   [88:92]  stride (int32)
-	TypeExternalImageLen    = 96
+	//   [92:96]  glTexture (uint32)
+	//   [96:100] dmabufOffset (uint32)
+	//   [100:104] dmabufFourCC (uint32)
+	//   [104:112] dmabufModifier (uint64)
+	TypeExternalImageLen    = 112
 	TypePaintLen            = 1
 	TypeColorLen            = 1 + 4
 	TypeLinearGradientLen   = 1 + 8*2 + 4*2

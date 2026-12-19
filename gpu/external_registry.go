@@ -32,12 +32,14 @@ type extRegSlot struct {
 	generation    uint64
 	lastUsedFence atomic.Uint64
 	retired       bool
+	onRelease     func()
 }
 
 type retiredHandle struct {
 	id            ExternalTextureID
 	handle        paint.ExternalImageHandle
 	lastUsedFence uint64
+	onRelease     func()
 }
 
 // ExternalTextureRegistry manages zero-copy external GPU texture handles,
@@ -48,6 +50,7 @@ type ExternalTextureRegistry struct {
 	mu             sync.RWMutex
 	entries        map[ExternalTextureID]*extRegSlot
 	retired        []retiredHandle
+	nextID         uint64
 	currentFence   uint64
 	completedFence uint64
 	onRelease      func(id ExternalTextureID, handle paint.ExternalImageHandle)
@@ -89,12 +92,14 @@ func (r *ExternalTextureRegistry) Register(id ExternalTextureID, handle paint.Ex
 	if slot, exists := r.entries[id]; exists {
 		prevHandle := slot.op.Handle
 		prevFence := slot.lastUsedFence.Load()
+		prevSlotRelease := slot.onRelease
 		slot.generation++
 		handle.Generation = slot.generation
 		slot.op.SetHandle(handle, fallback)
 		slot.retired = false
+		slot.onRelease = nil
 		var immediateRelease bool
-		if prevHandle.Valid() {
+		if prevHandle.Valid() || prevSlotRelease != nil {
 			if prevFence <= r.completedFence {
 				immediateRelease = true
 			} else {
@@ -102,14 +107,20 @@ func (r *ExternalTextureRegistry) Register(id ExternalTextureID, handle paint.Ex
 					id:            id,
 					handle:        prevHandle,
 					lastUsedFence: prevFence,
+					onRelease:     prevSlotRelease,
 				})
 			}
 		}
 		cb := r.onRelease
 		gen := slot.generation
 		r.mu.Unlock()
-		if immediateRelease && cb != nil {
-			cb(id, prevHandle)
+		if immediateRelease {
+			if cb != nil && prevHandle.Valid() {
+				cb(id, prevHandle)
+			}
+			if prevSlotRelease != nil {
+				prevSlotRelease()
+			}
 		}
 		return gen, nil
 	}
@@ -140,12 +151,15 @@ func (r *ExternalTextureRegistry) Update(id ExternalTextureID, handle paint.Exte
 	}
 	prevHandle := slot.op.Handle
 	prevFence := slot.lastUsedFence.Load()
+	var prevSlotRelease func()
 	slot.generation++
 	handle.Generation = slot.generation
 	slot.op.SetHandle(handle, fallback)
 
 	var immediateRelease bool
 	if prevHandle.Valid() && prevHandle != handle {
+		prevSlotRelease = slot.onRelease
+		slot.onRelease = nil
 		if prevFence <= r.completedFence {
 			immediateRelease = true
 		} else {
@@ -153,6 +167,7 @@ func (r *ExternalTextureRegistry) Update(id ExternalTextureID, handle paint.Exte
 				id:            id,
 				handle:        prevHandle,
 				lastUsedFence: prevFence,
+				onRelease:     prevSlotRelease,
 			})
 		}
 	}
@@ -160,8 +175,13 @@ func (r *ExternalTextureRegistry) Update(id ExternalTextureID, handle paint.Exte
 	gen := slot.generation
 	r.mu.Unlock()
 
-	if immediateRelease && cb != nil {
-		cb(id, prevHandle)
+	if immediateRelease {
+		if cb != nil {
+			cb(id, prevHandle)
+		}
+		if prevSlotRelease != nil {
+			prevSlotRelease()
+		}
 	}
 	return gen, nil
 }
@@ -213,10 +233,11 @@ func (r *ExternalTextureRegistry) Retire(id ExternalTextureID) bool {
 	}
 	h := slot.op.Handle
 	fence := slot.lastUsedFence.Load()
+	slotRelease := slot.onRelease
 	delete(r.entries, id)
 
 	var immediate bool
-	if h.Valid() {
+	if h.Valid() || slotRelease != nil {
 		if fence <= r.completedFence {
 			immediate = true
 		} else {
@@ -224,14 +245,20 @@ func (r *ExternalTextureRegistry) Retire(id ExternalTextureID) bool {
 				id:            id,
 				handle:        h,
 				lastUsedFence: fence,
+				onRelease:     slotRelease,
 			})
 		}
 	}
 	cb := r.onRelease
 	r.mu.Unlock()
 
-	if immediate && cb != nil {
-		cb(id, h)
+	if immediate {
+		if cb != nil && h.Valid() {
+			cb(id, h)
+		}
+		if slotRelease != nil {
+			slotRelease()
+		}
 	}
 	return true
 }
@@ -257,9 +284,12 @@ func (r *ExternalTextureRegistry) SignalFence(completedFence uint64) int {
 	cb := r.onRelease
 	r.mu.Unlock()
 
-	if cb != nil {
-		for _, rh := range toRelease {
+	for _, rh := range toRelease {
+		if cb != nil && rh.handle.Valid() {
 			cb(rh.id, rh.handle)
+		}
+		if rh.onRelease != nil {
+			rh.onRelease()
 		}
 	}
 	return len(toRelease)
@@ -290,8 +320,12 @@ func (r *ExternalTextureRegistry) ReleaseAll() {
 	r.mu.Lock()
 	var toRelease []retiredHandle
 	for id, slot := range r.entries {
-		if slot.op.Handle.Valid() {
-			toRelease = append(toRelease, retiredHandle{id: id, handle: slot.op.Handle})
+		if slot.op.Handle.Valid() || slot.onRelease != nil {
+			toRelease = append(toRelease, retiredHandle{
+				id:        id,
+				handle:    slot.op.Handle,
+				onRelease: slot.onRelease,
+			})
 		}
 	}
 	clear(r.entries)
@@ -300,9 +334,12 @@ func (r *ExternalTextureRegistry) ReleaseAll() {
 	cb := r.onRelease
 	r.mu.Unlock()
 
-	if cb != nil {
-		for _, rh := range toRelease {
+	for _, rh := range toRelease {
+		if cb != nil && rh.handle.Valid() {
 			cb(rh.id, rh.handle)
+		}
+		if rh.onRelease != nil {
+			rh.onRelease()
 		}
 	}
 }

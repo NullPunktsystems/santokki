@@ -45,6 +45,8 @@ type Backend struct {
 	// vertArray is bound during a frame. We don't need it, but
 	// core desktop OpenGL profile 3.3 requires some array bound.
 	vertArray gl.VertexArray
+
+	dmabuf dmabufLoader
 }
 
 // State tracking.
@@ -108,8 +110,10 @@ type texture struct {
 	width    int
 	height   int
 	mipmap   bool
-	bindings driver.BufferBinding
-	foreign  bool
+	bindings   driver.BufferBinding
+	foreign    bool
+	eglDisplay unsafe.Pointer
+	eglImage   unsafe.Pointer
 }
 
 type pipeline struct {
@@ -201,6 +205,7 @@ func newOpenGLDevice(api driver.OpenGL) (driver.Device, error) {
 		alphaTriple: alphaTripleFor(ver),
 		srgbaTriple: srgbaTriple,
 		sharedCtx:   api.Shared,
+		dmabuf:      initDMABUFLoader(exts),
 	}
 	b.feats.BottomLeftOrigin = true
 	if srgbErr == nil {
@@ -1244,6 +1249,11 @@ func (t *texture) Release() {
 		t.backend.glstate.deleteFramebuffer(t.backend.funcs, t.fbo)
 	}
 	t.backend.glstate.deleteTexture(t.backend.funcs, t.obj)
+	if t.eglImage != nil {
+		t.backend.dmabuf.destroyImage(t.eglDisplay, t.eglImage)
+		t.eglImage = nil
+		t.eglDisplay = nil
+	}
 }
 
 func (t *texture) Upload(offset, size image.Point, pixels []byte, stride int) {

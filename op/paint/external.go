@@ -56,11 +56,14 @@ type ExternalImageHandle struct {
 	Backend ExternalImageBackend
 
 	// Linux Vulkan / DMABUF handles.
-	VkImage  uint64
-	VkView   uint64
-	VkFormat int32
-	VkLayout int32
-	DMABUFFD int
+	VkImage        uint64
+	VkView         uint64
+	VkFormat       int32
+	VkLayout       int32
+	DMABUFFD       int
+	DMABUFOffset   uint32
+	DMABUFFourCC   uint32
+	DMABUFModifier uint64
 
 	// macOS / iOS Metal / IOSurface handles.
 	MTLTexture uintptr
@@ -198,4 +201,7 @@ func (e ExternalImageOp) Add(o *op.Ops) {
 	bo.PutUint32(data[84:], uint32(sz.Y))
 	bo.PutUint32(data[88:], uint32(e.Handle.Stride))
 	bo.PutUint32(data[92:], e.Handle.GLTexture)
+	bo.PutUint32(data[96:], e.Handle.DMABUFOffset)
+	bo.PutUint32(data[100:], e.Handle.DMABUFFourCC)
+	bo.PutUint64(data[104:], e.Handle.DMABUFModifier)
 }
