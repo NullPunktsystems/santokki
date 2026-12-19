@@ -4,7 +4,17 @@
 
 package liquidglass
 
-var useAVX2 = false
+var (
+	useAVX2   = false
+	useAVX512 = false
+)
+
+func cpuPause()                                                               {}
+func downsampleHalfAVX512(dst, r0, r1 *byte, nHalf int)                       {}
+func downsampleQuarterAVX512(dst, r0, r2 *byte, nQuarter int)                 {}
+func kawaseRowAVX512(dst, rC, rMm, rMp, rPm, rPp *byte, n int)                {}
+func upsample4xQuadAVX512(d0, d1, d2, d3, r0, r1 *byte, nQuarter, stream int) {}
+func shadeBevelRowAVX512(dst *byte, n int, p *bevelShadeParams)                {}
 
 func upsample2xEvenAVX2(dst, r0 *byte, nHalf int)                    {}
 func upsample2xOddAVX2(dst, r0, r1 *byte, nHalf int)                 {}

@@ -9,8 +9,9 @@ import (
 )
 
 var (
-	domeMapLUT  [257]float32
-	lumaGateLUT [256]uint8
+	domeMapLUT    [257]float32
+	lumaGateLUT   [256]uint8
+	lumaGateLUT32 [256]int32
 )
 
 func init() {
@@ -31,7 +32,9 @@ func init() {
 			t = 1
 		}
 		s := t * t * (3.0 - 2.0*t)
-		lumaGateLUT[i] = uint8(s*255.0 + 0.5)
+		v := uint8(s*255.0 + 0.5)
+		lumaGateLUT[i] = v
+		lumaGateLUT32[i] = int32(v)
 	}
 }
 
@@ -673,26 +676,20 @@ func (e *Engine) Render(dst, backdrop *image.RGBA, origin, sz image.Point, param
 				workers := min(pool.workers, sz.Y)
 				dispatched := 0
 				for w := 1; w < workers; w++ {
-					pool.ch[w-1] <- lgWorkerTask{kind: taskRenderQuad, cfg: &e.cfg, y0: w, yStep: workers}
+					pool.slots[w-1].task = lgWorkerTask{kind: taskRenderQuad, cfg: &e.cfg, y0: w, yStep: workers}
 					dispatched++
 				}
-				renderLiquidGlassBalanced(&e.cfg, 0, workers)
-				for w := 0; w < dispatched; w++ {
-					<-pool.done[w]
-				}
+				pool.dispatch(dispatched, lgWorkerTask{kind: taskRenderQuad, cfg: &e.cfg, y0: 0, yStep: workers})
 				pool.mu.Unlock()
 				return dst
 			}
 			workers := min(pool.workers, sz.Y)
 			dispatched := 0
 			for w := 1; w < workers; w++ {
-				pool.ch[w-1] <- lgWorkerTask{kind: taskRender, cfg: &e.cfg, y0: w, y1: sz.Y, yStep: workers}
+				pool.slots[w-1].task = lgWorkerTask{kind: taskRender, cfg: &e.cfg, y0: w, y1: sz.Y, yStep: workers}
 				dispatched++
 			}
-			renderLiquidGlassRows(&e.cfg, 0, sz.Y, workers)
-			for w := 0; w < dispatched; w++ {
-				<-pool.done[w]
-			}
+			pool.dispatch(dispatched, lgWorkerTask{kind: taskRender, cfg: &e.cfg, y0: 0, y1: sz.Y, yStep: workers})
 			pool.mu.Unlock()
 			return dst
 		}
