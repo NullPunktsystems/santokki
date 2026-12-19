@@ -45,6 +45,8 @@ import (
 )
 ```
 
-## Upstream Attribution & License
+## License & Upstream Attribution
 
-Santokki is forked from [Gio](https://gioui.org) (`https://git.sr.ht/~eliasnaur/gio`, tag `v0.10.3`) and retains upstream Gio's dual **Unlicense OR MIT** license (see [LICENSE](LICENSE)).
+Santokki is licensed under the **Apache License, Version 2.0** (`Apache-2.0`, Copyright 2026 Nullpunkt Systems; see [LICENSE](LICENSE)).
+
+Santokki is forked from [Gio](https://gioui.org) (`https://git.sr.ht/~eliasnaur/gio`, tag `v0.10.3`, licensed under `Unlicense OR MIT`). Upstream attribution and original license notices are preserved in [NOTICE](NOTICE).
