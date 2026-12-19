@@ -292,52 +292,84 @@ func (e Ellipse) Push(ops *op.Ops) Stack {
 	return e.Op(ops).Push(ops)
 }
 
-// Path constructs a path for the ellipse.
+// Path constructs a path for the ellipse using a single contiguous op write.
 func (e Ellipse) Path(o *op.Ops) PathSpec {
 	bounds := image.Rectangle(e)
 	if bounds.Dx() == 0 || bounds.Dy() == 0 {
 		return PathSpec{shape: ops.Rect}
 	}
 
-	var p Path
-	p.Begin(o)
-
 	bf := f32internal.FRect(bounds)
 	center := bf.Max.Add(bf.Min).Mul(.5)
 	diam := bf.Dx()
 	r := diam * .5
-	// We'll model the ellipse as a circle scaled in the Y
-	// direction.
+	// Model the ellipse as a circle scaled in the Y direction.
 	scale := bf.Dy() / diam
 
 	// https://pomax.github.io/bezierinfo/#circles_cubic.
 	const q = 4 * (math.Sqrt2 - 1) / 3
-
 	curve := r * q
-	top := f32.Point{X: center.X, Y: center.Y - r*scale}
+	ry := r * scale
+	cy := curve * scale
 
-	p.MoveTo(top)
-	p.CubeTo(
-		f32.Point{X: center.X + curve, Y: center.Y - r*scale},
-		f32.Point{X: center.X + r, Y: center.Y - curve*scale},
-		f32.Point{X: center.X + r, Y: center.Y},
-	)
-	p.CubeTo(
-		f32.Point{X: center.X + r, Y: center.Y + curve*scale},
-		f32.Point{X: center.X + curve, Y: center.Y + r*scale},
-		f32.Point{X: center.X, Y: center.Y + r*scale},
-	)
-	p.CubeTo(
-		f32.Point{X: center.X - curve, Y: center.Y + r*scale},
-		f32.Point{X: center.X - r, Y: center.Y + curve*scale},
-		f32.Point{X: center.X - r, Y: center.Y},
-	)
-	p.CubeTo(
-		f32.Point{X: center.X - r, Y: center.Y - curve*scale},
-		f32.Point{X: center.X - curve, Y: center.Y - r*scale},
+	top := f32.Point{X: center.X, Y: center.Y - ry}
+	right := f32.Point{X: center.X + r, Y: center.Y}
+	bottom := f32.Point{X: center.X, Y: center.Y + ry}
+	left := f32.Point{X: center.X - r, Y: center.Y}
+
+	const elemSize = scene.CommandSize + 4
+	const contour uint32 = 2
+	macro := op.Record(o)
+	ops.BeginMulti(&o.Internal)
+	data := ops.WriteMultiRaw(&o.Internal, ops.TypeAuxLen+4*elemSize)
+	data[0] = byte(ops.TypeAux)
+
+	bo := binary.LittleEndian
+	off := ops.TypeAuxLen
+
+	bo.PutUint32(data[off:], contour)
+	ops.EncodeCommand(data[off+4:], scene.Cubic(
 		top,
-	)
-	ellipse := p.End()
-	ellipse.shape = ops.Ellipse
-	return ellipse
+		f32.Point{X: center.X + curve, Y: center.Y - ry},
+		f32.Point{X: center.X + r, Y: center.Y - cy},
+		right,
+	))
+	off += elemSize
+
+	bo.PutUint32(data[off:], contour)
+	ops.EncodeCommand(data[off+4:], scene.Cubic(
+		right,
+		f32.Point{X: center.X + r, Y: center.Y + cy},
+		f32.Point{X: center.X + curve, Y: center.Y + ry},
+		bottom,
+	))
+	off += elemSize
+
+	bo.PutUint32(data[off:], contour)
+	ops.EncodeCommand(data[off+4:], scene.Cubic(
+		bottom,
+		f32.Point{X: center.X - curve, Y: center.Y + ry},
+		f32.Point{X: center.X - r, Y: center.Y + cy},
+		left,
+	))
+	off += elemSize
+
+	bo.PutUint32(data[off:], contour)
+	ops.EncodeCommand(data[off+4:], scene.Cubic(
+		left,
+		f32.Point{X: center.X - r, Y: center.Y - cy},
+		f32.Point{X: center.X - curve, Y: center.Y - ry},
+		top,
+	))
+
+	hash := maphash.Bytes(pathSeed, data[ops.TypeAuxLen:])
+	c := macro.Stop()
+	ops.EndMulti(&o.Internal)
+	return PathSpec{
+		spec:        c,
+		hasSegments: true,
+		bounds:      bounds.Canon(),
+		shape:       ops.Ellipse,
+		hash:        hash,
+	}
 }

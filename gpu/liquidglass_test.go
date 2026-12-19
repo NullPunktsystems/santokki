@@ -7,8 +7,48 @@ import (
 	"image/color"
 	"testing"
 
+	"github.com/NullPunktsystems/santokki/gpu/internal/driver"
+	"github.com/NullPunktsystems/santokki/internal/ops"
 	"github.com/NullPunktsystems/santokki/liquidglass"
+	"github.com/NullPunktsystems/santokki/op"
+	"github.com/NullPunktsystems/santokki/op/paint"
 )
+
+type mockLGDevice struct {
+	mockDevice
+	allowLG   bool
+	lgDraws   int
+	lastLG    driver.LiquidGlassPassDesc
+	uploads   int
+}
+
+type mockCountTex struct {
+	mockTex
+	uploads int
+}
+
+func (m *mockCountTex) Upload(offset, size image.Point, pixels []byte, stride int) {
+	m.uploaded = true
+	m.uploads++
+}
+
+func (d *mockLGDevice) NewTexture(format driver.TextureFormat, width, height int, minFilter, magFilter driver.TextureFilter, bindings driver.BufferBinding) (driver.Texture, error) {
+	d.newTexCalls++
+	return &mockCountTex{mockTex: mockTex{width: width, height: height}}, nil
+}
+
+func (d *mockLGDevice) LiquidGlassSupported() bool {
+	return d.allowLG
+}
+
+func (d *mockLGDevice) DrawLiquidGlass(desc driver.LiquidGlassPassDesc) error {
+	if !d.allowLG {
+		return driver.ErrLiquidGlassUnsupported
+	}
+	d.lgDraws++
+	d.lastLG = desc
+	return nil
+}
 
 func TestPrepareLiquidGlassPassAndShaders(t *testing.T) {
 	t.Parallel()
@@ -21,6 +61,12 @@ func TestPrepareLiquidGlassPassAndShaders(t *testing.T) {
 	} {
 		if src := LiquidGlassShaderSource(b); len(src) < 100 {
 			t.Fatalf("backend %d returned unexpectedly short shader source (%d bytes)", b, len(src))
+		}
+		if src := LiquidGlassInteriorShaderSource(b); len(src) < 40 {
+			t.Fatalf("backend %d returned unexpectedly short interior shader (%d bytes)", b, len(src))
+		}
+		if src := LiquidGlassBlurShaderSource(b); len(src) < 100 {
+			t.Fatalf("backend %d returned unexpectedly short blur shader (%d bytes)", b, len(src))
 		}
 	}
 
@@ -36,6 +82,22 @@ func TestPrepareLiquidGlassPassAndShaders(t *testing.T) {
 		t.Fatalf("expected IOR 1.50 in Uniforms, got %v", spec.Uniforms.Optics[2])
 	}
 
+	// Verify Split-Draw decomposition covers exact panel area without overlap.
+	inner, strips, split := LiquidGlassSplitRects(image.Pt(100, 50), image.Pt(320, 900), 20, 28)
+	if !split || inner.Empty() {
+		t.Fatalf("expected Split-Draw for 320x900 panel")
+	}
+	totalArea := inner.Dx() * inner.Dy()
+	for _, s := range strips {
+		totalArea += s.Dx() * s.Dy()
+	}
+	if totalArea != 320*900 {
+		t.Fatalf("Split-Draw area mismatch: got %d, want %d", totalArea, 320*900)
+	}
+	if _, _, smallSplit := LiquidGlassSplitRects(image.Pt(0, 0), image.Pt(64, 32), 12, 24); smallSplit {
+		t.Fatalf("expected small pill not to use Split-Draw")
+	}
+
 	bg := image.NewRGBA(image.Rect(0, 0, 128, 128))
 	eng := liquidglass.NewEngine()
 	out := RenderLiquidGlassFallback(eng, nil, bg, image.Pt(16, 16), image.Pt(64, 48), p)
@@ -44,10 +106,135 @@ func TestPrepareLiquidGlassPassAndShaders(t *testing.T) {
 	}
 
 	var plan LiquidGlassFramePlan
-	plan.Reset(LiquidGlassVulkan, image.Pt(1920, 1080))
+	plan.Reset(LiquidGlassOpenGLES, image.Pt(1920, 1080))
 	plan.Add(image.Pt(100, 50), image.Pt(320, 900), p)
 	plan.Add(image.Pt(500, 100), image.Pt(400, 60), liquidglass.DefaultParams(true, true, color.NRGBA{}, 20))
-	if len(plan.Passes) != 2 || plan.MaxBlurPass != 1 || plan.MaxBlurSize.X <= 0 || plan.ShaderSource == "" {
+	if len(plan.Passes) != 2 || plan.MaxBlurPass != 1 || plan.MaxBlurSize.X <= 0 || plan.ShaderSource == "" || plan.InteriorShader == "" || plan.BlurShader == "" {
 		t.Fatalf("unexpected GPU frame plan: %+v", plan)
+	}
+}
+
+func TestLiquidGlassOpGPUNativeAndCPUFallback(t *testing.T) {
+	t.Parallel()
+
+	p := liquidglass.DefaultParams(true, false, color.NRGBA{}, 18)
+	bg := image.NewRGBA(image.Rect(0, 0, 256, 256))
+	lg := paint.NewLiquidGlassOp(image.Pt(20, 30), image.Pt(160, 120), p)
+	lg.Backdrop = bg
+
+	var o op.Ops
+	lg.Add(&o)
+	paint.PaintOp{}.Add(&o)
+
+	var reader ops.Reader
+	reader.Reset(&o.Internal)
+	enc, ok := reader.Decode()
+	if !ok || ops.OpType(enc.Data[0]) != ops.TypeLiquidGlass {
+		t.Fatalf("expected TypeLiquidGlass op, got ok=%v", ok)
+	}
+	lgData := decodeLiquidGlassOp(enc.Data, enc.Refs)
+	if lgData.origin != image.Pt(20, 30) || lgData.size != image.Pt(160, 120) || lgData.blurPasses != 1 {
+		t.Fatalf("decoded LiquidGlassOp mismatch: %+v", lgData)
+	}
+
+	// 1. Native GPU path: zero CPU texture uploads, calls DrawLiquidGlass directly.
+	devGPU := &mockLGDevice{allowLG: true}
+	rGPU := &renderer{ctx: devGPU}
+	cacheGPU := newTextureCache()
+	imgOps := []imageOp{{
+		clip: image.Rect(20, 30, 180, 150),
+		material: material{
+			material: materialLiquidGlass,
+			lg:       lgData,
+		},
+	}}
+	rGPU.uploadImages(cacheGPU, imgOps)
+	if devGPU.newTexCalls != 0 {
+		t.Fatalf("native GPU liquid glass should not allocate CPU fallback textures, got %d", devGPU.newTexCalls)
+	}
+	rGPU.drawOps(false, image.Point{}, image.Pt(1920, 1080), imgOps)
+	if devGPU.lgDraws != 1 || devGPU.lastLG.BackdropTex != nil || devGPU.lastLG.Scissor != image.Rect(20, 30, 180, 150) {
+		t.Fatalf("unexpected native GPU DrawLiquidGlass call: draws=%d desc=%+v", devGPU.lgDraws, devGPU.lastLG)
+	}
+	cacheGPU.release()
+
+	// 2. CPU AVX2 fallback path when GPU driver does not support native Liquid Glass.
+	devCPU := &mockLGDevice{allowLG: false}
+	rCPU := &renderer{ctx: devCPU}
+	cacheCPU := newTextureCache()
+	for frame := range 2 {
+		opsFrame := []imageOp{{
+			clip: image.Rect(20, 30, 180, 150),
+			material: material{
+				material: materialLiquidGlass,
+				lg:       lgData,
+			},
+		}}
+		rCPU.uploadImages(cacheCPU, opsFrame)
+		if opsFrame[0].material.material != materialTexture || opsFrame[0].material.tex == nil {
+			t.Fatalf("frame %d: expected CPU fallback to produce materialTexture", frame)
+		}
+		cacheCPU.frame()
+	}
+	if devCPU.newTexCalls != 1 {
+		t.Fatalf("expected CPU fallback to reuse 1 texture in-place across 2 frames, got %d NewTexture calls", devCPU.newTexCalls)
+	}
+	cacheCPU.release()
+}
+
+func TestImageOpNoCopyInPlaceUpload(t *testing.T) {
+	t.Parallel()
+
+	img := image.NewRGBA(image.Rect(0, 0, 128, 64))
+	imgOp := paint.NewImageOpNoCopy(img)
+
+	dev := &mockLGDevice{}
+	r := &renderer{ctx: dev}
+	cache := newTextureCache()
+	defer cache.release()
+
+	decode := func(opImg paint.ImageOp) imageOpData {
+		var o op.Ops
+		opImg.Add(&o)
+		var reader ops.Reader
+		reader.Reset(&o.Internal)
+		enc, ok := reader.Decode()
+		if !ok {
+			t.Fatal("failed to decode ImageOp")
+		}
+		return decodeImageOp(enc.Data, enc.Refs)
+	}
+
+	// Frame 1: allocates texture once and uploads once.
+	tex1 := r.texHandle(cache, decode(imgOp)).(*mockCountTex)
+	if dev.newTexCalls != 1 || tex1.uploads != 1 {
+		t.Fatalf("frame 1: newTex=%d uploads=%d, want 1/1", dev.newTexCalls, tex1.uploads)
+	}
+	cache.frame()
+
+	// Frame 2 (no Invalidate): cache hit, 0 allocations, 0 uploads.
+	tex2 := r.texHandle(cache, decode(imgOp)).(*mockCountTex)
+	if tex2 != tex1 || dev.newTexCalls != 1 || tex1.uploads != 1 {
+		t.Fatalf("frame 2: expected cache hit without re-upload: same=%v newTex=%d uploads=%d", tex2 == tex1, dev.newTexCalls, tex1.uploads)
+	}
+	cache.frame()
+
+	// Frame 3 (after Invalidate): updates SAME texture in-place via Upload (glTexSubImage2D).
+	img.Pix[0] = 255
+	imgOp.Invalidate()
+	tex3 := r.texHandle(cache, decode(imgOp)).(*mockCountTex)
+	if tex3 != tex1 || dev.newTexCalls != 1 || tex1.uploads != 2 {
+		t.Fatalf("frame 3: expected in-place update on same texture: same=%v newTex=%d uploads=%d", tex3 == tex1, dev.newTexCalls, tex1.uploads)
+	}
+	cache.frame()
+
+	// Frame 4 (dimensions changed): releases old texture and allocates new one.
+	resized := image.NewRGBA(image.Rect(0, 0, 256, 128))
+	dataResized := decode(imgOp)
+	dataResized.src = resized
+	dataResized.generation++
+	tex4 := r.texHandle(cache, dataResized).(*mockCountTex)
+	if tex4 == tex1 || !tex1.released || dev.newTexCalls != 2 || tex4.width != 256 || tex4.height != 128 {
+		t.Fatalf("frame 4: expected reallocation on resize: same=%v oldReleased=%v newTex=%d size=%dx%d", tex4 == tex1, tex1.released, dev.newTexCalls, tex4.width, tex4.height)
 	}
 }

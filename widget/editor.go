@@ -780,13 +780,17 @@ func (e *Editor) layout(gtx layout.Context, textMaterial, selectMaterial op.Call
 		e.showCaret = !blinking || dt%timePerBlink < timePerBlink/2
 	}
 	semantic.Editor.Add(gtx.Ops)
-	if e.Len() > 0 {
-		e.paintSelection(gtx, selectMaterial)
-		e.paintText(gtx, textMaterial)
-		e.paintComposition(gtx, textMaterial)
+	if e.text.Len() > 0 {
+		if e.text.caret.start != e.text.caret.end && (gtx.Focused(e) || e.PaintSelectionWhenUnfocused) {
+			e.text.PaintSelection(gtx, selectMaterial)
+		}
+		e.text.PaintText(gtx, textMaterial)
+		if r := e.ime.composition; r.Start != -1 && r.Start != r.End {
+			e.paintComposition(gtx, textMaterial)
+		}
 	}
-	if gtx.Enabled() {
-		e.paintCaret(gtx, textMaterial)
+	if gtx.Enabled() && e.showCaret && !e.ReadOnly {
+		e.text.PaintCaret(gtx, textMaterial)
 	}
 	return visibleDims
 }

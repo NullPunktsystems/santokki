@@ -88,7 +88,8 @@ type textView struct {
 	// offIndex is an index of rune index to byte offsets.
 	offIndex []offEntry
 
-	index glyphIndex
+	index        glyphIndex
+	glyphScratch []text.Glyph
 
 	caret struct {
 		// xoff is the offset to the current position when moving between lines.
@@ -312,6 +313,9 @@ func (e *textView) Layout(gtx layout.Context, lt *text.Shaper, font font.Font, s
 // PaintSelection clips and paints the visible text selection rectangles using
 // the provided material to fill the rectangles.
 func (e *textView) PaintSelection(gtx layout.Context, material op.CallOp) {
+	if e.caret.start == e.caret.end {
+		return
+	}
 	localViewport := image.Rectangle{Max: e.viewSize}
 	docViewport := image.Rectangle{Max: e.viewSize}.Add(e.scrollOff)
 	defer clip.Rect(localViewport).Push(gtx.Ops).Pop()
@@ -338,20 +342,25 @@ func (e *textView) PaintText(gtx layout.Context, material op.CallOp) {
 	}
 
 	startGlyph := 0
-	for _, line := range e.index.lines {
-		if line.descent.Ceil()+line.yOff >= viewport.Min.Y {
-			break
+	if viewport.Min.Y > 0 {
+		for _, line := range e.index.lines {
+			if line.descent.Ceil()+line.yOff >= viewport.Min.Y {
+				break
+			}
+			startGlyph += line.glyphs
 		}
-		startGlyph += line.glyphs
 	}
-	var glyphs [32]text.Glyph
-	line := glyphs[:0]
+	if cap(e.glyphScratch) < 64 {
+		e.glyphScratch = make([]text.Glyph, 0, 64)
+	}
+	line := e.glyphScratch[:0]
 	for _, g := range e.index.glyphs[startGlyph:] {
 		var ok bool
 		if line, ok = it.paintGlyph(gtx, e.shaper, g, line); !ok {
 			break
 		}
 	}
+	e.glyphScratch = line[:0]
 
 	call := m.Stop()
 	viewport.Min = viewport.Min.Add(it.padding.Min)

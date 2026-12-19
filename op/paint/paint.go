@@ -41,6 +41,8 @@ type ImageOp struct {
 	// handle uniquely identifies this ImageOp in the GPU texture cache
 	// without allocating a heap sentinel per NewImageOp call.
 	handle uint64
+	// generation tracks in-place mutations of src for NewImageOpNoCopy.
+	generation uint64
 }
 
 // ColorOp sets the brush to a constant color.
@@ -101,6 +103,42 @@ func NewImageOp(src image.Image) ImageOp {
 	}
 }
 
+// NewImageOpNoCopy creates a mutable ImageOp backed directly by src with zero
+// CPU pixel copy. Call Invalidate after mutating src.Pix in-place so the GPU
+// backend updates the existing texture in-place (glTexSubImage2D / Upload)
+// instead of allocating or rebuilding a fresh GPU texture every frame.
+func NewImageOpNoCopy(src *image.RGBA) ImageOp {
+	if src == nil {
+		return ImageOp{}
+	}
+	return ImageOp{
+		src:        src,
+		handle:     nextImageHandle.Add(1),
+		generation: 1,
+	}
+}
+
+// Invalidate marks the backing *image.RGBA pixels as modified so the GPU
+// backend uploads the updated pixels in-place into the cached GPU texture on
+// the next frame without reallocating the underlying texture handle.
+func (i *ImageOp) Invalidate() {
+	if i == nil || i.src == nil {
+		return
+	}
+	if i.handle == 0 {
+		i.handle = nextImageHandle.Add(1)
+	}
+	i.generation++
+	if i.generation == 0 {
+		i.generation = 1
+	}
+}
+
+// Generation returns the current mutation generation counter of this ImageOp.
+func (i ImageOp) Generation() uint64 {
+	return i.generation
+}
+
 func (i ImageOp) Size() image.Point {
 	if i.src == nil {
 		return image.Point{}
@@ -121,6 +159,7 @@ func (i ImageOp) Add(o *op.Ops) {
 	data[0] = byte(ops.TypeImage)
 	data[1] = byte(i.Filter)
 	binary.LittleEndian.PutUint64(data[2:], i.handle)
+	binary.LittleEndian.PutUint64(data[10:], i.generation)
 }
 
 func (c ColorOp) Add(o *op.Ops) {

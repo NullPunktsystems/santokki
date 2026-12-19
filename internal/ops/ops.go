@@ -58,6 +58,7 @@ const (
 	TypePopOpacity
 	TypeImage
 	TypeExternalImage
+	TypeLiquidGlass
 	TypePaint
 	TypeColor
 	TypeLinearGradient
@@ -133,7 +134,23 @@ const (
 	TypePushOpacityLen      = 1 + 4
 	TypePopOpacityLen       = 1
 	TypeRedrawLen           = 1 + 8
-	TypeImageLen            = 1 + 1 + 8
+	TypeImageLen            = 1 + 1 + 8 + 8
+	// TypeLiquidGlassLen encodes a native GPU Liquid Glass pass + CPU fallback params:
+	//   [0]       OpType (1)
+	//   [1]       blurPasses (uint8)
+	//   [2]       theme (uint8)
+	//   [3]       flags (uint8)
+	//   [4:8]     origin.X (int32)
+	//   [8:12]    origin.Y (int32)
+	//   [12:16]   size.X (int32)
+	//   [16:20]   size.Y (int32)
+	//   [20:36]   Uniforms.RectOriginAndSize [4]float32
+	//   [36:52]   Uniforms.BackdropAndShape  [4]float32
+	//   [52:68]   Uniforms.Optics            [4]float32
+	//   [68:84]   Uniforms.TintRGBA          [4]float32
+	//   [84:100]  Uniforms.Lighting          [4]float32
+	//   [100:108] handle (uint64)
+	TypeLiquidGlassLen      = 108
 	// TypeExternalImageLen encodes:
 	//   [0]      OpType (1)
 	//   [1]      filter (1)
@@ -472,6 +489,7 @@ var opProps = [0x100]opProp{
 	TypePopOpacity:       {Size: TypePopOpacityLen, NumRefs: 0},
 	TypeImage:            {Size: TypeImageLen, NumRefs: 1},
 	TypeExternalImage:    {Size: TypeExternalImageLen, NumRefs: 1},
+	TypeLiquidGlass:      {Size: TypeLiquidGlassLen, NumRefs: 2},
 	TypePaint:            {Size: TypePaintLen, NumRefs: 0},
 	TypeColor:            {Size: TypeColorLen, NumRefs: 0},
 	TypeLinearGradient:   {Size: TypeLinearGradientLen, NumRefs: 0},
@@ -528,6 +546,8 @@ func (t OpType) String() string {
 		return "Image"
 	case TypeExternalImage:
 		return "ExternalImage"
+	case TypeLiquidGlass:
+		return "LiquidGlass"
 	case TypePaint:
 		return "Paint"
 	case TypeColor:
