@@ -1,3 +1,8 @@
 # Treat all files as binary, with no git magic updating
 # line endings.
 * -text
+
+# Mark wayland-scanner generated C/H protocol bindings so GitHub Linguist
+# reflects authored Go code accurately.
+app/wayland_*.c linguist-generated=true
+app/wayland_*.h linguist-generated=true

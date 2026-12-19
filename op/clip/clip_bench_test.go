@@ -33,3 +33,33 @@ func BenchmarkClipRRectAndPath(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkClipRRect256(b *testing.B) {
+	var o op.Ops
+	o.Reserve(128*1024, 512)
+	rect := image.Rect(0, 0, 240, 36)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		o.Reset()
+		for range 256 {
+			st := clip.UniformRRect(rect, 8).Push(&o)
+			st.Pop()
+		}
+	}
+}
+
+func BenchmarkClipRect256(b *testing.B) {
+	var o op.Ops
+	o.Reserve(32*1024, 64)
+	rect := image.Rect(0, 0, 240, 36)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		o.Reset()
+		for range 256 {
+			st := clip.Rect(rect).Push(&o)
+			st.Pop()
+		}
+	}
+}
