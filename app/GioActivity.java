@@ -6,9 +6,6 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.content.Intent;
 import android.content.res.Configuration;
-import android.view.ViewGroup;
-import android.view.View;
-import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
 public final class GioActivity extends Activity {
@@ -16,15 +13,15 @@ public final class GioActivity extends Activity {
 	public FrameLayout layer;
 
 	@Override public void onCreate(Bundle state) {
-            super.onCreate(state);
+		super.onCreate(state);
 
-            layer = new FrameLayout(this);
-            view = new GioView(this);
+		layer = new FrameLayout(this);
+		view = new GioView(this);
 
-            view.setLayoutParams(new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            ));
+		view.setLayoutParams(new FrameLayout.LayoutParams(
+			FrameLayout.LayoutParams.MATCH_PARENT,
+			FrameLayout.LayoutParams.MATCH_PARENT
+		));
             view.setFocusable(true);
             view.setFocusableInTouchMode(true);
 

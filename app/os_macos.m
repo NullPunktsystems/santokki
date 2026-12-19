@@ -68,14 +68,15 @@ __attribute__ ((visibility ("hidden"))) CALayer *gio_layerFactory(BOOL presentWi
 
 static void handleMouse(GioView *view, NSEvent *event, int typ, CGFloat dx, CGFloat dy) {
 	NSPoint p = [view convertPoint:[event locationInWindow] fromView:nil];
-	if (!event.hasPreciseScrollingDeltas) {
+	if (typ == MOUSE_SCROLL && !event.hasPreciseScrollingDeltas) {
 		// dx and dy are in rows and columns.
 		dx *= 10;
 		dy *= 10;
 	}
+	NSInteger btn = (typ == MOUSE_DOWN || typ == MOUSE_UP) ? [event buttonNumber] : 0;
 	// Origin is in the lower left corner. Convert to upper left.
 	CGFloat height = view.bounds.size.height;
-	gio_onMouse(view.handle, (__bridge CFTypeRef)event, typ, event.buttonNumber, p.x, height - p.y, dx, dy, [event timestamp], [event modifierFlags]);
+	gio_onMouse(view.handle, (__bridge CFTypeRef)event, typ, btn, p.x, height - p.y, dx, dy, [event timestamp], [event modifierFlags]);
 }
 
 @implementation GioView
@@ -89,7 +90,10 @@ static void handleMouse(GioView *view, NSEvent *event, int typ, CGFloat dx, CGFl
 	gio_onDraw(self.handle);
 }
 - (void)displayLayer:(CALayer *)layer {
-	layer.contentsScale = self.window.backingScaleFactor;
+	CGFloat scale = self.window.backingScaleFactor;
+	if (scale > 0 && layer.contentsScale != scale) {
+		layer.contentsScale = scale;
+	}
 	gio_onDraw(self.handle);
 }
 - (CALayer *)makeBackingLayer {
@@ -140,7 +144,7 @@ static void handleMouse(GioView *view, NSEvent *event, int typ, CGFloat dx, CGFl
 	gio_onKeys(self.handle, (__bridge CFTypeRef)event, (__bridge CFTypeRef)keys, [event timestamp], [event modifierFlags], true);
 }
 - (void)flagsChanged:(NSEvent *)event {
-	[self interpretKeyEvents:[NSArray arrayWithObject:event]];
+	[self interpretKeyEvents:@[event]];
 	gio_onFlagsChanged(self.handle, [event modifierFlags]);
 }
 - (void)keyUp:(NSEvent *)event {
@@ -236,7 +240,9 @@ static void handleMouse(GioView *view, NSEvent *event, int typ, CGFloat dx, CGFl
 static GioWindowDelegate *globalWindowDel;
 
 static CVReturn displayLinkCallback(CVDisplayLinkRef dl, const CVTimeStamp *inNow, const CVTimeStamp *inOutputTime, CVOptionFlags flagsIn, CVOptionFlags *flagsOut, void *handle) {
-	gio_onFrameCallback(dl);
+	@autoreleasepool {
+		gio_onFrameCallback(dl);
+	}
 	return kCVReturnSuccess;
 }
 

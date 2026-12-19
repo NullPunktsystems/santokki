@@ -120,3 +120,23 @@ const struct wl_data_source_listener gio_data_source_listener = {
 	.dnd_finished = gio_onDataSourceDNDFinished,
 	.action = gio_onDataSourceAction,
 };
+
+void gio_wl_surface_damage_rects(struct wl_surface *surf, const int32_t *rects, int n) {
+	if (surf == NULL || rects == NULL || n <= 0) {
+		return;
+	}
+	uint32_t ver = wl_surface_get_version(surf);
+	for (int i = 0; i < n; i++) {
+		int32_t x = rects[i*4 + 0];
+		int32_t y = rects[i*4 + 1];
+		int32_t w = rects[i*4 + 2];
+		int32_t h = rects[i*4 + 3];
+#ifdef WL_SURFACE_DAMAGE_BUFFER_SINCE_VERSION
+		if (ver >= WL_SURFACE_DAMAGE_BUFFER_SINCE_VERSION) {
+			wl_surface_damage_buffer(surf, x, y, w, h);
+			continue;
+		}
+#endif
+		wl_surface_damage(surf, x, y, w, h);
+	}
+}

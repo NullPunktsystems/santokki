@@ -61,12 +61,27 @@ import java.io.UnsupportedEncodingException;
 public final class GioView extends SurfaceView implements Choreographer.FrameCallback {
 	private static boolean jniLoaded;
 
+	private static final int FULLSCREEN_UI_FLAGS =
+		SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+		SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+		SYSTEM_UI_FLAG_FULLSCREEN |
+		SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
+	private static final int DEFAULT_IME_OPTIONS =
+		EditorInfo.IME_FLAG_NO_FULLSCREEN |
+		EditorInfo.IME_FLAG_NO_EXTRACT_UI;
+
 	private final SurfaceHolder.Callback surfCallbacks;
 	private final InputMethodManager imm;
+	private final Choreographer choreographer;
 	private final float scrollXScale;
 	private final float scrollYScale;
 	private final AccessibilityManager accessManager;
+	private final Matrix caretMatrix = new Matrix();
+	private final float[] caretMatrixValues = new float[]{0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 1f};
+	private final CursorAnchorInfo.Builder caretBuilder =
+		(Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) ? new CursorAnchorInfo.Builder() : null;
 	private int keyboardHint;
+	private boolean frameCallbackPosted;
 
 	private long nhandle;
 
@@ -110,6 +125,7 @@ public final class GioView extends SurfaceView implements Choreographer.FrameCal
 
 		accessManager = (AccessibilityManager)context.getSystemService(Context.ACCESSIBILITY_SERVICE);
 		imm = (InputMethodManager)context.getSystemService(Context.INPUT_METHOD_SERVICE);
+		choreographer = Choreographer.getInstance();
 		nhandle = onCreateView(this);
 		setFocusable(true);
 		setFocusableInTouchMode(true);
@@ -175,15 +191,9 @@ public final class GioView extends SurfaceView implements Choreographer.FrameCal
 	private void setFullscreen(boolean enabled) {
 		int flags = this.getSystemUiVisibility();
 		if (enabled) {
-		   flags |= SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
-		   flags |= SYSTEM_UI_FLAG_HIDE_NAVIGATION;
-		   flags |= SYSTEM_UI_FLAG_FULLSCREEN;
-		   flags |= SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
+			flags |= FULLSCREEN_UI_FLAGS;
 		} else {
-		   flags &= ~SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
-		   flags &= ~SYSTEM_UI_FLAG_HIDE_NAVIGATION;
-		   flags &= ~SYSTEM_UI_FLAG_FULLSCREEN;
-		   flags &= ~SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
+			flags &= ~FULLSCREEN_UI_FLAGS;
 		}
 		this.setSystemUiVisibility(flags);
 	}
@@ -366,49 +376,58 @@ public final class GioView extends SurfaceView implements Choreographer.FrameCal
 	}
 
 	private void dispatchMotionEvent(MotionEvent event) {
-		if (nhandle == 0) {
+		final long handle = nhandle;
+		if (handle == 0) {
 			return;
 		}
-		for (int j = 0; j < event.getHistorySize(); j++) {
-			long time = event.getHistoricalEventTime(j);
-			for (int i = 0; i < event.getPointerCount(); i++) {
+		final int act = event.getActionMasked();
+		final int idx = event.getActionIndex();
+		final int pointerCount = event.getPointerCount();
+		final int historySize = event.getHistorySize();
+		final int buttonState = event.getButtonState();
+		final boolean isScroll = (act == MotionEvent.ACTION_SCROLL);
+
+		for (int j = 0; j < historySize; j++) {
+			final long time = event.getHistoricalEventTime(j);
+			for (int i = 0; i < pointerCount; i++) {
+				final float sx = isScroll ? scrollXScale * event.getHistoricalAxisValue(MotionEvent.AXIS_HSCROLL, i, j) : 0f;
+				final float sy = isScroll ? scrollYScale * event.getHistoricalAxisValue(MotionEvent.AXIS_VSCROLL, i, j) : 0f;
 				onTouchEvent(
-						nhandle,
-						event.ACTION_MOVE,
+						handle,
+						MotionEvent.ACTION_MOVE,
 						event.getPointerId(i),
 						event.getToolType(i),
 						event.getHistoricalX(i, j),
 						event.getHistoricalY(i, j),
-						scrollXScale*event.getHistoricalAxisValue(MotionEvent.AXIS_HSCROLL, i, j),
-						scrollYScale*event.getHistoricalAxisValue(MotionEvent.AXIS_VSCROLL, i, j),
-						event.getButtonState(),
+						sx,
+						sy,
+						buttonState,
 						time);
 			}
 		}
-		int act = event.getActionMasked();
-		int idx = event.getActionIndex();
-		for (int i = 0; i < event.getPointerCount(); i++) {
-			int pact = event.ACTION_MOVE;
-			if (i == idx) {
-				pact = act;
-			}
+		final long eventTime = event.getEventTime();
+		for (int i = 0; i < pointerCount; i++) {
+			final int pact = (i == idx) ? act : MotionEvent.ACTION_MOVE;
+			final float sx = isScroll ? scrollXScale * event.getAxisValue(MotionEvent.AXIS_HSCROLL, i) : 0f;
+			final float sy = isScroll ? scrollYScale * event.getAxisValue(MotionEvent.AXIS_VSCROLL, i) : 0f;
 			onTouchEvent(
-					nhandle,
+					handle,
 					pact,
 					event.getPointerId(i),
 					event.getToolType(i),
-					event.getX(i), event.getY(i),
-					scrollXScale*event.getAxisValue(MotionEvent.AXIS_HSCROLL, i),
-					scrollYScale*event.getAxisValue(MotionEvent.AXIS_VSCROLL, i),
-					event.getButtonState(),
-					event.getEventTime());
+					event.getX(i),
+					event.getY(i),
+					sx,
+					sy,
+					buttonState,
+					eventTime);
 		}
 	}
 
 	@Override public InputConnection onCreateInputConnection(EditorInfo editor) {
 		Snippet snip = getSnippet();
 		editor.inputType = this.keyboardHint;
-		editor.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_FLAG_NO_EXTRACT_UI;
+		editor.imeOptions = DEFAULT_IME_OPTIONS;
 		editor.initialSelStart = imeToUTF16(nhandle, imeSelectionStart(nhandle));
 		editor.initialSelEnd = imeToUTF16(nhandle, imeSelectionEnd(nhandle));
 		int selStart = editor.initialSelStart - snip.offset;
@@ -445,13 +464,18 @@ public final class GioView extends SurfaceView implements Choreographer.FrameCal
 	}
 
 	void postFrameCallback() {
-		Choreographer.getInstance().removeFrameCallback(this);
-		Choreographer.getInstance().postFrameCallback(this);
+		if (frameCallbackPosted) {
+			return;
+		}
+		frameCallbackPosted = true;
+		choreographer.postFrameCallback(this);
 	}
 
 	@Override public void doFrame(long nanos) {
-		if (nhandle != 0) {
-			onFrameCallback(nhandle);
+		frameCallbackPosted = false;
+		final long handle = nhandle;
+		if (handle != 0) {
+			onFrameCallback(handle);
 		}
 	}
 
@@ -494,6 +518,10 @@ public final class GioView extends SurfaceView implements Choreographer.FrameCal
 	}
 
 	protected void unregister() {
+		if (frameCallbackPosted) {
+			choreographer.removeFrameCallback(this);
+			frameCallbackPosted = false;
+		}
 		setOnFocusChangeListener(null);
 		getHolder().removeCallback(surfCallbacks);
 		nhandle = 0;
@@ -525,25 +553,32 @@ public final class GioView extends SurfaceView implements Choreographer.FrameCal
 	}
 
 	void updateCaret(float m00, float m01, float m02, float m10, float m11, float m12, float caretX, float caretTop, float caretBase, float caretBottom) {
-		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP || caretBuilder == null) {
 			return;
 		}
-		Matrix m = new Matrix();
-		m.setValues(new float[]{m00, m01, m02, m10, m11, m12, 0.0f, 0.0f, 1.0f});
-		m.setConcat(getMatrix(), m);
-		int selStart = imeSelectionStart(nhandle);
-		int selEnd = imeSelectionEnd(nhandle);
-		int compStart = imeComposingStart(nhandle);
-		int compEnd = imeComposingEnd(nhandle);
+		caretMatrixValues[0] = m00;
+		caretMatrixValues[1] = m01;
+		caretMatrixValues[2] = m02;
+		caretMatrixValues[3] = m10;
+		caretMatrixValues[4] = m11;
+		caretMatrixValues[5] = m12;
+		caretMatrix.setValues(caretMatrixValues);
+		caretMatrix.setConcat(getMatrix(), caretMatrix);
+		final long handle = nhandle;
+		int selStart = imeSelectionStart(handle);
+		int selEnd = imeSelectionEnd(handle);
+		int compStart = imeComposingStart(handle);
+		int compEnd = imeComposingEnd(handle);
 		Snippet snip = getSnippet();
 		String composing = "";
 		if (compStart != -1) {
 			composing = snip.substringRunes(compStart, compEnd);
 		}
-		CursorAnchorInfo inf = new CursorAnchorInfo.Builder()
-			.setMatrix(m)
-			.setComposingText(imeToUTF16(nhandle, compStart), composing)
-			.setSelectionRange(imeToUTF16(nhandle, selStart), imeToUTF16(nhandle, selEnd))
+		caretBuilder.reset();
+		CursorAnchorInfo inf = caretBuilder
+			.setMatrix(caretMatrix)
+			.setComposingText(imeToUTF16(handle, compStart), composing)
+			.setSelectionRange(imeToUTF16(handle, selStart), imeToUTF16(handle, selEnd))
 			.setInsertionMarkerLocation(caretX, caretTop, caretBase, caretBottom, 0)
 			.build();
 		imm.updateCursorAnchorInfo(this, inf);
