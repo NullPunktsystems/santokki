@@ -6,6 +6,7 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"sync"
 
 	"github.com/NullPunktsystems/santokki/io/event"
 	"github.com/NullPunktsystems/santokki/io/key"
@@ -224,9 +225,11 @@ type driver interface {
 }
 
 type windowRendezvous struct {
-	in      chan windowAndConfig
-	out     chan windowAndConfig
-	windows chan struct{}
+	in        chan windowAndConfig
+	out       chan windowAndConfig
+	windows   chan struct{}
+	done      chan struct{}
+	closeOnce sync.Once
 }
 
 type windowAndConfig struct {
@@ -239,6 +242,7 @@ func newWindowRendezvous() *windowRendezvous {
 		in:      make(chan windowAndConfig),
 		out:     make(chan windowAndConfig),
 		windows: make(chan struct{}),
+		done:    make(chan struct{}),
 	}
 	go func() {
 		in := wr.in
@@ -246,6 +250,8 @@ func newWindowRendezvous() *windowRendezvous {
 		var out chan windowAndConfig
 		for {
 			select {
+			case <-wr.done:
+				return
 			case w := <-in:
 				window = w
 				out = wr.out
@@ -254,6 +260,15 @@ func newWindowRendezvous() *windowRendezvous {
 		}
 	}()
 	return wr
+}
+
+func (wr *windowRendezvous) close() {
+	if wr == nil {
+		return
+	}
+	wr.closeOnce.Do(func() {
+		close(wr.done)
+	})
 }
 
 func newEventLoop(w *callbacks, wakeup func()) *eventLoop {

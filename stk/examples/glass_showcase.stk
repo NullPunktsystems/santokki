@@ -1,0 +1,91 @@
+--- data
+title: Santokki v0.5 Liquid Glass Showcase
+activeTab: 0
+refraction: 56
+dispersion: 68
+showToast: true
+enablePrism: true
+status: 60 fps GPU Glass Active
+---
+
+--- style
+clearCard: radius=16 pad=12 glass=clear
+frostedCard: radius=14 pad=12 glass=frosted
+obsidianCard: radius=12 pad=12 glass=obsidian
+tintedCard: radius=12 pad=12 glass=tinted
+prismCard: radius=16 pad=12 glass=prism
+thinCard: radius=8 pad=10 glass=ultrathin
+industrialCard: radius=4 pad=10 glass=industrial
+---
+
+--- ui
+<vstack gap="10">
+  <glass class="obsidianCard">
+    <hstack justify="between" align="center">
+      <h1 bold>{{title}}</h1>
+      <badge accent>{{status}}</badge>
+    </hstack>
+    <tabs bind="activeTab" items="All 7 Styles, Optics, Controls, Command Palette" />
+    <divider />
+    <text>**Zero-JSON `.stk` Engine:** 7 calibrated *Liquid Glass* styles with `0-alloc` arena layout.</text>
+  </glass>
+
+  <splitter ratio="0.58">
+    <vstack gap="8">
+      <hstack gap="8">
+        <glass class="clearCard">
+          <h3 bold>1. Clear</h3>
+          <text>WWDC25 crystal convex droplet (`0 blur`, `IOR 1.56`).</text>
+        </glass>
+        <glass class="frostedCard">
+          <h3 bold>2. Frosted</h3>
+          <text>Warm *subsurface* Dual-Kawase satin scatter.</text>
+        </glass>
+      </hstack>
+
+      <hstack gap="8">
+        <glass class="obsidianCard">
+          <h3 bold>3. DarkObsidian</h3>
+          <text>Smoked dark glass with fiber-optic **rim bleed**.</text>
+        </glass>
+        <glass class="tintedCard">
+          <h3 bold>4. Tinted</h3>
+          <text>Adaptive Signal Orange accent tint.</text>
+        </glass>
+      </hstack>
+
+      <hstack gap="8">
+        <glass class="prismCard">
+          <h3 bold>5. Prism</h3>
+          <text>High-dispersion RGB chromatic lens.</text>
+        </glass>
+        <glass class="thinCard">
+          <h3 bold>6. UltraThin</h3>
+          <text>Micro-bevel HUD &amp; tooltip overlay.</text>
+        </glass>
+        <glass class="industrialCard">
+          <h3 bold>7. Industrial</h3>
+          <text>Precision CAD chrome (`1px` hairline).</text>
+        </glass>
+      </hstack>
+    </vstack>
+
+    <glass class="frostedCard">
+      <vstack gap="8">
+        <h2 bold>Live Optical Controls</h2>
+        <text>**Refraction Index:** `1.{{refraction}}`</text>
+        <slider bind="refraction" min="10" max="90" />
+        <text>**Chromatic Dispersion:** `0.0{{dispersion}}`</text>
+        <slider bind="dispersion" min="0" max="99" />
+        <toggle bind="enablePrism">Enable Prism Caustics</toggle>
+        <divider />
+        <hstack gap="8">
+          <button primary on:click="apply">Apply Optics</button>
+          <button ghost on:click="reset">Reset</button>
+        </hstack>
+        <toast if="showToast">**Ready:** Press `Ctrl+K` to open the fuzzy Command Palette.</toast>
+      </vstack>
+    </glass>
+  </splitter>
+</vstack>
+---

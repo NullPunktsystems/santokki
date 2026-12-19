@@ -247,6 +247,21 @@ func TestExampleInspectorFile(t *testing.T) {
 	}
 }
 
+func TestExampleGlassShowcaseFile(t *testing.T) {
+	t.Parallel()
+
+	lv := stk.File(filepath.Join("examples", "glass_showcase.stk"))
+	if lv.LastError() != nil || lv.View() == nil {
+		t.Fatalf("failed to parse examples/glass_showcase.stk: %v", lv.LastError())
+	}
+	var ops op.Ops
+	gtx := layout.Context{Ops: &ops, Constraints: layout.Exact(image.Pt(1280, 800))}
+	dims := lv.Layout(gtx, newTestTheme(), lv.View().Defaults(), nil, nil)
+	if dims.Size.X <= 0 || dims.Size.Y <= 0 {
+		t.Fatalf("unexpected glass showcase dims: %v", dims.Size)
+	}
+}
+
 func FuzzParse(f *testing.F) {
 	f.Add(inspectorSTK)
 	f.Add("--- ui\n<glass style=\"obsidian\"><text>**hi** `{{x}}`</text></glass>\n---")
