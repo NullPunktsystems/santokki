@@ -224,12 +224,8 @@ type Shaper struct {
 	pathCache        pathCache
 	bitmapShapeCache bitmapShapeCache
 	layoutCache      layoutCache
-	hotLayout        [4]struct {
-		valid bool
-		key   layoutKey
-		doc   document
-	}
-	hotNext int
+	hotLayout        [64]hotLayoutEntry
+	runesBuf         []rune
 
 	reader     *bufio.Reader
 	paragraph  []byte
@@ -449,6 +445,55 @@ func (l *Shaper) layoutText(params Parameters, str string, txt io.Reader) {
 	}
 }
 
+type hotLayoutEntry struct {
+	valid bool
+	key   layoutKey
+	doc   document
+}
+
+func hotLayoutSlot(lk *layoutKey) uint64 {
+	// Fast FNV-1a mix over string bytes and primary shaping parameters.
+	const (
+		offset64 = 14695981039346656037
+		prime64  = 1099511628211
+	)
+	h := uint64(offset64)
+	s := lk.str
+	for i := 0; i < len(s); i++ {
+		h ^= uint64(s[i])
+		h *= prime64
+	}
+	h ^= uint64(lk.ppem)
+	h *= prime64
+	h ^= uint64(lk.maxWidth)
+	h *= prime64
+	h ^= uint64(lk.maxLines)
+	h *= prime64
+	return h & 63
+}
+
+// appendRunes appends runes from s into dst using a fast ASCII path to avoid
+// allocating []rune(s) on every layout cache miss.
+func appendRunes(dst []rune, s string) []rune {
+	dst = dst[:0]
+	if cap(dst) < len(s) {
+		dst = make([]rune, 0, len(s))
+	}
+	for i := 0; i < len(s); i++ {
+		b := s[i]
+		if b < utf8.RuneSelf {
+			dst = append(dst, rune(b))
+			continue
+		}
+		// Non-ASCII: finish with standard UTF-8 decoding.
+		for _, r := range s[i:] {
+			dst = append(dst, r)
+		}
+		return dst
+	}
+	return dst
+}
+
 // layoutParagraph shapes and wraps a paragraph using the provided parameters.
 func (l *Shaper) layoutParagraph(params Parameters, asStr string) document {
 	// Alignment is not part of the cache key because changing it does not impact shaping.
@@ -466,35 +511,27 @@ func (l *Shaper) layoutParagraph(params Parameters, asStr string) document {
 		lineHeight:      params.LineHeight,
 		lineHeightScale: params.LineHeightScale,
 	}
-	for i := range l.hotLayout {
-		if l.hotLayout[i].valid && l.hotLayout[i].key == lk {
-			return l.hotLayout[i].doc
-		}
+	slot := hotLayoutSlot(&lk)
+	if e := &l.hotLayout[slot]; e.valid && e.key == lk {
+		return e.doc
 	}
 	if doc, ok := l.layoutCache.Get(lk); ok {
-		l.hotLayout[l.hotNext&3] = struct {
-			valid bool
-			key   layoutKey
-			doc   document
-		}{valid: true, key: lk, doc: doc}
-		l.hotNext++
+		l.hotLayout[slot] = hotLayoutEntry{valid: true, key: lk, doc: doc}
 		return doc
 	}
-	lines := l.shaper.LayoutRunes(params, []rune(asStr))
+	l.runesBuf = appendRunes(l.runesBuf, asStr)
+	lines := l.shaper.LayoutRunes(params, l.runesBuf)
 	l.layoutCache.Put(lk, lines)
-	l.hotLayout[l.hotNext&3] = struct {
-		valid bool
-		key   layoutKey
-		doc   document
-	}{valid: true, key: lk, doc: lines}
-	l.hotNext++
+	l.hotLayout[slot] = hotLayoutEntry{valid: true, key: lk, doc: lines}
 	return lines
 }
 
 // NextGlyph returns the next glyph from the most recent shaping operation, if
 // any. If there are no more glyphs, ok will be false.
 func (l *Shaper) NextGlyph() (_ Glyph, ok bool) {
-	l.init()
+	if !l.initialized {
+		l.init()
+	}
 	if l.done {
 		return Glyph{}, false
 	}

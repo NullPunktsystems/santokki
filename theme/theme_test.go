@@ -98,4 +98,11 @@ func TestThemeToggleAndPrimitives(t *testing.T) {
 
 	FillRect(gtx, image.Rect(0, 0, 100, 28), 16, th.Pal.BgElevated)
 	BorderedRect(gtx, image.Rect(0, 0, 100, 28), 2, 1, th.Pal.BgPanel, th.Pal.BorderStrong)
+	if d := Divider(gtx, layout.Horizontal, th.Pal.BorderSubtle); d.Size.Y != 1 {
+		t.Fatalf("Horizontal Divider height = %d, want 1", d.Size.Y)
+	}
+	FocusRing(gtx, image.Rect(0, 0, 100, 28), RadiusMax, th.Pal.AccentPrimary)
+	if b := StatusBadge(gtx, th, 22, "NOMINAL", th.Pal.BgElevated, th.Pal.TextPrimary); b.Size.Y != 22 || b.Size.X <= 0 {
+		t.Fatalf("StatusBadge dims = %+v", b)
+	}
 }

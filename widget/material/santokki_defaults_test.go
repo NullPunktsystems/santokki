@@ -41,4 +41,18 @@ func TestIndustrialDefaultsAndProgressBarNaN(t *testing.T) {
 	if dims.Size.X != 200 || dims.Size.Y <= 0 {
 		t.Fatalf("ProgressBar(NaN) dims = %+v", dims)
 	}
+	var sb widget.Scrollbar
+	sbStyle := material.Scrollbar(th, &sb)
+	if sbStyle.Indicator.CornerRadius > 2 {
+		t.Fatalf("Scrollbar CornerRadius = %v, want <= 2dp", sbStyle.Indicator.CornerRadius)
+	}
+	var list widget.List
+	list.Axis = layout.Vertical
+	// Zero-element list must not divide by zero or produce NaN in scrollbar math.
+	listDims := material.List(th, &list).Layout(gtx, 0, func(gtx layout.Context, idx int) layout.Dimensions {
+		return layout.Dimensions{}
+	})
+	if listDims.Size.X < 0 || listDims.Size.Y < 0 {
+		t.Fatalf("empty List dims = %+v", listDims)
+	}
 }
