@@ -2000,6 +2000,19 @@ func (w *window) surface() (*C.struct_wl_surface, int, int) {
 	return w.surf, sz.X, sz.Y
 }
 
+func (w *window) damageBuffer(rects []image.Rectangle) {
+	if w.surf == nil || len(rects) == 0 {
+		return
+	}
+	for _, r := range rects {
+		r = r.Canon()
+		if r.Empty() {
+			continue
+		}
+		C.wl_surface_damage_buffer(w.surf, C.int32_t(r.Min.X), C.int32_t(r.Min.Y), C.int32_t(r.Dx()), C.int32_t(r.Dy()))
+	}
+}
+
 func (w *window) ShowTextInput(show bool) {
 	w.textInput = show
 	s := w.disp.seat

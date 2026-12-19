@@ -101,6 +101,13 @@ type InvalidateCmd struct {
 	At time.Time
 }
 
+// LiveHUDCmd configures a coalesced periodic invalidation rate (in Hz) for
+// always-updating HUD/telemetry overlays (such as FPS counters and live plots).
+// Set Hz <= 0 to disable periodic invalidation with zero idle CPU usage.
+type LiveHUDCmd struct {
+	Hz float64
+}
+
 // TransformOp represents a transformation that can be pushed on the
 // transformation stack.
 type TransformOp struct {
@@ -142,6 +149,12 @@ func Defer(o *Ops, c CallOp) {
 // any recorded macros.
 func (o *Ops) Reset() {
 	ops.Reset(&o.Internal)
+}
+
+// Reserve pre-allocates backing capacity for dataBytes and refs so frame
+// recording can run with zero slice-growth allocations.
+func (o *Ops) Reserve(dataBytes, refs int) {
+	ops.Reserve(&o.Internal, dataBytes, refs)
 }
 
 // Record a macro of operations.
@@ -228,3 +241,4 @@ func (t TransformStack) Pop() {
 }
 
 func (InvalidateCmd) ImplementsCommand() {}
+func (LiveHUDCmd) ImplementsCommand()    {}

@@ -5,6 +5,7 @@
 package app
 
 import (
+	"image"
 	"unsafe"
 
 	"gioui.org/gpu"
@@ -64,6 +65,16 @@ func (c *wlVkContext) Release() {
 
 func (c *wlVkContext) Present() error {
 	return c.ctx.present()
+}
+
+func (c *wlVkContext) PresentWithDamage(rects []image.Rectangle) error {
+	c.win.damageBuffer(rects)
+	return c.ctx.present()
+}
+
+func (c *wlVkContext) SetPresentMode(mode PresentMode) error {
+	c.ctx.setPresentMode(mode)
+	return nil
 }
 
 func (c *wlVkContext) Lock() error {

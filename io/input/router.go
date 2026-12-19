@@ -49,6 +49,9 @@ type Router struct {
 	// InvalidateCmd summary.
 	wakeup     bool
 	wakeupTime time.Time
+	// LiveHUDCmd summary.
+	liveHUDSet bool
+	liveHUDHz  float64
 	// Changes queued for next call to Frame.
 	commands []Command
 	// transfers is the pending transfer.DataEvent.Open functions.
@@ -569,6 +572,9 @@ func (q *Router) executeCommand(c Command) stateChange {
 			q.wakeup = true
 			q.wakeupTime = req.At
 		}
+	case op.LiveHUDCmd:
+		q.liveHUDSet = true
+		q.liveHUDHz = req.Hz
 	}
 	return stateChange{state: state, events: evts}
 }
@@ -892,6 +898,14 @@ func (q *Router) WakeupTime() (time.Time, bool) {
 		t, w = time.Time{}, true
 	}
 	return t, w
+}
+
+// LiveHUDRate returns the live-HUD invalidation rate requested by op.LiveHUDCmd
+// during the last frame, if any.
+func (q *Router) LiveHUDRate() (float64, bool) {
+	hz, ok := q.liveHUDHz, q.liveHUDSet
+	q.liveHUDSet = false
+	return hz, ok
 }
 
 func (s SemanticGestures) String() string {

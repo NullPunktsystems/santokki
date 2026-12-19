@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/draw"
 	"math"
+	"sync/atomic"
 
 	"gioui.org/f32"
 	"gioui.org/internal/ops"
@@ -25,6 +26,10 @@ const (
 	FilterNearest
 )
 
+// nextImageHandle generates unique, allocation-free texture cache keys for
+// ImageOp and ExternalImageOp instances.
+var nextImageHandle atomic.Uint64
+
 // ImageOp sets the brush to an image.
 type ImageOp struct {
 	Filter ImageFilter
@@ -33,9 +38,9 @@ type ImageOp struct {
 	color   color.NRGBA
 	src     *image.RGBA
 
-	// handle is a key to uniquely identify this ImageOp
-	// in a map of cached textures.
-	handle any
+	// handle uniquely identifies this ImageOp in the GPU texture cache
+	// without allocating a heap sentinel per NewImageOp call.
+	handle uint64
 }
 
 // ColorOp sets the brush to a constant color.
@@ -80,7 +85,7 @@ func NewImageOp(src image.Image) ImageOp {
 	case *image.RGBA:
 		return ImageOp{
 			src:    src,
-			handle: new(int),
+			handle: nextImageHandle.Add(1),
 		}
 	}
 
@@ -92,7 +97,7 @@ func NewImageOp(src image.Image) ImageOp {
 	draw.Draw(dst, dst.Bounds(), src, src.Bounds().Min, draw.Src)
 	return ImageOp{
 		src:    dst,
-		handle: new(int),
+		handle: nextImageHandle.Add(1),
 	}
 }
 
@@ -112,9 +117,10 @@ func (i ImageOp) Add(o *op.Ops) {
 	} else if i.src == nil || i.src.Bounds().Empty() {
 		return
 	}
-	data := ops.Write2(&o.Internal, ops.TypeImageLen, i.src, i.handle)
+	data := ops.Write1(&o.Internal, ops.TypeImageLen, i.src)
 	data[0] = byte(ops.TypeImage)
 	data[1] = byte(i.Filter)
+	binary.LittleEndian.PutUint64(data[2:], i.handle)
 }
 
 func (c ColorOp) Add(o *op.Ops) {

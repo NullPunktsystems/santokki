@@ -22,12 +22,13 @@ type vkContext struct {
 	presentSem vk.Semaphore
 	fence      vk.Fence
 
-	swchain    vk.Swapchain
-	imgs       []vk.Image
-	views      []vk.ImageView
-	fbos       []vk.Framebuffer
-	format     vk.Format
-	presentIdx int
+	swchain     vk.Swapchain
+	imgs        []vk.Image
+	views       []vk.ImageView
+	fbos        []vk.Framebuffer
+	format      vk.Format
+	presentIdx  int
+	presentMode vk.PresentMode
 }
 
 func newVulkanContext(inst vk.Instance, surf vk.Surface) (*vkContext, error) {
@@ -138,6 +139,17 @@ func (c *vkContext) release() {
 	*c = vkContext{}
 }
 
+func (c *vkContext) setPresentMode(mode PresentMode) {
+	switch mode {
+	case PresentFIFO:
+		c.presentMode = vk.PresentModeFIFO
+	case PresentMailbox:
+		c.presentMode = vk.PresentModeMailbox
+	default:
+		c.presentMode = vk.PresentModeDefault
+	}
+}
+
 func (c *vkContext) present() error {
 	return mapSurfaceErr(vk.PresentQueue(c.queue, c.swchain, c.presentSem, c.presentIdx))
 }
@@ -177,7 +189,7 @@ func (c *vkContext) refresh(surf vk.Surface, width, height int) error {
 	if width < minExt.X || maxExt.X < width || height < minExt.Y || maxExt.Y < height {
 		return errOutOfDate
 	}
-	swchain, imgs, format, err := vk.CreateSwapchain(c.physDev, c.dev, surf, width, height, c.swchain)
+	swchain, imgs, format, err := vk.CreateSwapchainWithPresentMode(c.physDev, c.dev, surf, width, height, c.swchain, c.presentMode)
 	if c.swchain != 0 {
 		vk.DestroySwapchain(c.dev, c.swchain)
 		c.swchain = 0

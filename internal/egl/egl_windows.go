@@ -165,6 +165,10 @@ func eglSwapBuffers(disp _EGLDisplay, surf _EGLSurface) bool {
 	return r != 0
 }
 
+func eglSwapBuffersWithDamage(disp _EGLDisplay, surf _EGLSurface, rects []_EGLint) bool {
+	return eglSwapBuffers(disp, surf)
+}
+
 func eglTerminate(disp _EGLDisplay) bool {
 	r, _, _ := _eglTerminate.Call(uintptr(disp))
 	return r != 0

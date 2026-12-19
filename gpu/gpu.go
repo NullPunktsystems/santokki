@@ -186,11 +186,24 @@ const (
 	filterNearest = 1
 )
 
-// imageOpData is the shadow of paint.ImageOp.
+// imageOpData is the shadow of paint.ImageOp and paint.ExternalImageOp.
 type imageOpData struct {
-	src    *image.RGBA
-	handle any
-	filter byte
+	src        *image.RGBA
+	handle     uint64
+	filter     byte
+	external   bool
+	generation uint64
+	extDesc    driver.ExternalTextureDesc
+}
+
+func (d imageOpData) size() image.Point {
+	if d.external {
+		return image.Point{X: d.extDesc.Width, Y: d.extDesc.Height}
+	}
+	if d.src == nil {
+		return image.Point{}
+	}
+	return d.src.Bounds().Size()
 }
 
 type linearGradientOpData struct {
@@ -201,14 +214,51 @@ type linearGradientOpData struct {
 }
 
 func decodeImageOp(data []byte, refs []any) imageOpData {
-	handle := refs[1]
-	if handle == nil {
+	data = data[:ops.TypeImageLen]
+	handle := binary.LittleEndian.Uint64(data[2:])
+	if handle == 0 {
 		return imageOpData{}
 	}
 	return imageOpData{
 		src:    refs[0].(*image.RGBA),
 		handle: handle,
 		filter: data[1],
+	}
+}
+
+func decodeExternalImageOp(data []byte, refs []any) imageOpData {
+	data = data[:ops.TypeExternalImageLen]
+	bo := binary.LittleEndian
+	handle := bo.Uint64(data[4:])
+	if handle == 0 {
+		return imageOpData{}
+	}
+	var fallback *image.RGBA
+	if len(refs) > 0 && refs[0] != nil {
+		fallback, _ = refs[0].(*image.RGBA)
+	}
+	return imageOpData{
+		src:        fallback,
+		handle:     handle,
+		filter:     data[1],
+		external:   true,
+		generation: bo.Uint64(data[12:]),
+		extDesc: driver.ExternalTextureDesc{
+			Backend:      data[2],
+			Format:       data[3],
+			VkImage:      bo.Uint64(data[20:]),
+			VkView:       bo.Uint64(data[28:]),
+			VkFormat:     int32(bo.Uint32(data[36:])),
+			VkLayout:     int32(bo.Uint32(data[40:])),
+			DMABUFFD:     int(int32(bo.Uint32(data[44:]))),
+			MTLTexture:   uintptr(bo.Uint64(data[48:])),
+			IOSurface:    uintptr(bo.Uint64(data[56:])),
+			D3D11Texture: uintptr(bo.Uint64(data[64:])),
+			DXGIHandle:   uintptr(bo.Uint64(data[72:])),
+			Width:        int(int32(bo.Uint32(data[80:]))),
+			Height:       int(int32(bo.Uint32(data[84:]))),
+			Stride:       int(int32(bo.Uint32(data[88:]))),
+		},
 	}
 }
 
@@ -449,8 +499,10 @@ func (g *gpu) Profile() string {
 
 func (r *renderer) texHandle(cache *textureCache, data imageOpData) driver.Texture {
 	key := textureCacheKey{
-		filter: data.filter,
-		handle: data.handle,
+		filter:     data.filter,
+		external:   data.external,
+		handle:     data.handle,
+		generation: data.generation,
 	}
 
 	var tex *texture
@@ -472,6 +524,47 @@ func (r *renderer) texHandle(cache *textureCache, data imageOpData) driver.Textu
 		minFilter, magFilter = driver.FilterLinearMipmapLinear, driver.FilterLinear
 	case filterNearest:
 		minFilter, magFilter = driver.FilterNearest, driver.FilterNearest
+	}
+
+	if data.external {
+		desc := data.extDesc
+		desc.MinFilter = minFilter
+		desc.MagFilter = magFilter
+		if importer, ok := r.ctx.(driver.ExternalTextureImporter); ok && desc.Backend != driver.ExternalBackendNone {
+			if imported, err := importer.ImportExternalTexture(desc); err == nil {
+				tex.tex = imported
+				return tex.tex
+			}
+		}
+		// Safe software fallback when zero-copy external import is unsupported
+		// (e.g. headless renderer, OpenGL without DMABUF, or cross-API handle).
+		if data.src != nil && !data.src.Bounds().Empty() {
+			handle, err := r.ctx.NewTexture(driver.TextureFormatSRGBA,
+				data.src.Bounds().Dx(), data.src.Bounds().Dy(),
+				minFilter, magFilter,
+				driver.BufferBindingTexture,
+			)
+			if err != nil {
+				panic(err)
+			}
+			driver.UploadImage(handle, image.Pt(0, 0), data.src)
+			tex.tex = handle
+			return tex.tex
+		}
+		// Last-resort 1x1 transparent placeholder when neither native import nor
+		// software fallback is available.
+		handle, err := r.ctx.NewTexture(driver.TextureFormatSRGBA,
+			1, 1,
+			minFilter, magFilter,
+			driver.BufferBindingTexture,
+		)
+		if err != nil {
+			panic(err)
+		}
+		var zero [4]byte
+		handle.Upload(image.Pt(0, 0), image.Pt(1, 1), zero[:], 4)
+		tex.tex = handle
+		return tex.tex
 	}
 
 	handle, err := r.ctx.NewTexture(driver.TextureFormatSRGBA,
@@ -1074,6 +1167,9 @@ loop:
 		case ops.TypeImage:
 			state.matType = materialTexture
 			state.image = decodeImageOp(encOp.Data, encOp.Refs)
+		case ops.TypeExternalImage:
+			state.matType = materialTexture
+			state.image = decodeExternalImageOp(encOp.Data, encOp.Refs)
 		case ops.TypePaint:
 			// Transform (if needed) the painting rectangle and if so generate a clip path,
 			// for those cases also compute a partialTrans that maps texture coordinates between
@@ -1084,7 +1180,7 @@ loop:
 			inf := float32(1e6)
 			dst := f32.Rect(-inf, -inf, inf, inf)
 			if state.matType == materialTexture {
-				sz := state.image.src.Rect.Size()
+				sz := state.image.size()
 				dst = f32.Rectangle{Max: layout.FPt(sz)}
 			}
 			clipData, bnd, partialTrans := d.boundsForTransformedRect(dst, t)
@@ -1179,7 +1275,7 @@ func (d *drawState) materialFor(rect f32.Rectangle, off f32.Point, partTrans f32
 	case materialTexture:
 		m.material = materialTexture
 		dr := rect.Add(off).Round()
-		sz := d.image.src.Bounds().Size()
+		sz := d.image.size()
 		sr := f32.Rectangle{
 			Max: f32.Point{
 				X: float32(sz.X),
@@ -1439,8 +1535,15 @@ func fillContourMaxY(maxy float32, verts []byte) {
 }
 
 func (d *drawOps) writeVertCache(n int) []byte {
-	d.vertCache = append(d.vertCache, make([]byte, n)...)
-	return d.vertCache[len(d.vertCache)-n:]
+	oldLen := len(d.vertCache)
+	newLen := oldLen + n
+	if cap(d.vertCache) < newLen {
+		d.vertCache = slices.Grow(d.vertCache, n)
+	}
+	d.vertCache = d.vertCache[:newLen]
+	out := d.vertCache[oldLen:newLen]
+	clear(out)
+	return out
 }
 
 // transform, split paths as needed, calculate maxY, bounds and create GPU vertices.
@@ -1545,9 +1648,7 @@ func (d *drawOps) boundsForTransformedRect(r f32.Rectangle, tr f32.Affine2D) (au
 	}
 
 	// build the GPU vertices
-	l := len(d.vertCache)
-	d.vertCache = append(d.vertCache, make([]byte, vertStride*4*4)...)
-	aux = d.vertCache[l:]
+	aux = d.writeVertCache(vertStride * 4 * 4)
 	encodeQuadTo(aux, 0, corners[0], corners[0].Add(corners[1]).Mul(0.5), corners[1])
 	encodeQuadTo(aux[vertStride*4:], 0, corners[1], corners[1].Add(corners[2]).Mul(0.5), corners[2])
 	encodeQuadTo(aux[vertStride*4*2:], 0, corners[2], corners[2].Add(corners[3]).Mul(0.5), corners[3])

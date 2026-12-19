@@ -935,7 +935,7 @@ func ChoosePhysicalDevice(inst Instance, surf Surface) (PhysicalDevice, int, err
 			if err != nil {
 				return nil, 0, err
 			}
-			_, modFound, err := choosePresentMode(pd, surf)
+			_, modFound, err := choosePresentMode(pd, surf, PresentModeDefault)
 			if err != nil {
 				return nil, 0, err
 			}
@@ -988,12 +988,25 @@ func GetPhysicalDeviceSurfaceCapabilities(pd PhysicalDevice, surf Surface) (Surf
 	return caps, nil
 }
 
+// PresentMode selects a preferred Vulkan swapchain presentation mode.
+type PresentMode uint8
+
+const (
+	PresentModeDefault PresentMode = iota
+	PresentModeFIFO
+	PresentModeMailbox
+)
+
 func CreateSwapchain(pd PhysicalDevice, d Device, surf Surface, width, height int, old Swapchain) (Swapchain, []Image, Format, error) {
+	return CreateSwapchainWithPresentMode(pd, d, surf, width, height, old, PresentModeDefault)
+}
+
+func CreateSwapchainWithPresentMode(pd PhysicalDevice, d Device, surf Surface, width, height int, old Swapchain, preferred PresentMode) (Swapchain, []Image, Format, error) {
 	caps, err := GetPhysicalDeviceSurfaceCapabilities(pd, surf)
 	if err != nil {
 		return nilSwapchain, nil, 0, err
 	}
-	mode, modeOK, err := choosePresentMode(pd, surf)
+	mode, modeOK, err := choosePresentMode(pd, surf, preferred)
 	if err != nil {
 		return nilSwapchain, nil, 0, err
 	}
@@ -2040,7 +2053,7 @@ func findMemoryTypeIndex(pd C.VkPhysicalDevice, constraints C.uint32_t, wantProp
 	return 0, false
 }
 
-func choosePresentMode(pd C.VkPhysicalDevice, surf Surface) (C.VkPresentModeKHR, bool, error) {
+func choosePresentMode(pd C.VkPhysicalDevice, surf Surface, preferred PresentMode) (C.VkPresentModeKHR, bool, error) {
 	var count C.uint32_t
 	err := vkErr(C.vkGetPhysicalDeviceSurfacePresentModesKHR(funcs.vkGetPhysicalDeviceSurfacePresentModesKHR, pd, surf, &count, nil))
 	if err != nil {
@@ -2052,7 +2065,27 @@ func choosePresentMode(pd C.VkPhysicalDevice, surf Surface) (C.VkPresentModeKHR,
 	modes := make([]C.VkPresentModeKHR, count)
 	err = vkErr(C.vkGetPhysicalDeviceSurfacePresentModesKHR(funcs.vkGetPhysicalDeviceSurfacePresentModesKHR, pd, surf, &count, &modes[0]))
 	if err != nil {
-		return 0, false, fmt.Errorf("vulkan: kGetPhysicalDeviceSurfacePresentModesKHR: %w", err)
+		return 0, false, fmt.Errorf("vulkan: vkGetPhysicalDeviceSurfacePresentModesKHR: %w", err)
+	}
+	switch preferred {
+	case PresentModeFIFO:
+		for _, m := range modes {
+			if m == C.VK_PRESENT_MODE_FIFO_KHR {
+				return m, true, nil
+			}
+		}
+	case PresentModeMailbox:
+		for _, m := range modes {
+			if m == C.VK_PRESENT_MODE_MAILBOX_KHR {
+				return m, true, nil
+			}
+		}
+		// Fallback to FIFO if MAILBOX is not supported by the driver.
+		for _, m := range modes {
+			if m == C.VK_PRESENT_MODE_FIFO_KHR {
+				return m, true, nil
+			}
+		}
 	}
 	for _, m := range modes {
 		if m == C.VK_PRESENT_MODE_MAILBOX_KHR || m == C.VK_PRESENT_MODE_FIFO_KHR {

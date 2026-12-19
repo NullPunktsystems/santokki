@@ -49,6 +49,8 @@ type Config struct {
 	TopMost bool
 	// Focused reports whether the window is focused.
 	Focused bool
+	// PresentMode selects the preferred swapchain presentation mode (FIFO vs MAILBOX).
+	PresentMode PresentMode
 	// decoHeight is the height of the fallback decoration for platforms such
 	// as Wayland that may need fallback client-side decorations.
 	decoHeight unit.Dp
@@ -173,6 +175,18 @@ type context interface {
 	Release()
 	Lock() error
 	Unlock()
+}
+
+// presentModeContext is optionally implemented by GPU contexts that support
+// configuring swapchain presentation mode (FIFO vs MAILBOX).
+type presentModeContext interface {
+	SetPresentMode(mode PresentMode) error
+}
+
+// damagePresentContext is optionally implemented by GPU contexts that support
+// partial presentation via damage rectangles.
+type damagePresentContext interface {
+	PresentWithDamage(rects []image.Rectangle) error
 }
 
 // driver is the interface for the platform implementation

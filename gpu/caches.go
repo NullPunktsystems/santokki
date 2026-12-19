@@ -9,8 +9,10 @@ import (
 )
 
 type textureCacheKey struct {
-	filter byte
-	handle any
+	filter     byte
+	external   bool
+	handle     uint64
+	generation uint64
 }
 
 type textureCache struct {

@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -97,6 +98,16 @@ type Window struct {
 	invMu         sync.Mutex
 	mayInvalidate bool
 
+	// presentMode and damageRects control swapchain presentation mode and
+	// per-frame partial presentation damage regions.
+	presentMode      atomic.Uint32
+	presentModeDirty atomic.Bool
+	damageMu         sync.Mutex
+	damageRects      []image.Rectangle
+
+	// liveHUD drives optional coalesced periodic invalidations for live HUDs.
+	liveHUD liveHUDController
+
 	// coalesced tracks the most recent events waiting to be delivered
 	// to the client.
 	coalesced eventSummary
@@ -147,6 +158,16 @@ func (w *Window) validateAndProcess(size image.Point, sync bool, frame *op.Ops, 
 				if err != nil {
 					return err
 				}
+				if pmc, ok := w.ctx.(presentModeContext); ok {
+					_ = pmc.SetPresentMode(w.PresentMode())
+				}
+				w.presentModeDirty.Store(false)
+				sync = true
+			}
+		}
+		if w.ctx != nil && w.presentModeDirty.Swap(false) {
+			if pmc, ok := w.ctx.(presentModeContext); ok {
+				_ = pmc.SetPresentMode(w.PresentMode())
 				sync = true
 			}
 		}
@@ -200,7 +221,15 @@ func (w *Window) validateAndProcess(size image.Point, sync bool, frame *op.Ops, 
 		signal()
 		var err error
 		if w.gpu != nil {
-			err = w.ctx.Present()
+			if rects := w.takeDamageRects(); len(rects) > 0 {
+				if dc, ok := w.ctx.(damagePresentContext); ok {
+					err = dc.PresentWithDamage(rects)
+				} else {
+					err = w.ctx.Present()
+				}
+			} else {
+				err = w.ctx.Present()
+			}
 			w.ctx.Unlock()
 		}
 		return err
@@ -267,6 +296,9 @@ func (w *Window) updateState() {
 		w.imeState = newState
 		w.driver.EditorStateChanged(oldState, newState)
 	}
+	if hz, ok := q.LiveHUDRate(); ok {
+		w.SetLiveHUDRate(hz)
+	}
 	if t, ok := q.WakeupTime(); ok {
 		w.setNextFrame(t)
 	}
@@ -301,9 +333,16 @@ func (w *Window) Option(opts ...Option) {
 		return
 	}
 	w.Run(func() {
-		cnf := Config{Decorated: w.decorations.enabled}
+		cnf := Config{
+			Decorated:   w.decorations.enabled,
+			PresentMode: w.PresentMode(),
+		}
 		for _, opt := range opts {
 			opt(w.metric, &cnf)
+		}
+		if cnf.PresentMode != w.PresentMode() {
+			w.presentMode.Store(uint32(cnf.PresentMode))
+			w.presentModeDirty.Store(true)
 		}
 		w.decorations.enabled = cnf.Decorated
 		decoHeight := w.decorations.height
@@ -646,6 +685,7 @@ func (w *Window) processEvent(e event.Event) bool {
 		e2.Size = e2.Size.Sub(offset)
 		w.coalesced.frame = &e2
 	case DestroyEvent:
+		w.liveHUD.close()
 		if w.gpuErr != nil {
 			e2.Err = w.gpuErr
 		}
@@ -771,6 +811,7 @@ func (w *Window) init() {
 	cnf.apply(unit.Metric{}, options)
 
 	w.nocontext = cnf.CustomRenderer
+	w.presentMode.Store(uint32(cnf.PresentMode))
 	w.decorations.Theme = theme
 	w.decorations.Decorations = deco
 	w.decorations.enabled = cnf.Decorated

@@ -81,6 +81,7 @@ type Texture struct {
 	height     int
 	acquire    vk.Semaphore
 	foreign    bool
+	ownsView   bool
 
 	scope struct {
 		stage  vk.PipelineStageFlags
@@ -275,6 +276,68 @@ func (b *Backend) Release() {
 	vk.FreeCommandBuffers(b.dev, b.cmdPool.pool, b.cmdPool.buffers...)
 	vk.DestroyCommandPool(b.dev, b.cmdPool.pool)
 	*b = Backend{}
+}
+
+func (b *Backend) ImportExternalTexture(desc driver.ExternalTextureDesc) (driver.Texture, error) {
+	if desc.Backend != driver.ExternalBackendVulkan || desc.VkImage == 0 || desc.Width <= 0 || desc.Height <= 0 {
+		return nil, driver.ErrExternalTextureUnsupported
+	}
+	var vkfmt vk.Format
+	if desc.VkFormat != 0 {
+		vkfmt = vk.Format(desc.VkFormat)
+	} else {
+		switch desc.Format {
+		case driver.ExternalFormatRGBA8:
+			vkfmt = vk.FORMAT_R8G8B8A8_UNORM
+		case driver.ExternalFormatBGRA8:
+			vkfmt = vk.FORMAT_B8G8R8A8_SRGB
+		default:
+			vkfmt = vk.FORMAT_R8G8B8A8_SRGB
+		}
+	}
+	filterFor := func(f driver.TextureFilter) vk.Filter {
+		switch f {
+		case driver.FilterNearest:
+			return vk.FILTER_NEAREST
+		default:
+			return vk.FILTER_LINEAR
+		}
+	}
+	sampler, err := vk.CreateSampler(b.dev, filterFor(desc.MinFilter), filterFor(desc.MagFilter), vk.SAMPLER_MIPMAP_MODE_NEAREST)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	img := vk.Image(desc.VkImage)
+	var view vk.ImageView
+	ownsView := false
+	if desc.VkView != 0 {
+		view = vk.ImageView(desc.VkView)
+	} else {
+		view, err = vk.CreateImageView(b.dev, img, vkfmt)
+		if err != nil {
+			vk.DestroySampler(b.dev, sampler)
+			return nil, mapErr(err)
+		}
+		ownsView = true
+	}
+	layout := vk.IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+	if desc.VkLayout != 0 {
+		layout = vk.ImageLayout(desc.VkLayout)
+	}
+	return &Texture{
+		backend:    b,
+		img:        img,
+		view:       view,
+		sampler:    sampler,
+		format:     vkfmt,
+		mipmaps:    1,
+		layout:     layout,
+		passLayout: vk.IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+		width:      desc.Width,
+		height:     desc.Height,
+		foreign:    true,
+		ownsView:   ownsView,
+	}, nil
 }
 
 func (b *Backend) NewTexture(format driver.TextureFormat, width, height int, minFilter, magFilter driver.TextureFilter, bindings driver.BufferBinding) (driver.Texture, error) {
@@ -696,6 +759,21 @@ func (t *Texture) Upload(offset, size image.Point, pixels []byte, stride int) {
 
 func (t *Texture) Release() {
 	if t.foreign {
+		// Imported external textures own their sampler (and optionally ImageView),
+		// but never own the underlying VkImage or VkDeviceMemory.
+		if t.backend != nil && (t.sampler != 0 || t.ownsView) {
+			freet := *t
+			t.backend.deferFunc(func(d vk.Device) {
+				if freet.sampler != 0 {
+					vk.DestroySampler(d, freet.sampler)
+				}
+				if freet.ownsView && freet.view != 0 {
+					vk.DestroyImageView(d, freet.view)
+				}
+			})
+			*t = Texture{}
+			return
+		}
 		panic("external textures cannot be released")
 	}
 	freet := *t

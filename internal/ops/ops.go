@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"image"
 	"math"
+	"slices"
 
 	"gioui.org/f32"
 	"gioui.org/internal/byteslice"
@@ -56,6 +57,7 @@ const (
 	TypePushOpacity
 	TypePopOpacity
 	TypeImage
+	TypeExternalImage
 	TypePaint
 	TypeColor
 	TypeLinearGradient
@@ -131,7 +133,27 @@ const (
 	TypePushOpacityLen      = 1 + 4
 	TypePopOpacityLen       = 1
 	TypeRedrawLen           = 1 + 8
-	TypeImageLen            = 1 + 1
+	TypeImageLen            = 1 + 1 + 8
+	// TypeExternalImageLen encodes:
+	//   [0]      OpType (1)
+	//   [1]      filter (1)
+	//   [2]      backend (1)
+	//   [3]      format (1)
+	//   [4:12]   handle (uint64)
+	//   [12:20]  generation (uint64)
+	//   [20:28]  vkImage (uint64)
+	//   [28:36]  vkView (uint64)
+	//   [36:40]  vkFormat (int32)
+	//   [40:44]  vkLayout (int32)
+	//   [44:48]  dmabufFD (int32)
+	//   [48:56]  mtlTexture (uint64)
+	//   [56:64]  ioSurface (uint64)
+	//   [64:72]  d3d11Texture (uint64)
+	//   [72:80]  dxgiHandle (uint64)
+	//   [80:84]  width (int32)
+	//   [84:88]  height (int32)
+	//   [88:92]  stride (int32)
+	TypeExternalImageLen    = 92
 	TypePaintLen            = 1
 	TypeColorLen            = 1 + 4
 	TypeLinearGradientLen   = 1 + 8*2 + 4*2
@@ -172,13 +194,9 @@ func (op *ClipOp) Decode(data []byte) {
 func Reset(o *Ops) {
 	o.macroStack = stack{}
 	o.stacks = [_StackKind]stack{}
-	// Leave references to the GC.
-	for i := range o.refs {
-		o.refs[i] = nil
-	}
-	for i := range o.stringRefs {
-		o.stringRefs[i] = ""
-	}
+	// Leave references to the GC via memclr.
+	clear(o.refs)
+	clear(o.stringRefs)
 	o.data = o.data[:0]
 	o.refs = o.refs[:0]
 	o.stringRefs = o.stringRefs[:0]
@@ -186,12 +204,37 @@ func Reset(o *Ops) {
 	o.version++
 }
 
+// Reserve pre-allocates backing capacity for data bytes and object refs so
+// subsequent frames can record ops without slice growth allocations.
+func Reserve(o *Ops, dataCap, refsCap int) {
+	if rem := dataCap - len(o.data); rem > 0 {
+		o.data = slices.Grow(o.data, rem)
+	}
+	if rem := refsCap - len(o.refs); rem > 0 {
+		o.refs = slices.Grow(o.refs, rem)
+	}
+}
+
+func growData(o *Ops, n int) []byte {
+	oldLen := len(o.data)
+	newLen := oldLen + n
+	if cap(o.data) >= newLen {
+		o.data = o.data[:newLen]
+		out := o.data[oldLen:newLen]
+		clear(out)
+		return out
+	}
+	o.data = slices.Grow(o.data, n)[:newLen]
+	out := o.data[oldLen:newLen]
+	clear(out)
+	return out
+}
+
 func Write(o *Ops, n int) []byte {
 	if o.multipOp {
 		panic("cannot mix multi ops with single ones")
 	}
-	o.data = append(o.data, make([]byte, n)...)
-	return o.data[len(o.data)-n:]
+	return growData(o, n)
 }
 
 func BeginMulti(o *Ops) {
@@ -212,8 +255,7 @@ func WriteMulti(o *Ops, n int) []byte {
 	if !o.multipOp {
 		panic("cannot use multi ops in single ops")
 	}
-	o.data = append(o.data, make([]byte, n)...)
-	return o.data[len(o.data)-n:]
+	return growData(o, n)
 }
 
 func PushMacro(o *Ops) StackID {
@@ -257,35 +299,35 @@ func PopOp(o *Ops, kind StackKind, sid StackID, macroID uint32) {
 }
 
 func Write1(o *Ops, n int, ref1 any) []byte {
-	o.data = append(o.data, make([]byte, n)...)
+	out := growData(o, n)
 	o.refs = append(o.refs, ref1)
-	return o.data[len(o.data)-n:]
+	return out
 }
 
 func Write1String(o *Ops, n int, ref1 string) []byte {
-	o.data = append(o.data, make([]byte, n)...)
+	out := growData(o, n)
 	o.stringRefs = append(o.stringRefs, ref1)
 	o.refs = append(o.refs, &o.stringRefs[len(o.stringRefs)-1])
-	return o.data[len(o.data)-n:]
+	return out
 }
 
 func Write2(o *Ops, n int, ref1, ref2 any) []byte {
-	o.data = append(o.data, make([]byte, n)...)
+	out := growData(o, n)
 	o.refs = append(o.refs, ref1, ref2)
-	return o.data[len(o.data)-n:]
+	return out
 }
 
 func Write2String(o *Ops, n int, ref1 any, ref2 string) []byte {
-	o.data = append(o.data, make([]byte, n)...)
+	out := growData(o, n)
 	o.stringRefs = append(o.stringRefs, ref2)
 	o.refs = append(o.refs, ref1, &o.stringRefs[len(o.stringRefs)-1])
-	return o.data[len(o.data)-n:]
+	return out
 }
 
 func Write3(o *Ops, n int, ref1, ref2, ref3 any) []byte {
-	o.data = append(o.data, make([]byte, n)...)
+	out := growData(o, n)
 	o.refs = append(o.refs, ref1, ref2, ref3)
-	return o.data[len(o.data)-n:]
+	return out
 }
 
 func PCFor(o *Ops) PC {
@@ -404,7 +446,8 @@ var opProps = [0x100]opProp{
 	TypePopTransform:     {Size: TypePopTransformLen, NumRefs: 0},
 	TypePushOpacity:      {Size: TypePushOpacityLen, NumRefs: 0},
 	TypePopOpacity:       {Size: TypePopOpacityLen, NumRefs: 0},
-	TypeImage:            {Size: TypeImageLen, NumRefs: 2},
+	TypeImage:            {Size: TypeImageLen, NumRefs: 1},
+	TypeExternalImage:    {Size: TypeExternalImageLen, NumRefs: 1},
 	TypePaint:            {Size: TypePaintLen, NumRefs: 0},
 	TypeColor:            {Size: TypeColorLen, NumRefs: 0},
 	TypeLinearGradient:   {Size: TypeLinearGradientLen, NumRefs: 0},
@@ -459,6 +502,8 @@ func (t OpType) String() string {
 		return "PopOpacity"
 	case TypeImage:
 		return "Image"
+	case TypeExternalImage:
+		return "ExternalImage"
 	case TypePaint:
 		return "Paint"
 	case TypeColor:

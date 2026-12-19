@@ -1,35 +1,40 @@
-# Gio - https://gioui.org
+<p align="center">
+  <img src="assets/santokki.svg" alt="Santokki (산토끼)" width="220" />
+</p>
 
-Immediate mode GUI programs in Go for Android, iOS, macOS, Linux,
-FreeBSD, OpenBSD, Windows, and WebAssembly (experimental).
+<h1 align="center">Santokki (산토끼)</h1>
 
-# Installation, examples, documentation
+<p align="center">
+  High-performance fork of <a href="https://gioui.org">Gio</a> (based on upstream <code>v0.10.3</code>) by Nullpunkt Systems.
+</p>
 
-Go to [gioui.org](https://gioui.org).
+## Key Extensions Over Upstream Gio
 
-[![builds.sr.ht status](https://builds.sr.ht/~eliasnaur/gio.svg)](https://builds.sr.ht/~eliasnaur/gio)
+1. **Zero-Copy External GPU Images (`op/paint.ExternalImageOp`, `gpu`)**
+   - Cross-platform `paint.ExternalImageHandle` and `paint.ExternalImageOp` supporting Linux (`VkImage` / `VkImageView` and DMABUF fd), macOS (`MTLTexture` / IOSurface), and Windows (`ID3D11Texture2D` / DXGI shared handle).
+   - Zero-copy Vulkan driver import via `driver.ExternalTextureImporter` with automatic software `Fallback` upload when unsupported (headless, OpenGL, or cross-API).
+   - Inline binary op encoding with `0 allocs/op` per frame.
 
-## Issues
+2. **Swapchain Presentation Mode & Damage-Rect Partial Present (`app`)**
+   - `app.PresentModeOption(app.PresentFIFO | app.PresentMailbox)` for explicit vblank vs. low-latency mailbox swapchain selection (Vulkan and Wayland EGL).
+   - Per-frame `(*app.Window).DamageRects(...)` wired to Wayland `wl_surface_damage_buffer` and EGL `eglSwapBuffersWithDamageKHR/EXT`, with safe full-frame fallback on unsupported backends.
 
-File bugs and TODOs through the [issue tracker](https://todo.sr.ht/~eliasnaur/gio) or send an email
-to [~eliasnaur/gio@todo.sr.ht](mailto:~eliasnaur/gio@todo.sr.ht). For general discussion, use the
-mailing list: [~eliasnaur/gio@lists.sr.ht](mailto:~eliasnaur/gio@lists.sr.ht).
+3. **Coalesced Live-HUD Invalidation (`app`, `op`)**
+   - `(*app.Window).SetLiveHUDRate(hz float64)` and `app.LiveHUDCmd` (`op.LiveHUDCmd`) for always-updating FPS/telemetry HUD overlays.
+   - Thread-safe atomic rate control, coalesced invalidation, and zero idle goroutines or CPU usage when disabled (`hz <= 0`).
 
-## Contributing
+4. **Hot-Path Allocation Cuts (`op`, `internal/ops`, `op/paint`, `gpu`)**
+   - Allocation-free `paint.NewImageOp(*image.RGBA)` via monotonic `uint64` texture cache keys (`0 allocs/op`, 1 fewer GC-scanned ref per image op).
+   - Capacity-checked `ops.Ops` and `gpu` vertex-cache growth with `clear` memclr resets and `(*op.Ops).Reserve(dataBytes, refs)`.
 
-Post discussion to the [mailing list](https://lists.sr.ht/~eliasnaur/gio) and patches to
-[gio-patches](https://lists.sr.ht/~eliasnaur/gio-patches). No Sourcehut
-account is required and you can post without being subscribed.
+## Usage (Drop-In Module Replace)
 
-See the [contribution guide](https://gioui.org/doc/contribute) for more details.
+Santokki preserves `module gioui.org` for drop-in compatibility with existing Gio codebases:
 
-An [official GitHub mirror](https://github.com/gioui/gio) is available.
+```go
+replace gioui.org => github.com/NullPunktsystems/santokki <commit-or-tag>
+```
 
-## Tags
+## Upstream Attribution & License
 
-Pre-1.0 tags are provided for reference only, and do not designate releases with ongoing support. Bugfixes will not be backported to older tags.
-
-Tags follow semantic versioning. In particular, as the major version is zero:
-
-- breaking API or behavior changes will increment the *minor* version component.
-- non-breaking changes will increment the *patch* version component.
+Santokki is forked from [Gio](https://gioui.org) (`https://git.sr.ht/~eliasnaur/gio`, tag `v0.10.3`) and retains upstream Gio's dual **Unlicense OR MIT** license (see [LICENSE](LICENSE)).

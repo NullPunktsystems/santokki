@@ -15,6 +15,24 @@ package egl
 
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
+
+typedef EGLBoolean (EGLAPIENTRYP gio_PFNEGLSWAPBUFFERSWITHDAMAGEKHRPROC)(EGLDisplay dpy, EGLSurface surface, const EGLint *rects, EGLint n_rects);
+
+static EGLBoolean gio_eglSwapBuffersWithDamage(EGLDisplay dpy, EGLSurface surface, const EGLint *rects, EGLint n_rects) {
+	static gio_PFNEGLSWAPBUFFERSWITHDAMAGEKHRPROC fn = NULL;
+	static int loaded = 0;
+	if (!loaded) {
+		fn = (gio_PFNEGLSWAPBUFFERSWITHDAMAGEKHRPROC)eglGetProcAddress("eglSwapBuffersWithDamageKHR");
+		if (fn == NULL) {
+			fn = (gio_PFNEGLSWAPBUFFERSWITHDAMAGEKHRPROC)eglGetProcAddress("eglSwapBuffersWithDamageEXT");
+		}
+		loaded = 1;
+	}
+	if (fn != NULL && rects != NULL && n_rects > 0) {
+		return fn(dpy, surface, rects, n_rects);
+	}
+	return eglSwapBuffers(dpy, surface);
+}
 */
 import "C"
 
@@ -80,6 +98,13 @@ func eglReleaseThread() bool {
 
 func eglSwapBuffers(disp _EGLDisplay, surf _EGLSurface) bool {
 	return C.eglSwapBuffers(disp, surf) == C.EGL_TRUE
+}
+
+func eglSwapBuffersWithDamage(disp _EGLDisplay, surf _EGLSurface, rects []_EGLint) bool {
+	if len(rects) == 0 || len(rects)%4 != 0 {
+		return eglSwapBuffers(disp, surf)
+	}
+	return C.gio_eglSwapBuffersWithDamage(disp, surf, &rects[0], C.EGLint(len(rects)/4)) == C.EGL_TRUE
 }
 
 func eglSwapInterval(disp _EGLDisplay, interval _EGLint) bool {

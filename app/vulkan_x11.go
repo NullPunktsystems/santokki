@@ -66,6 +66,11 @@ func (c *x11VkContext) Present() error {
 	return c.ctx.present()
 }
 
+func (c *x11VkContext) SetPresentMode(mode PresentMode) error {
+	c.ctx.setPresentMode(mode)
+	return nil
+}
+
 func (c *x11VkContext) Lock() error {
 	return nil
 }
