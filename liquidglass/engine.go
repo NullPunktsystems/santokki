@@ -239,7 +239,7 @@ func EvalBevelOptics(sd, gx, gy float32, p Params) (nx, ny, nz, u, fresnel, spec
 	}
 	u = 1.0 - edgeDist/p.BevelWidth
 	circleU := circleMapFast(u)
-	sinT := circleU * 0.88
+	sinT := circleU * 0.92
 	cosT := float32(math.Sqrt(float64(max(0.0, 1.0-sinT*sinT))))
 	nx = gx * sinT
 	ny = gy * sinT
@@ -385,8 +385,8 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 				dxB, dyB = EvalSnellOffset(nx, ny, nz, iorB, p.Thickness)
 			}
 
-			// Backdrop-lit adaptive rim: dim sleek edge on black, blazing luminous where bright ribbons cross.
-			rimWire := float32(math.Exp(float64(-max(edgeDist, 0) / 1.15)))
+			// Backdrop-lit 3D dual-angle specular rim (crisp 1.55px luminous ring + 45-deg catchlight).
+			rimWire := float32(math.Exp(float64(-max(edgeDist, 0) / 1.55)))
 			align := smGX*(-lDiag) + smGY*(-lDiag)
 			var diagCatch float32
 			if align > 0 {
@@ -395,8 +395,8 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 				a := -align
 				diagCatch = a * float32(math.Sqrt(float64(a))) * 0.85
 			}
-			rimAmbF := (0.10 + 0.24*diagCatch) * rimWire * p.SpecularStrength
-			rimAdaptF := (0.68 + 0.55*diagCatch) * rimWire * p.SpecularStrength + fresnel*rimWire*0.28
+			rimAmbF := (0.26 + 0.42*diagCatch) * rimWire * p.SpecularStrength
+			rimAdaptF := (0.78 + 0.65*diagCatch) * rimWire * p.SpecularStrength + fresnel*rimWire*0.38
 			if p.SpecularStrength <= 0 && p.FresnelF0 <= 0 {
 				rimAmbF = 0
 				rimAdaptF = 0
@@ -429,7 +429,7 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 			covU := uint8(clamp32(cov*255.0, 0, 255) + 0.5)
 			// Fiber-optic rim tint bleed: outer meniscus lets vivid refracted color punch through smoked glass.
 			circleU := circleMapFast(u)
-			rimTintA := uint8(clamp32(float32(p.Tint.A)*(1.0-0.65*circleU), 0, 255) + 0.5)
+			rimTintA := uint8(clamp32(float32(p.Tint.A)*(1.0-0.82*circleU), 0, 255) + 0.5)
 
 			// Promote optically flat inner-bevel pixels to the zero-cost interior span.
 			if !pixDisp && offGX == 0 && offGY == 0 && rimAmbU == 0 && rimAdaptU == 0 && causticU >= 253 && covU == 255 && rimTintA == p.Tint.A {

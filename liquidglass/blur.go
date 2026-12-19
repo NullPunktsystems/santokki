@@ -45,8 +45,8 @@ func (b *DualKawaseBlur) BlurRegion(src *image.RGBA, rect image.Rectangle, passe
 	if sw <= 0 || sh <= 0 {
 		return src, image.Point{}
 	}
-	if passes > 4 {
-		passes = 4
+	if passes > 6 {
+		passes = 6
 	}
 	// Pad region in full-res pixels so refraction + Kawase taps stay valid.
 	pad := 28 + passes*8
@@ -100,8 +100,8 @@ func (b *DualKawaseBlur) BlurRegionQuarter(src *image.RGBA, rect image.Rectangle
 	if sw <= 0 || sh <= 0 {
 		return src, image.Point{}
 	}
-	if passes > 4 {
-		passes = 4
+	if passes > 6 {
+		passes = 6
 	}
 	pad := 36 + passes*12
 	rx0 := max(0, rect.Min.X-sb.Min.X-pad)

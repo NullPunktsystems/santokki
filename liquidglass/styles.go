@@ -83,100 +83,125 @@ func ParamsForTintedStyle(style StylePreset, accent color.NRGBA, dark bool, back
 	}
 	switch style {
 	case StyleClear:
-		p := DefaultParams(dark, true, color.NRGBA{}, radius)
-		p.SpecularStrength = clamp32(0.92+0.18*(1-luma), 0.8, 1.2)
-		return p
-
-	case StyleFrosted:
-		tint := color.NRGBA{R: 255, G: 250, B: 244, A: uint8(46 + (1-luma)*18)}
+		// iOS 26 crystal water-droplet lens: 0 blur, deep 44px convex meniscus refraction,
+		// bright glossy 3D dual-angle rim, vivid 1.45x color lift.
+		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 14}
 		if dark {
-			tint = color.NRGBA{R: 28, G: 30, B: 36, A: uint8(44 + luma*22)}
+			tint = color.NRGBA{R: 16, G: 20, B: 28, A: 10}
 		}
 		return Params{
 			CornerRadius:     radius,
 			SquircleN:        4.0,
-			BevelWidth:       26.0,
-			Thickness:        46.0,
-			IOR:              1.48,
-			Dispersion:       0.035,
-			BlurPasses:       2,
+			BevelWidth:       44.0,
+			Thickness:        115.0,
+			IOR:              1.56,
+			Dispersion:       0.085,
+			BlurPasses:       0,
 			Tint:             tint,
-			FresnelF0:        0.04,
-			SpecularStrength: 0.82,
-			CausticStrength:  0.07,
-			Vibrancy:         1.28,
-			Theme:            theme,
-		}
-
-	case StyleDarkObsidian:
-		return Params{
-			CornerRadius:     radius,
-			SquircleN:        4.0,
-			BevelWidth:       32.0,
-			Thickness:        62.0,
-			IOR:              1.52,
-			Dispersion:       0.068,
-			BlurPasses:       1,
-			Tint:             color.NRGBA{R: 10, G: 11, B: 15, A: uint8(56 + luma*34)},
 			FresnelF0:        0.05,
-			SpecularStrength: clamp32(1.02+0.20*(1-luma), 0.9, 1.25),
-			CausticStrength:  0.09,
-			Vibrancy:         1.42,
-			Theme:            ThemePrecisionDark,
-		}
-
-	case StyleTinted:
-		if accent.A == 0 {
-			accent = color.NRGBA{R: 0xE8, G: 0x6F, B: 0x3A, A: 0xFF}
-		}
-		a := uint8(42 + luma*20)
-		if !dark {
-			a = uint8(34 + (1-luma)*18)
-		}
-		return Params{
-			CornerRadius:     radius,
-			SquircleN:        4.0,
-			BevelWidth:       28.0,
-			Thickness:        54.0,
-			IOR:              1.50,
-			Dispersion:       0.055,
-			BlurPasses:       1,
-			Tint:             color.NRGBA{R: accent.R, G: accent.G, B: accent.B, A: a},
-			FresnelF0:        0.04,
-			SpecularStrength: 0.96,
-			CausticStrength:  0.06,
+			SpecularStrength: clamp32(1.22+0.18*(1-luma), 1.05, 1.45),
+			CausticStrength:  0.14,
 			Vibrancy:         1.45,
 			Theme:            theme,
 		}
 
-	case StylePrism:
-		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 14}
+	case StyleFrosted:
+		// Heavy creamy satin cloud diffusion (5-pass optical Kawase blur like
+		// iOS Biological Age card), soft warm sheen, velvety legibility.
+		tint := color.NRGBA{R: 255, G: 248, B: 240, A: uint8(62 + (1-luma)*22)}
 		if dark {
-			tint = color.NRGBA{R: 14, G: 16, B: 24, A: 14}
+			tint = color.NRGBA{R: 34, G: 32, B: 38, A: uint8(58 + luma*24)}
 		}
 		return Params{
 			CornerRadius:     radius,
 			SquircleN:        4.0,
-			BevelWidth:       36.0,
-			Thickness:        78.0,
-			IOR:              1.62,
-			Dispersion:       0.145,
-			BlurPasses:       0,
+			BevelWidth:       34.0,
+			Thickness:        68.0,
+			IOR:              1.48,
+			Dispersion:       0.030,
+			BlurPasses:       5,
 			Tint:             tint,
+			FresnelF0:        0.04,
+			SpecularStrength: 1.05,
+			CausticStrength:  0.10,
+			Vibrancy:         1.32,
+			Theme:            theme,
+		}
+
+	case StyleDarkObsidian:
+		// Deep smoked black crystal (65% obsidian interior) with blazing
+		// fiber-optic neon rim bleed + razor-bright specular edge (Hoy / Card ref).
+		return Params{
+			CornerRadius:     radius,
+			SquircleN:        4.0,
+			BevelWidth:       42.0,
+			Thickness:        98.0,
+			IOR:              1.56,
+			Dispersion:       0.090,
+			BlurPasses:       2,
+			Tint:             color.NRGBA{R: 8, G: 9, B: 13, A: uint8(148 + luma*32)},
 			FresnelF0:        0.06,
+			SpecularStrength: clamp32(1.32+0.20*(1-luma), 1.15, 1.55),
+			CausticStrength:  0.16,
+			Vibrancy:         1.55,
+			Theme:            ThemePrecisionDark,
+		}
+
+	case StyleTinted:
+		// Rich jewel-toned translucent colored glass infusing refracted light.
+		if accent.A == 0 {
+			accent = color.NRGBA{R: 0xE8, G: 0x6F, B: 0x3A, A: 0xFF}
+		}
+		a := uint8(92 + luma*24)
+		if !dark {
+			a = uint8(82 + (1-luma)*22)
+		}
+		return Params{
+			CornerRadius:     radius,
+			SquircleN:        4.0,
+			BevelWidth:       38.0,
+			Thickness:        86.0,
+			IOR:              1.52,
+			Dispersion:       0.065,
+			BlurPasses:       2,
+			Tint:             color.NRGBA{R: accent.R, G: accent.G, B: accent.B, A: a},
+			FresnelF0:        0.05,
 			SpecularStrength: 1.18,
 			CausticStrength:  0.12,
-			Vibrancy:         1.38,
+			Vibrancy:         1.60,
+			Theme:            theme,
+		}
+
+	case StylePrism:
+		// Dramatic chromatic rainbow dispersion hero lens (IOR 1.82, wide RGB split).
+		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 12}
+		if dark {
+			tint = color.NRGBA{R: 12, G: 14, B: 22, A: 12}
+		}
+		return Params{
+			CornerRadius:     radius,
+			SquircleN:        4.0,
+			BevelWidth:       50.0,
+			Thickness:        145.0,
+			IOR:              1.82,
+			Dispersion:       0.320,
+			BlurPasses:       0,
+			Tint:             tint,
+			FresnelF0:        0.08,
+			SpecularStrength: 1.42,
+			CausticStrength:  0.18,
+			Vibrancy:         1.50,
 			Theme:            theme,
 		}
 
 	case StyleUltraThin:
-		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 18}
+		// Gossamer VisionOS HUD veil: delicate 10px micro-bevel, crisp 1px ring.
+		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 20}
 		if dark {
-			tint = color.NRGBA{R: 19, G: 20, B: 21, A: 24}
+			tint = color.NRGBA{R: 18, G: 20, B: 24, A: 26}
 		}
 		return Params{
-			CornerRadius:     min(radius, 8.0),
+			CornerRadius:     min(radius, 12.0),
 			SquircleN:        2.0,
 			BevelWidth:       10.0,
 			Thickness:        22.0,
@@ -184,19 +209,19 @@ func ParamsForTintedStyle(style StylePreset, accent color.NRGBA, dark bool, back
 			Dispersion:       0.025,
 			BlurPasses:       1,
 			Tint:             tint,
-			FresnelF0:        0.035,
-			SpecularStrength: 0.78,
+			FresnelF0:        0.04,
+			SpecularStrength: 0.92,
 			CausticStrength:  0.04,
-			Vibrancy:         1.18,
+			Vibrancy:         1.20,
 			Theme:            theme,
 		}
 
 	case StyleIndustrial:
-		// Nullpunkt Precision Dark (#1A1C1E) / Technical Daylight (#FFFFFF) CAD chrome:
-		// strict 0-2px sharp radius ceiling, crisp 1px specular hairline.
-		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 68}
+		// Nullpunkt Precision CAD smoked-quartz glass: strict 2-3px sharp corner
+		// ceiling, laser-crisp 1px specular hairline, clean high-contrast legibility.
+		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 108}
 		if dark {
-			tint = color.NRGBA{R: 0x1A, G: 0x1C, B: 0x1E, A: 72}
+			tint = color.NRGBA{R: 0x1A, G: 0x1C, B: 0x1E, A: 124}
 		}
 		return Params{
 			CornerRadius:     clamp32(radius, 0, 2),

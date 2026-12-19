@@ -100,7 +100,7 @@ void main() {
         float tmpSD;
         evalSDF(vLocalPx, size, gradR, uBackdropAndShape.w, tmpSD, smGrad);
     }
-    float sinT = circleU * 0.88;
+    float sinT = circleU * 0.92;
     float cosT = sqrt(max(0.0, 1.0 - sinT * sinT));
     vec3 N = vec3(smGrad * sinT, cosT);
 
@@ -119,17 +119,17 @@ void main() {
 
     float rawLuma = dot(bg, vec3(0.2126, 0.7152, 0.0722));
     bg = clamp(mix(vec3(rawLuma), bg, uLighting.w), 0.0, 1.0);
-    vec3 tinted = mix(bg, uTintRGBA.rgb, uTintRGBA.a * (1.0 - 0.65 * circleU));
+    vec3 tinted = mix(bg, uTintRGBA.rgb, uTintRGBA.a * (1.0 - 0.82 * circleU));
 
     float om = 1.0 - cosT;
     float om2 = om * om;
     float fresnel = uLighting.x + (1.0 - uLighting.x) * (om2 * om2 * om);
-    float rimWire = exp2(-edgeDist * 1.254517);
+    float rimWire = exp2(-edgeDist * 0.93077);
     float align = dot(smGrad, vec2(-0.70710678, -0.70710678));
     float diagCatch = align > 0.0 ? align * sqrt(align) : (-align) * sqrt(-align) * 0.85;
     float gate = smoothstep(0.03, 0.72, rawLuma);
-    float rimAmb = (0.10 + 0.24 * diagCatch) * rimWire * uLighting.y;
-    float rimAdapt = ((0.68 + 0.55 * diagCatch) * uLighting.y + fresnel * 0.28) * rimWire;
+    float rimAmb = (0.26 + 0.42 * diagCatch) * rimWire * uLighting.y;
+    float rimAdapt = ((0.78 + 0.65 * diagCatch) * uLighting.y + fresnel * 0.38) * rimWire;
     float rimTotal = rimAmb + rimAdapt * gate;
     float caustic = uLighting.z * (4.0 * circleU * (1.0 - circleU)) * (0.5 - 0.5 * align);
 
