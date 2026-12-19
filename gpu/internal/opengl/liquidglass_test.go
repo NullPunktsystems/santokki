@@ -4,10 +4,13 @@ package opengl
 
 import (
 	"errors"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/NullPunktsystems/santokki/gpu/internal/driver"
+	"github.com/NullPunktsystems/santokki/internal/gl"
 	"github.com/NullPunktsystems/santokki/liquidglass"
 )
 
@@ -75,5 +78,149 @@ func TestBackendLiquidGlassNilSafe(t *testing.T) {
 	uninit := &Backend{glver: [2]int{2, 0}, gles: true}
 	if uninit.LiquidGlassSupported() {
 		t.Fatal("GLES 2.0 backend without funcs must report LiquidGlassSupported() == false")
+	}
+}
+
+var uniformDeclRE = regexp.MustCompile(`(?m)^\s*uniform\s+\w+\s+(\w+)\s*;`)
+
+func extractUniformNames(srcs ...string) []string {
+	seen := make(map[string]struct{})
+	var names []string
+	for _, src := range srcs {
+		for _, m := range uniformDeclRE.FindAllStringSubmatch(src, -1) {
+			if _, ok := seen[m[1]]; !ok {
+				seen[m[1]] = struct{}{}
+				names = append(names, m[1])
+			}
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+// TestLiquidGlassCarbonC2ShaderUniformCoverage verifies 1:1 parity between all
+// GLSL uniform declarations in the Carbon C2 convex-dome rim, Split-Draw
+// interior, and Dual-Kawase blur shaders and the uniform locations bound and
+// uploaded by opengl.Backend.
+func TestLiquidGlassCarbonC2ShaderUniformCoverage(t *testing.T) {
+	t.Parallel()
+
+	programs := []struct {
+		name      string
+		vert      string
+		frag      string
+		boundLocs []string
+	}{
+		{
+			name: "CarbonC2Rim",
+			vert: liquidGlassVertGLES,
+			frag: liquidglass.ShaderOpenGLESGLSL,
+			boundLocs: []string{
+				"uBackdrop",
+				"uBackdropAndShape",
+				"uDrawRect",
+				"uLighting",
+				"uOptics",
+				"uPanelOrigin",
+				"uRectOriginAndSize",
+				"uTintRGBA",
+				"uViewport",
+			},
+		},
+		{
+			name: "SplitDrawInterior",
+			vert: liquidGlassInteriorVertGLES,
+			frag: liquidglass.ShaderInteriorOpenGLESGLSL,
+			boundLocs: []string{
+				"uDrawRect",
+				"uPreTintedBlur",
+				"uUVRect",
+				"uViewport",
+			},
+		},
+		{
+			name: "DualKawaseBlur",
+			vert: kawaseVertGLES,
+			frag: dualKawaseFragGLES,
+			boundLocs: []string{
+				"uFlipY",
+				"uSrc",
+				"uSrcUVRect",
+				"uTexelAndOffset",
+				"uTintRGBA",
+				"uVibrancy",
+			},
+		},
+	}
+
+	for _, prog := range programs {
+		for _, gles := range []bool{true, false} {
+			got := extractUniformNames(
+				adaptGLES300Shader(prog.vert, gles),
+				adaptGLES300Shader(prog.frag, gles),
+			)
+			want := slices.Clone(prog.boundLocs)
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Fatalf("%s (gles=%v) uniform mismatch:\n shader declares: %v\n backend binds:   %v", prog.name, gles, got, want)
+			}
+		}
+	}
+
+	// Verify Carbon C2 convex-dome shader consumes packed SquircleN, Snell
+	// refraction, Schlick Fresnel sheen, and internal caustic/meniscus terms.
+	for _, marker := range []string{
+		"uBackdropAndShape.w", // SquircleN
+		"domeU",               // C2 convex-dome curvature profile
+		"evalSnellOffset",     // Snell's law refraction + dispersion
+		"grazingFresnel",      // Schlick Fresnel rim sheen
+		"causticGlow",         // Internal focused caustic band
+		"uTintRGBA",           // Style tint / accent RGBA
+	} {
+		if !strings.Contains(liquidglass.ShaderOpenGLESGLSL, marker) {
+			t.Fatalf("Carbon C2 rim shader missing expected optical marker %q", marker)
+		}
+	}
+}
+
+func TestLiquidGlassAllUniformsValid(t *testing.T) {
+	t.Parallel()
+
+	valid := liquidGlassState{}
+	loc := func(v int) gl.Uniform { return gl.Uniform{V: v} }
+	valid.rimLocs.backdrop = loc(0)
+	valid.rimLocs.drawRect = loc(1)
+	valid.rimLocs.panelOrigin = loc(2)
+	valid.rimLocs.rectOriginAndSize = loc(3)
+	valid.rimLocs.backdropAndShape = loc(4)
+	valid.rimLocs.optics = loc(5)
+	valid.rimLocs.tintRGBA = loc(6)
+	valid.rimLocs.lighting = loc(7)
+	valid.rimLocs.viewport = loc(8)
+	valid.interiorLocs.preTintedBlur = loc(9)
+	valid.interiorLocs.drawRect = loc(10)
+	valid.interiorLocs.uvRect = loc(11)
+	valid.interiorLocs.viewport = loc(12)
+	valid.kawaseLocs.src = loc(13)
+	valid.kawaseLocs.texelAndOffset = loc(14)
+	valid.kawaseLocs.tintRGBA = loc(15)
+	valid.kawaseLocs.vibrancy = loc(16)
+	valid.kawaseLocs.srcUVRect = loc(17)
+	valid.kawaseLocs.flipY = loc(18)
+
+	if !valid.allUniformsValid() {
+		t.Fatal("fully populated liquidGlassState must report allUniformsValid() == true")
+	}
+
+	// Missing any single uniform (OpenGL returns -1) must be rejected.
+	invalid := valid
+	invalid.rimLocs.backdropAndShape = gl.Uniform{V: -1}
+	if invalid.allUniformsValid() {
+		t.Fatal("liquidGlassState with missing uBackdropAndShape (-1) must fail allUniformsValid()")
+	}
+	invalid = valid
+	invalid.kawaseLocs.vibrancy = gl.Uniform{V: -1}
+	if invalid.allUniformsValid() {
+		t.Fatal("liquidGlassState with missing uVibrancy (-1) must fail allUniformsValid()")
 	}
 }
