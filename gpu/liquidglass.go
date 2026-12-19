@@ -4,7 +4,9 @@ package gpu
 
 import (
 	"image"
+	"math"
 
+	"github.com/NullPunktsystems/santokki/gpu/internal/driver"
 	"github.com/NullPunktsystems/santokki/liquidglass"
 )
 
@@ -32,6 +34,29 @@ func LiquidGlassShaderSource(backend LiquidGlassBackend) string {
 	default:
 		return liquidglass.ShaderVulkanGLSL
 	}
+}
+
+// LiquidGlassInteriorShaderSource returns the Split-Draw interior fast-path
+// fragment shader source for backend.
+func LiquidGlassInteriorShaderSource(backend LiquidGlassBackend) string {
+	switch backend {
+	case LiquidGlassVulkan:
+		return liquidglass.ShaderInteriorVulkanGLSL
+	case LiquidGlassOpenGLES:
+		return liquidglass.ShaderInteriorOpenGLESGLSL
+	case LiquidGlassMetal:
+		return liquidglass.ShaderInteriorMetalMSL
+	case LiquidGlassD3D11:
+		return liquidglass.ShaderInteriorD3D11HLSL
+	default:
+		return liquidglass.ShaderInteriorVulkanGLSL
+	}
+}
+
+// LiquidGlassBlurShaderSource returns the Dual-Kawase blur fragment shader
+// source for backend.
+func LiquidGlassBlurShaderSource(backend LiquidGlassBackend) string {
+	return liquidglass.ShaderDualKawaseVulkanGLSL
 }
 
 // LiquidGlassPassSpec carries the precomputed GPU draw-call state for a native
@@ -69,23 +94,60 @@ func PrepareLiquidGlassPass(origin, size, backdropSize image.Point, params liqui
 	}
 }
 
+// LiquidGlassSplitRects decomposes a panel into an opaque flat interior rect
+// and 4 optical rim strips (top, bottom, left, right) when the panel is large
+// enough for Split-Draw fast-path compositing.
+func LiquidGlassSplitRects(origin, size image.Point, radius, bevelWidth float32) (interior image.Rectangle, rimStrips [4]image.Rectangle, split bool) {
+	margin := int(math.Ceil(float64(max(max(bevelWidth, 1.0), radius))))
+	p := image.Rectangle{Min: origin, Max: origin.Add(size)}
+	if p.Dx() <= 2*margin+16 || p.Dy() <= 2*margin+16 {
+		return image.Rectangle{}, [4]image.Rectangle{}, false
+	}
+	interior = image.Rect(p.Min.X+margin, p.Min.Y+margin, p.Max.X-margin, p.Max.Y-margin)
+	rimStrips = [4]image.Rectangle{
+		image.Rect(p.Min.X, p.Min.Y, p.Max.X, interior.Min.Y),
+		image.Rect(p.Min.X, interior.Max.Y, p.Max.X, p.Max.Y),
+		image.Rect(p.Min.X, interior.Min.Y, interior.Min.X, interior.Max.Y),
+		image.Rect(interior.Max.X, interior.Min.Y, p.Max.X, interior.Max.Y),
+	}
+	return interior, rimStrips, true
+}
+
+func makeLiquidGlassDriverDesc(viewport image.Point, spec LiquidGlassPassSpec, backdropTex driver.Texture, backdropTopLeft bool) driver.LiquidGlassPassDesc {
+	return driver.LiquidGlassPassDesc{
+		Viewport:          viewport,
+		Scissor:           spec.Scissor,
+		BlurPasses:        spec.BlurPasses,
+		BlurHalfSize:      spec.BlurHalfSize,
+		BackdropTex:       backdropTex,
+		BackdropTopLeft:   backdropTopLeft,
+		RectOriginAndSize: spec.Uniforms.RectOriginAndSize,
+		BackdropAndShape:  spec.Uniforms.BackdropAndShape,
+		Optics:            spec.Uniforms.Optics,
+		TintRGBA:          spec.Uniforms.TintRGBA,
+		Lighting:          spec.Uniforms.Lighting,
+	}
+}
+
 // LiquidGlassFramePlan batches all GPU Dual-Kawase + Liquid Glass composite
 // passes for a single frame using reusable slices (0 allocs steady-state).
 type LiquidGlassFramePlan struct {
-	Backend      LiquidGlassBackend
-	ShaderSource string
-	BlurShader   string
-	BackdropSize image.Point
-	MaxBlurSize  image.Point
-	MaxBlurPass  int
-	Passes       []LiquidGlassPassSpec
+	Backend        LiquidGlassBackend
+	ShaderSource   string
+	InteriorShader string
+	BlurShader     string
+	BackdropSize   image.Point
+	MaxBlurSize    image.Point
+	MaxBlurPass    int
+	Passes         []LiquidGlassPassSpec
 }
 
 // Reset clears the frame plan for the next frame while keeping backing capacity.
 func (p *LiquidGlassFramePlan) Reset(backend LiquidGlassBackend, backdropSize image.Point) {
 	p.Backend = backend
 	p.ShaderSource = LiquidGlassShaderSource(backend)
-	p.BlurShader = liquidglass.ShaderDualKawaseVulkanGLSL
+	p.InteriorShader = LiquidGlassInteriorShaderSource(backend)
+	p.BlurShader = LiquidGlassBlurShaderSource(backend)
 	p.BackdropSize = backdropSize
 	p.MaxBlurSize = image.Point{}
 	p.MaxBlurPass = 0

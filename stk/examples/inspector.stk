@@ -1,0 +1,34 @@
+--- data
+title: Flight Inspector
+fuel: 100
+activeTab: 0
+showAdvanced: false
+status: Ready
+---
+
+--- style
+card: radius=4 pad=12 glass=obsidian
+toolbar: gap=6 pad=8 glass=clear
+---
+
+--- ui
+<glass class="card">
+  <vstack gap="8">
+    <hstack justify="between" align="center">
+      <h2 bold>{{title}}</h2>
+      <badge accent>{{fuel}}%</badge>
+    </hstack>
+    <tabs bind="activeTab" items="Props, Airfoil, Paint, Moving, Phys" />
+    <divider />
+    <text>**Status:** {{status}} (`{{fuel}}%` fuel)</text>
+    <slot name="viewport" />
+    <hstack gap="8" if="showAdvanced">
+      <slider bind="fuel" min="0" max="100" />
+    </hstack>
+    <hstack gap="8">
+      <button primary on:click="save">Save</button>
+      <button ghost on:click="cancel">Cancel</button>
+    </hstack>
+  </vstack>
+</glass>
+---

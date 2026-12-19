@@ -7,6 +7,7 @@ import (
 	"hash/maphash"
 	"image"
 	"math"
+	"sync"
 
 	"github.com/NullPunktsystems/santokki/f32"
 	f32internal "github.com/NullPunktsystems/santokki/internal/f32"
@@ -33,6 +34,16 @@ type Stack struct {
 }
 
 var pathSeed maphash.Seed
+
+type pathScratch struct {
+	buf []byte
+}
+
+var pathScratchPool = sync.Pool{
+	New: func() any {
+		return &pathScratch{buf: make([]byte, 0, 512)}
+	},
+}
 
 func init() {
 	pathSeed = maphash.MakeSeed()
@@ -134,7 +145,7 @@ type Path struct {
 	start       f32.Point
 	hasSegments bool
 	bounds      f32internal.Rectangle
-	hash        maphash.Hash
+	scratch     *pathScratch
 }
 
 // Pos returns the current pen position.
@@ -145,12 +156,14 @@ func (p *Path) Pos() f32.Point { return p.pen }
 // Caller must also call End to finish the drawing.
 // Forgetting to call it will result in a "panic: cannot mix multi ops with single ones".
 func (p *Path) Begin(o *op.Ops) {
+	sc := pathScratchPool.Get().(*pathScratch)
+	sc.buf = sc.buf[:0]
 	*p = Path{
 		ops:     &o.Internal,
 		macro:   op.Record(o),
 		contour: 1,
+		scratch: sc,
 	}
-	p.hash.SetSeed(pathSeed)
 	ops.BeginMulti(p.ops)
 	data := ops.WriteMultiRaw(p.ops, ops.TypeAuxLen)
 	data[0] = byte(ops.TypeAux)
@@ -161,11 +174,22 @@ func (p *Path) End() PathSpec {
 	p.gap()
 	c := p.macro.Stop()
 	ops.EndMulti(p.ops)
+	var hash uint64
+	if p.scratch != nil {
+		hash = maphash.Bytes(pathSeed, p.scratch.buf)
+		if cap(p.scratch.buf) <= 64*1024 {
+			p.scratch.buf = p.scratch.buf[:0]
+			pathScratchPool.Put(p.scratch)
+		}
+		p.scratch = nil
+	} else {
+		hash = maphash.Bytes(pathSeed, nil)
+	}
 	return PathSpec{
 		spec:        c,
 		hasSegments: p.hasSegments,
 		bounds:      p.bounds.Round(),
-		hash:        p.hash.Sum64(),
+		hash:        hash,
 	}
 }
 
@@ -224,7 +248,9 @@ func (p *Path) LineTo(to f32.Point) {
 
 func (p *Path) cmd(data []byte, c scene.Command) {
 	ops.EncodeCommand(data, c)
-	p.hash.Write(data)
+	if p.scratch != nil {
+		p.scratch.buf = append(p.scratch.buf, data...)
+	}
 }
 
 func (p *Path) expand(pt f32.Point) {

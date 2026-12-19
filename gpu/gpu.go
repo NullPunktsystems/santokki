@@ -26,7 +26,9 @@ import (
 	"github.com/NullPunktsystems/santokki/internal/scene"
 	"github.com/NullPunktsystems/santokki/internal/stroke"
 	"github.com/NullPunktsystems/santokki/layout"
+	"github.com/NullPunktsystems/santokki/liquidglass"
 	"github.com/NullPunktsystems/santokki/op"
+	"github.com/NullPunktsystems/santokki/op/paint"
 	"gioui.org/shader"
 	"gioui.org/shader/gio"
 
@@ -66,6 +68,9 @@ type renderer struct {
 	intersections packer
 	layers        packer
 	layerFBOs     fboSet
+	lgEngine      *liquidglass.Engine
+	lgScratch     *image.RGBA
+	lgGen         uint64
 }
 
 type drawOps struct {
@@ -106,6 +111,8 @@ type drawState struct {
 	matType materialType
 	// Current paint.ImageOp
 	image imageOpData
+	// Current paint.LiquidGlassOp
+	liquidGlass liquidGlassOpData
 	// Current paint.ColorOp, if any.
 	color color.NRGBA
 
@@ -179,6 +186,8 @@ type material struct {
 	data    imageOpData
 	tex     driver.Texture
 	uvTrans f32.Affine2D
+	// For materialLiquidGlass.
+	lg liquidGlassOpData
 }
 
 const (
@@ -215,14 +224,16 @@ type linearGradientOpData struct {
 
 func decodeImageOp(data []byte, refs []any) imageOpData {
 	data = data[:ops.TypeImageLen]
-	handle := binary.LittleEndian.Uint64(data[2:])
+	bo := binary.LittleEndian
+	handle := bo.Uint64(data[2:])
 	if handle == 0 {
 		return imageOpData{}
 	}
 	return imageOpData{
-		src:    refs[0].(*image.RGBA),
-		handle: handle,
-		filter: data[1],
+		src:        refs[0].(*image.RGBA),
+		handle:     handle,
+		filter:     data[1],
+		generation: bo.Uint64(data[10:]),
 	}
 }
 
@@ -262,6 +273,117 @@ func decodeExternalImageOp(data []byte, refs []any) imageOpData {
 			Width:        int(int32(bo.Uint32(data[80:]))),
 			Height:       int(int32(bo.Uint32(data[84:]))),
 			Stride:       int(int32(bo.Uint32(data[88:]))),
+		},
+	}
+}
+
+type liquidGlassOpData struct {
+	origin      image.Point
+	size        image.Point
+	blurPasses  int
+	theme       liquidglass.ThemeMode
+	uniforms    liquidglass.Uniforms
+	handle      uint64
+	backdrop    *image.RGBA
+	extBackdrop *paint.ExternalImageHandle
+}
+
+func getVec4(bo binary.ByteOrder, src []byte) [4]float32 {
+	return [4]float32{
+		math.Float32frombits(bo.Uint32(src[0:])),
+		math.Float32frombits(bo.Uint32(src[4:])),
+		math.Float32frombits(bo.Uint32(src[8:])),
+		math.Float32frombits(bo.Uint32(src[12:])),
+	}
+}
+
+func decodeLiquidGlassOp(data []byte, refs []any) liquidGlassOpData {
+	data = data[:ops.TypeLiquidGlassLen]
+	bo := binary.LittleEndian
+	var backdrop *image.RGBA
+	if len(refs) > 0 && refs[0] != nil {
+		backdrop, _ = refs[0].(*image.RGBA)
+	}
+	var extBackdrop *paint.ExternalImageHandle
+	if len(refs) > 1 && refs[1] != nil {
+		extBackdrop, _ = refs[1].(*paint.ExternalImageHandle)
+	}
+	return liquidGlassOpData{
+		origin:     image.Pt(int(int32(bo.Uint32(data[4:]))), int(int32(bo.Uint32(data[8:])))),
+		size:       image.Pt(int(int32(bo.Uint32(data[12:]))), int(int32(bo.Uint32(data[16:])))),
+		blurPasses: int(data[1]),
+		theme:      liquidglass.ThemeMode(data[2]),
+		uniforms: liquidglass.Uniforms{
+			RectOriginAndSize: getVec4(bo, data[20:]),
+			BackdropAndShape:  getVec4(bo, data[36:]),
+			Optics:            getVec4(bo, data[52:]),
+			TintRGBA:          getVec4(bo, data[68:]),
+			Lighting:          getVec4(bo, data[84:]),
+		},
+		handle:      bo.Uint64(data[100:]),
+		backdrop:    backdrop,
+		extBackdrop: extBackdrop,
+	}
+}
+
+func (d liquidGlassOpData) params() liquidglass.Params {
+	u := d.uniforms
+	clampByte := func(v float32) uint8 {
+		if v <= 0 {
+			return 0
+		}
+		if v >= 1 {
+			return 255
+		}
+		return uint8(v*255.0 + 0.5)
+	}
+	return liquidglass.Params{
+		CornerRadius:     u.BackdropAndShape[2],
+		SquircleN:        u.BackdropAndShape[3],
+		BevelWidth:       u.Optics[0],
+		Thickness:        u.Optics[1],
+		IOR:              u.Optics[2],
+		Dispersion:       u.Optics[3],
+		BlurPasses:       d.blurPasses,
+		Tint:             color.NRGBA{R: clampByte(u.TintRGBA[0]), G: clampByte(u.TintRGBA[1]), B: clampByte(u.TintRGBA[2]), A: clampByte(u.TintRGBA[3])},
+		FresnelF0:        u.Lighting[0],
+		SpecularStrength: u.Lighting[1],
+		CausticStrength:  u.Lighting[2],
+		Vibrancy:         u.Lighting[3],
+		Theme:            d.theme,
+	}
+}
+
+func (d liquidGlassOpData) extImageOpData() imageOpData {
+	h := d.extBackdrop
+	if h == nil {
+		return imageOpData{}
+	}
+	return imageOpData{
+		src:        d.backdrop,
+		handle:     d.handle,
+		filter:     filterLinear,
+		external:   true,
+		generation: h.Generation,
+		extDesc: driver.ExternalTextureDesc{
+			Backend:        uint8(h.Backend),
+			Format:         uint8(h.Format),
+			VkImage:        h.VkImage,
+			VkView:         h.VkView,
+			VkFormat:       h.VkFormat,
+			VkLayout:       h.VkLayout,
+			DMABUFFD:       h.DMABUFFD,
+			DMABUFOffset:   h.DMABUFOffset,
+			DMABUFFourCC:   h.DMABUFFourCC,
+			DMABUFModifier: h.DMABUFModifier,
+			MTLTexture:     h.MTLTexture,
+			IOSurface:      h.IOSurface,
+			D3D11Texture:   h.D3D11Texture,
+			DXGIHandle:     h.DXGIHandle,
+			GLTexture:      h.GLTexture,
+			Width:          h.Size.X,
+			Height:         h.Size.Y,
+			Stride:         h.Stride,
 		},
 	}
 }
@@ -308,8 +430,11 @@ type resource interface {
 }
 
 type texture struct {
-	src *image.RGBA
-	tex driver.Texture
+	src        *image.RGBA
+	tex        driver.Texture
+	width      int
+	height     int
+	generation uint64
 }
 
 type blitter struct {
@@ -380,6 +505,7 @@ const (
 	materialColor materialType = iota
 	materialLinearGradient
 	materialTexture
+	materialLiquidGlass
 )
 
 // New creates a GPU for the given API.
@@ -505,11 +631,15 @@ func (g *gpu) Profile() string {
 }
 
 func (r *renderer) texHandle(cache *textureCache, data imageOpData) driver.Texture {
+	keyGen := uint64(0)
+	if data.external {
+		keyGen = data.generation
+	}
 	key := textureCacheKey{
 		filter:     data.filter,
 		external:   data.external,
 		handle:     data.handle,
-		generation: data.generation,
+		generation: keyGen,
 	}
 
 	var tex *texture
@@ -522,7 +652,22 @@ func (r *renderer) texHandle(cache *textureCache, data imageOpData) driver.Textu
 	}
 	tex = t.(*texture)
 	if tex.tex != nil {
-		return tex.tex
+		if !data.external && data.src != nil && !data.src.Bounds().Empty() {
+			sz := data.src.Bounds().Size()
+			if sz.X == tex.width && sz.Y == tex.height {
+				if data.generation != tex.generation {
+					driver.UploadImage(tex.tex, image.Pt(0, 0), data.src)
+					tex.generation = data.generation
+					tex.src = data.src
+				}
+				return tex.tex
+			}
+			// Backing image dimensions changed: release stale texture and reallocate below.
+			tex.tex.Release()
+			tex.tex = nil
+		} else {
+			return tex.tex
+		}
 	}
 
 	var minFilter, magFilter driver.TextureFilter
@@ -574,8 +719,9 @@ func (r *renderer) texHandle(cache *textureCache, data imageOpData) driver.Textu
 		return tex.tex
 	}
 
+	sz := data.src.Bounds().Size()
 	handle, err := r.ctx.NewTexture(driver.TextureFormatSRGBA,
-		data.src.Bounds().Dx(), data.src.Bounds().Dy(),
+		sz.X, sz.Y,
 		minFilter, magFilter,
 		driver.BufferBindingTexture,
 	)
@@ -584,6 +730,10 @@ func (r *renderer) texHandle(cache *textureCache, data imageOpData) driver.Textu
 	}
 	driver.UploadImage(handle, image.Pt(0, 0), data.src)
 	tex.tex = handle
+	tex.src = data.src
+	tex.width = sz.X
+	tex.height = sz.Y
+	tex.generation = data.generation
 	return tex.tex
 }
 
@@ -1183,6 +1333,9 @@ loop:
 		case ops.TypeExternalImage:
 			state.matType = materialTexture
 			state.image = decodeExternalImageOp(encOp.Data, encOp.Refs)
+		case ops.TypeLiquidGlass:
+			state.matType = materialLiquidGlass
+			state.liquidGlass = decodeLiquidGlassOp(encOp.Data, encOp.Refs)
 		case ops.TypePaint:
 			// Transform (if needed) the painting rectangle and if so generate a clip path,
 			// for those cases also compute a partialTrans that maps texture coordinates between
@@ -1195,6 +1348,8 @@ loop:
 			if state.matType == materialTexture {
 				sz := state.image.size()
 				dst = f32.Rectangle{Max: layout.FPt(sz)}
+			} else if state.matType == materialLiquidGlass {
+				dst = f32.Rectangle{Max: layout.FPt(state.liquidGlass.size)}
 			}
 			clipData, bnd, partialTrans := d.boundsForTransformedRect(dst, t)
 			cl := viewport.Intersect(bnd.Add(off))
@@ -1306,6 +1461,27 @@ func (d *drawState) materialFor(rect f32.Rectangle, off f32.Point, partTrans f32
 		uvScale, uvOffset := texSpaceTransform(sr, sz)
 		m.uvTrans = partTrans.Mul(f32.AffineId().Scale(f32.Point{}, uvScale).Offset(uvOffset))
 		m.data = d.image
+	case materialLiquidGlass:
+		m.material = materialLiquidGlass
+		m.lg = d.liquidGlass
+		dr := rect.Add(off).Round()
+		if m.lg.origin == (image.Point{}) && dr.Min != (image.Point{}) {
+			m.lg.origin = dr.Min
+		}
+		sz := m.lg.size
+		if sz.X > 0 && sz.Y > 0 && dr.Dx() > 0 && dr.Dy() > 0 {
+			sr := f32.Rectangle{Max: f32.Point{X: float32(sz.X), Y: float32(sz.Y)}}
+			dx := float32(dr.Dx())
+			sdx := sr.Dx()
+			sr.Min.X += float32(clip.Min.X-dr.Min.X) * sdx / dx
+			sr.Max.X -= float32(dr.Max.X-clip.Max.X) * sdx / dx
+			dy := float32(dr.Dy())
+			sdy := sr.Dy()
+			sr.Min.Y += float32(clip.Min.Y-dr.Min.Y) * sdy / dy
+			sr.Max.Y -= float32(dr.Max.Y-clip.Max.Y) * sdy / dy
+			uvScale, uvOffset := texSpaceTransform(sr, sz)
+			m.uvTrans = partTrans.Mul(f32.AffineId().Scale(f32.Point{}, uvScale).Offset(uvOffset))
+		}
 	}
 	return m
 }
@@ -1314,8 +1490,35 @@ func (r *renderer) uploadImages(cache *textureCache, ops []imageOp) {
 	for i := range ops {
 		img := &ops[i]
 		m := img.material
-		if m.material == materialTexture {
+		switch m.material {
+		case materialTexture:
 			img.material.tex = r.texHandle(cache, m.data)
+		case materialLiquidGlass:
+			lgRenderer, gpuOK := r.ctx.(driver.LiquidGlassRenderer)
+			if gpuOK && lgRenderer.LiquidGlassSupported() {
+				if m.lg.extBackdrop != nil && m.lg.extBackdrop.Valid() {
+					img.material.tex = r.texHandle(cache, m.lg.extImageOpData())
+				}
+				continue
+			}
+			// Clean CPU AVX2 fallback when GPU driver lacks native Liquid Glass support.
+			if m.lg.backdrop != nil && !m.lg.backdrop.Bounds().Empty() {
+				if r.lgEngine == nil {
+					r.lgEngine = liquidglass.NewEngine()
+				}
+				r.lgScratch = RenderLiquidGlassFallback(r.lgEngine, r.lgScratch, m.lg.backdrop, m.lg.origin, m.lg.size, m.lg.params())
+				if r.lgScratch != nil {
+					r.lgGen++
+					img.material.material = materialTexture
+					img.material.data = imageOpData{
+						src:        r.lgScratch,
+						handle:     m.lg.handle,
+						filter:     filterLinear,
+						generation: r.lgGen,
+					}
+					img.material.tex = r.texHandle(cache, img.material.data)
+				}
+			}
 		}
 	}
 }
@@ -1354,6 +1557,22 @@ func (r *renderer) drawOps(isFBO bool, opOff, viewport image.Point, ops []imageO
 		img := ops[i]
 		i += img.layerOps
 		m := img.material
+		if m.material == materialLiquidGlass {
+			if lgRenderer, ok := r.ctx.(driver.LiquidGlassRenderer); ok && lgRenderer.LiquidGlassSupported() {
+				drc := img.clip.Add(opOff)
+				origin := m.lg.origin.Add(opOff)
+				spec := PrepareLiquidGlassPass(origin, m.lg.size, viewport, m.lg.params())
+				spec.Scissor = spec.Scissor.Intersect(drc)
+				if !spec.Scissor.Empty() {
+					desc := makeLiquidGlassDriverDesc(viewport, spec, m.tex, m.tex != nil)
+					_ = lgRenderer.DrawLiquidGlass(desc)
+					boundTex0 = nil
+					boundPipe = nil
+					boundVB = false
+				}
+			}
+			continue
+		}
 		if m.material == materialTexture && m.tex != boundTex0 {
 			boundTex0 = m.tex
 			r.ctx.BindTexture(0, m.tex)

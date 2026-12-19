@@ -47,6 +47,7 @@ type Backend struct {
 	vertArray gl.VertexArray
 
 	dmabuf dmabufLoader
+	lg     liquidGlassState
 }
 
 // State tracking.
@@ -785,6 +786,7 @@ func glErr(f *gl.Functions) error {
 }
 
 func (b *Backend) Release() {
+	b.lg.release(b)
 	if b.sRGBFBO != nil {
 		b.sRGBFBO.Release()
 	}
