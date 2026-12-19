@@ -22,6 +22,9 @@ import (
 // in order to do this. The returned values will be in the range [0,1], and
 // start will be less than or equal to end.
 func fromListPosition(lp layout.Position, elements int, majorAxisSize int) (start, end float32) {
+	if elements <= 0 || lp.Length <= 0 {
+		return 0, 1
+	}
 	// Approximate the size of the scrollable content.
 	lengthEstPx := float32(lp.Length)
 	elementLenEstPx := lengthEstPx / float32(elements)
@@ -54,6 +57,11 @@ func fromListPosition(lp layout.Position, elements int, majorAxisSize int) (star
 
 		adjStart -= startErr
 		adjEnd += endErr
+	}
+	adjStart = clamp1(adjStart)
+	adjEnd = clamp1(adjEnd)
+	if adjStart > adjEnd {
+		adjStart = adjEnd
 	}
 	return adjStart, adjEnd
 }
@@ -116,7 +124,7 @@ func Scrollbar(th *Theme, state *widget.Scrollbar) ScrollbarStyle {
 		Indicator: ScrollIndicatorStyle{
 			MajorMinLen:  th.FingerSize,
 			MinorWidth:   6,
-			CornerRadius: 3,
+			CornerRadius: 1,
 			Color:        lightFg,
 			HoverColor:   darkFg,
 		},

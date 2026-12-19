@@ -984,6 +984,8 @@ func (r *renderer) drawLayers(layers []opacityLayer, ops []imageOp) {
 
 func (d *drawOps) reset(viewport image.Point) {
 	d.viewport = viewport
+	clear(d.imageOps)
+	clear(d.pathOps)
 	d.imageOps = d.imageOps[:0]
 	d.pathOps = d.pathOps[:0]
 	d.pathOpCache = d.pathOpCache[:0]
@@ -1084,7 +1086,11 @@ loop:
 			if push {
 				d.transStack = append(d.transStack, state.t)
 			}
-			state.t = state.t.Mul(dop)
+			if state.t == f32.AffineId() {
+				state.t = dop
+			} else {
+				state.t = state.t.Mul(dop)
+			}
 		case ops.TypePopTransform:
 			n := len(d.transStack)
 			state.t = d.transStack[n-1]
@@ -1686,11 +1692,20 @@ func (d *drawOps) boundsForTransformedRect(r f32.Rectangle, tr f32.Affine2D) (au
 	return aux, bnd, ptr
 }
 
-// transformOffset a transform into two parts, one which is pure integer offset
-// and the other representing the scaling, shearing and rotation and fractional
-// offset.
+// transformOffset splits a transform into two parts, one which is pure integer
+// offset and the other representing the scaling, shearing, rotation and
+// fractional offset.
 func transformOffset(t f32.Affine2D) (f32.Affine2D, f32.Point) {
 	sx, hx, ox, hy, sy, oy := t.Elems()
+	// Fast path for integer pixel translations (99% of UI layout offsets).
+	if sx == 1 && hx == 0 && hy == 0 && sy == 1 {
+		iox := float32(int32(ox))
+		ioy := float32(int32(oy))
+		if iox == ox && ioy == oy {
+			return f32.AffineId(), f32.Pt(ox, oy)
+		}
+		return f32.NewAffine2D(1, 0, ox-iox, 0, 1, oy-ioy), f32.Pt(iox, ioy)
+	}
 	iox, fox := math.Modf(float64(ox))
 	ioy, foy := math.Modf(float64(oy))
 	ft := f32.NewAffine2D(sx, hx, float32(fox), hy, sy, float32(foy))
