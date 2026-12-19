@@ -106,7 +106,7 @@ void main() {
 
     float rawLuma = dot(bg, vec3(0.2126, 0.7152, 0.0722));
     bg = clamp(mix(vec3(rawLuma), bg, uLighting.w), 0.0, 1.0);
-    vec3 tinted = mix(bg, uTintRGBA.rgb, uTintRGBA.a);
+    vec3 tinted = mix(bg, uTintRGBA.rgb, uTintRGBA.a * (1.0 - 0.65 * circleU));
 
     float om = 1.0 - cosT;
     float om2 = om * om;

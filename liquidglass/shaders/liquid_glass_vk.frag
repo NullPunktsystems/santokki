@@ -123,7 +123,7 @@ void main() {
 
     float rawLuma = dot(bg, vec3(0.2126, 0.7152, 0.0722));
     bg = applyVibrancy(bg, u.lighting.w);
-    vec3 tinted = mix(bg, u.tintRGBA.rgb, u.tintRGBA.a);
+    vec3 tinted = mix(bg, u.tintRGBA.rgb, u.tintRGBA.a * (1.0 - 0.65 * circleU));
 
     // Schlick Fresnel + backdrop-lit adaptive ~1.15px specular rim wire.
     float om = 1.0 - cosT;

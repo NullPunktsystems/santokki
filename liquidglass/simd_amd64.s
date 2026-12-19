@@ -287,3 +287,101 @@ loop_tint:
 done_tint:
 	VZEROUPPER
 	RET
+
+// func upsample4xRowAVX2(dst, r0, r1 *byte, nQuarter, yMod int)
+// Writes nQuarter*4 full-res RGBA pixels from quarter-res r0 and r1 (caller ensures nQuarter >= 8 and r0,r1 have nQuarter+1 pixels).
+// yMod in {0,1,2,3}: 0=r0, 1=avg(r0,avg(r0,r1)), 2=avg(r0,r1), 3=avg(avg(r0,r1),r1).
+// Uses exact VPAVGB quarter-step interpolation: [p0, avg(p0,m), m, avg(m,p1)] where m=avg(p0,p1).
+TEXT ·upsample4xRowAVX2(SB), NOSPLIT, $0-40
+	MOVQ dst+0(FP), DI
+	MOVQ r0+8(FP), SI
+	MOVQ r1+16(FP), DX
+	MOVQ nQuarter+24(FP), CX
+	MOVQ yMod+32(FP), R8
+
+	MOVL $0xFF000000, AX
+	VMOVD AX, X7
+	VPBROADCASTD X7, Y7
+
+	SHRQ $3, CX
+	JZ done_up4
+
+loop_up4:
+	// Load 8 quarter-res pixels p0..p7 into Y0 and p1..p8 into Y1, vertically blended by yMod.
+	VMOVDQU (SI), Y0
+	VMOVDQU 4(SI), Y1
+	TESTQ R8, R8
+	JZ up4_horiz
+
+	VMOVDQU (DX), Y2
+	VMOVDQU 4(DX), Y3
+	VPAVGB Y2, Y0, Y4       // mid0 = avg(r0, r1)
+	VPAVGB Y3, Y1, Y5       // mid1 = avg(r0+1, r1+1)
+	CMPQ R8, $2
+	JE up4_use_mid
+	CMPQ R8, $1
+	JE up4_use_q1
+	// yMod == 3: avg(mid, r1)
+	VPAVGB Y2, Y4, Y0
+	VPAVGB Y3, Y5, Y1
+	JMP up4_horiz
+up4_use_q1:
+	// yMod == 1: avg(r0, mid)
+	VPAVGB Y4, Y0, Y0
+	VPAVGB Y5, Y1, Y1
+	JMP up4_horiz
+up4_use_mid:
+	VMOVDQA Y4, Y0
+	VMOVDQA Y5, Y1
+
+up4_horiz:
+	VPAVGB Y1, Y0, Y2       // m = avg(p0, p1)
+	VPAVGB Y2, Y0, Y3       // q1 = avg(p0, m)
+	VPAVGB Y1, Y2, Y4       // q3 = avg(m, p1)
+	VPOR Y7, Y0, Y0
+	VPOR Y7, Y3, Y3
+	VPOR Y7, Y2, Y2
+	VPOR Y7, Y4, Y4
+
+	// Pair (p0, q1) and (m, q3):
+	// First interleave 32-bit lanes:
+	// Y5 = [p0.0, q1.0, p0.1, q1.1 | p0.4, q1.4, p0.5, q1.5]
+	// Y6 = [p0.2, q1.2, p0.3, q1.3 | p0.6, q1.6, p0.7, q1.7]
+	VPUNPCKLDQ Y3, Y0, Y5
+	VPUNPCKHDQ Y3, Y0, Y6
+	// Y8 = [m.0, q3.0, m.1, q3.1 | m.4, q3.4, m.5, q3.5]
+	// Y9 = [m.2, q3.2, m.3, q3.3 | m.6, q3.6, m.7, q3.7]
+	VPUNPCKLDQ Y4, Y2, Y8
+	VPUNPCKHDQ Y4, Y2, Y9
+
+	// Interleave 64-bit pairs to get 4-pixel groups [p0, q1, m, q3]:
+	// Y10 = [grp0 | grp4], Y11 = [grp1 | grp5]
+	VPUNPCKLQDQ Y8, Y5, Y10
+	VPUNPCKHQDQ Y8, Y5, Y11
+	// Y12 = [grp2 | grp6], Y13 = [grp3 | grp7]
+	VPUNPCKLQDQ Y9, Y6, Y12
+	VPUNPCKHQDQ Y9, Y6, Y13
+
+	// Assemble contiguous 256-bit stores:
+	// Store 0: [grp0, grp1]
+	VPERM2I128 $0x20, Y11, Y10, Y0
+	VMOVDQU Y0, (DI)
+	// Store 1: [grp2, grp3]
+	VPERM2I128 $0x20, Y13, Y12, Y1
+	VMOVDQU Y1, 32(DI)
+	// Store 2: [grp4, grp5]
+	VPERM2I128 $0x31, Y11, Y10, Y2
+	VMOVDQU Y2, 64(DI)
+	// Store 3: [grp6, grp7]
+	VPERM2I128 $0x31, Y13, Y12, Y3
+	VMOVDQU Y3, 96(DI)
+
+	ADDQ $32, SI
+	ADDQ $32, DX
+	ADDQ $128, DI
+	DECQ CX
+	JNZ loop_up4
+
+done_up4:
+	VZEROUPPER
+	RET
