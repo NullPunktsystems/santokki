@@ -63,6 +63,7 @@ import (
 extern const struct wl_registry_listener gio_registry_listener;
 extern const struct wl_surface_listener gio_surface_listener;
 extern const struct xdg_surface_listener gio_xdg_surface_listener;
+extern void gio_wl_surface_damage_rects(struct wl_surface *surf, const int32_t *rects, int n);
 extern const struct xdg_toplevel_listener gio_xdg_toplevel_listener;
 extern const struct zxdg_toplevel_decoration_v1_listener gio_zxdg_toplevel_decoration_v1_listener;
 extern const struct xdg_wm_base_listener gio_xdg_wm_base_listener;
@@ -170,9 +171,11 @@ type window struct {
 	}
 	pointerBtns pointer.Buttons
 	lastPos     f32.Point
+	motion      wlPointerCoalescer
 	lastTouch   f32.Point
 	textInput   bool
 	inputHint   key.InputHint
+	fullDamage  bool
 
 	cursor struct {
 		theme  *C.struct_wl_cursor_theme
@@ -572,6 +575,7 @@ func gio_onXdgSurfaceConfigure(data unsafe.Pointer, wmSurf *C.struct_xdg_surface
 	w.serial = serial
 	C.xdg_surface_ack_configure(wmSurf, serial)
 	w.configured = true
+	w.fullDamage = true
 	w.draw(true)
 }
 
@@ -883,6 +887,7 @@ func gio_onPointerEnter(data unsafe.Pointer, pointer *C.struct_wl_pointer, seria
 	s.pointerFocus = w
 	w.setCursor(pointer, serial)
 	w.lastPos = f32.Point{X: fromFixed(x), Y: fromFixed(y)}
+	w.motion.reset()
 }
 
 //export gio_onPointerLeave
@@ -891,6 +896,7 @@ func gio_onPointerLeave(data unsafe.Pointer, p *C.struct_wl_pointer, serial C.ui
 	s := callbackLoad(data).(*wlSeat)
 	s.serial = serial
 	s.pointerFocus = nil
+	w.motion.reset()
 	if w.inCompositor {
 		w.inCompositor = false
 		w.ProcessEvent(pointer.Event{Kind: pointer.Cancel})
@@ -901,8 +907,19 @@ func gio_onPointerLeave(data unsafe.Pointer, p *C.struct_wl_pointer, serial C.ui
 func gio_onPointerMotion(data unsafe.Pointer, p *C.struct_wl_pointer, t C.uint32_t, x, y C.wl_fixed_t) {
 	s := callbackLoad(data).(*wlSeat)
 	w := s.pointerFocus
+	if w == nil {
+		return
+	}
 	w.resetFling()
-	w.onPointerMotion(x, y, t)
+	scale := float32(w.scale)
+	pos := f32.Point{
+		X: fromFixed(x) * scale,
+		Y: fromFixed(y) * scale,
+	}
+	w.motion.record(pos, time.Duration(t)*time.Millisecond)
+	if C.wl_pointer_get_version(p) < C.WL_POINTER_FRAME_SINCE_VERSION {
+		w.flushPointerMotion()
+	}
 }
 
 //export gio_onPointerButton
@@ -910,6 +927,10 @@ func gio_onPointerButton(data unsafe.Pointer, p *C.struct_wl_pointer, serial, t,
 	s := callbackLoad(data).(*wlSeat)
 	s.serial = serial
 	w := s.pointerFocus
+	if w == nil {
+		return
+	}
+	w.flushPointerMotion()
 	// From Linux: include/uapi/linux/input-event-codes.h
 	const (
 		BTN_LEFT   = 0x110
@@ -999,6 +1020,7 @@ func gio_onPointerFrame(data unsafe.Pointer, p *C.struct_wl_pointer) {
 	if w == nil {
 		return
 	}
+	w.flushPointerMotion()
 	w.flushScroll()
 	w.flushFling()
 }
@@ -1860,18 +1882,49 @@ func (w *window) flushScroll() {
 	})
 }
 
-func (w *window) onPointerMotion(x, y C.wl_fixed_t, t C.uint32_t) {
-	w.flushScroll()
-	w.lastPos = f32.Point{
-		X: fromFixed(x) * float32(w.scale),
-		Y: fromFixed(y) * float32(w.scale),
+// wlPointerCoalescer batches high-polling-rate (1000Hz-8000Hz) wl_pointer.motion
+// updates within a single wl_pointer.frame and suppresses duplicate moves to the
+// same position with zero heap allocations.
+type wlPointerCoalescer struct {
+	pending bool
+	pos     f32.Point
+	time    time.Duration
+}
+
+func (c *wlPointerCoalescer) record(pos f32.Point, t time.Duration) {
+	c.pending = true
+	c.pos = pos
+	c.time = t
+}
+
+func (c *wlPointerCoalescer) reset() {
+	c.pending = false
+}
+
+func (c *wlPointerCoalescer) flush(lastPos f32.Point) (pos f32.Point, t time.Duration, ok bool) {
+	if !c.pending {
+		return f32.Point{}, 0, false
 	}
+	c.pending = false
+	if c.pos == lastPos {
+		return f32.Point{}, 0, false
+	}
+	return c.pos, c.time, true
+}
+
+func (w *window) flushPointerMotion() {
+	pos, t, ok := w.motion.flush(w.lastPos)
+	if !ok {
+		return
+	}
+	w.flushScroll()
+	w.lastPos = pos
 	w.ProcessEvent(pointer.Event{
 		Kind:      pointer.Move,
 		Position:  w.lastPos,
 		Buttons:   w.pointerBtns,
 		Source:    pointer.Mouse,
-		Time:      time.Duration(t) * time.Millisecond,
+		Time:      t,
 		Modifiers: w.disp.xkb.Modifiers(),
 	})
 	c, _ := w.systemGesture()
@@ -1941,6 +1994,7 @@ func (w *window) updateOutputs() {
 	}
 	if found && scale != w.scale {
 		w.scale = scale
+		w.fullDamage = true
 		C.wl_surface_set_buffer_scale(w.surf, C.int32_t(w.scale))
 		w.draw(true)
 	}
@@ -1961,6 +2015,7 @@ func (w *window) draw(sync bool) {
 	if !w.configured {
 		return
 	}
+	w.flushPointerMotion()
 	w.flushScroll()
 	size, cfg := w.getConfig()
 	if cfg == (unit.Metric{}) {
@@ -1968,6 +2023,7 @@ func (w *window) draw(sync bool) {
 	}
 	if size != w.config.Size {
 		w.config.Size = size
+		w.fullDamage = true
 		w.ProcessEvent(ConfigEvent{Config: w.config})
 	}
 	anim := w.animating || w.fling.anim.Active()
@@ -2000,17 +2056,53 @@ func (w *window) surface() (*C.struct_wl_surface, int, int) {
 	return w.surf, sz.X, sz.Y
 }
 
-func (w *window) damageBuffer(rects []image.Rectangle) {
-	if w.surf == nil || len(rects) == 0 {
-		return
+// clampDamageRects intersects rects with bounds (canonicalizing each rect and
+// dropping empty results) and appends them into dst without heap allocations
+// when cap(dst) suffices. When forceFull is true or no non-empty rect intersects
+// bounds, it falls back to a single full-surface rect and reports full=true.
+func clampDamageRects(dst, rects []image.Rectangle, bounds image.Rectangle, forceFull bool) (clamped []image.Rectangle, full bool) {
+	if bounds.Empty() {
+		return dst[:0], true
 	}
-	for _, r := range rects {
-		r = r.Canon()
-		if r.Empty() {
-			continue
+	clamped = dst[:0]
+	if !forceFull && len(rects) > 0 {
+		for _, r := range rects {
+			r = r.Canon().Intersect(bounds)
+			if r.Empty() {
+				continue
+			}
+			clamped = append(clamped, r)
 		}
-		C.wl_surface_damage_buffer(w.surf, C.int32_t(r.Min.X), C.int32_t(r.Min.Y), C.int32_t(r.Dx()), C.int32_t(r.Dy()))
+		if len(clamped) > 0 {
+			return clamped, false
+		}
 	}
+	return append(clamped, bounds), true
+}
+
+func (w *window) damageBuffer(dst, rects []image.Rectangle) ([]image.Rectangle, bool) {
+	if w.surf == nil {
+		return nil, true
+	}
+	sz, _ := w.getConfig()
+	bounds := image.Rect(0, 0, sz.X, sz.Y)
+	forceFull := w.fullDamage
+	w.fullDamage = false
+
+	clamped, full := clampDamageRects(dst, rects, bounds, forceFull)
+	if len(clamped) == 0 {
+		return clamped, true
+	}
+	var stackBuf [32]C.int32_t
+	raw := stackBuf[:0]
+	if need := len(clamped) * 4; need > cap(stackBuf) {
+		raw = make([]C.int32_t, 0, need)
+	}
+	for _, r := range clamped {
+		raw = append(raw, C.int32_t(r.Min.X), C.int32_t(r.Min.Y), C.int32_t(r.Dx()), C.int32_t(r.Dy()))
+	}
+	C.gio_wl_surface_damage_rects(w.surf, &raw[0], C.int(len(clamped)))
+	return clamped, full
 }
 
 func (w *window) ShowTextInput(show bool) {

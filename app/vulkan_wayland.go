@@ -68,7 +68,8 @@ func (c *wlVkContext) Present() error {
 }
 
 func (c *wlVkContext) PresentWithDamage(rects []image.Rectangle) error {
-	c.win.damageBuffer(rects)
+	var buf [8]image.Rectangle
+	c.win.damageBuffer(buf[:0], rects)
 	return c.ctx.present()
 }
 

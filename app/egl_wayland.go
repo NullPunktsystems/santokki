@@ -96,7 +96,11 @@ func (c *wlContext) SetPresentMode(mode PresentMode) error {
 }
 
 func (c *wlContext) PresentWithDamage(rects []image.Rectangle) error {
-	c.win.damageBuffer(rects)
+	var buf [8]image.Rectangle
+	clamped, full := c.win.damageBuffer(buf[:0], rects)
+	if full || len(clamped) == 0 {
+		return c.Context.Present()
+	}
 	_, _, height := c.win.surface()
-	return c.Context.PresentWithDamage(rects, height)
+	return c.Context.PresentWithDamage(clamped, height)
 }
