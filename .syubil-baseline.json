@@ -1,0 +1,3722 @@
+{
+  "version": "1",
+  "entries": [
+    {
+      "fingerprint": "69446fc8edc08cc7",
+      "rule_id": "SYUBIL005",
+      "file": "app/app.go",
+      "function": "NewContext",
+      "message": "unguarded field access ops.Reset on pointer parameter"
+    },
+    {
+      "fingerprint": "1e4018e0b485f7f0",
+      "rule_id": "SYUBIL005",
+      "file": "app/ime.go",
+      "function": "prepareSurroundingText",
+      "message": "unguarded field access e.EditorState on pointer parameter"
+    },
+    {
+      "fingerprint": "50b69f0e49dc2949",
+      "rule_id": "SYUBIL005",
+      "file": "app/ime.go",
+      "function": "requestSurroundingText",
+      "message": "unguarded field access e.EditorState on pointer parameter"
+    },
+    {
+      "fingerprint": "a9dbfb63ef164e46",
+      "rule_id": "SYUBIL005",
+      "file": "app/ime.go",
+      "function": "(*textInputState).apply",
+      "message": "unguarded field access e.EditorState on pointer parameter"
+    },
+    {
+      "fingerprint": "55c42da0a253eb45",
+      "rule_id": "SYUBIL005",
+      "file": "app/internal/ibus/ibus.go",
+      "function": "getTextArg",
+      "message": "unguarded field access signal.Body on pointer parameter"
+    },
+    {
+      "fingerprint": "56fb22c007ad2550",
+      "rule_id": "SYUBIL005",
+      "file": "app/internal/ibus/ibus.go",
+      "function": "getVisible",
+      "message": "unguarded field access signal.Body on pointer parameter"
+    },
+    {
+      "fingerprint": "4e579be8211863f5",
+      "rule_id": "SYUBIL026",
+      "file": "app/internal/ibus/ibus.go",
+      "function": "ibusAttr",
+      "message": "slice \"r\" is appended inside a loop with known bound (len(vv)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "b04b5841bce6f0c0",
+      "rule_id": "SYUBIL022",
+      "file": "app/internal/xkb/xkb_unix.go",
+      "function": "(Context).LoadKeymap",
+      "message": "fmt.Errorf formats error argument with %v instead of %w, breaking errors.Is/errors.As"
+    },
+    {
+      "fingerprint": "f73eaa4ebe83f32a",
+      "rule_id": "SYUBIL005",
+      "file": "app/os_unix.go",
+      "function": "newWindow",
+      "message": "unguarded field access window.ProcessEvent on pointer parameter"
+    },
+    {
+      "fingerprint": "73f7fed3ff792d79",
+      "rule_id": "SYUBIL001",
+      "file": "app/os_wayland.go",
+      "function": "(*window).setCursor",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "842e1f9cd8da07b8",
+      "rule_id": "SYUBIL001",
+      "file": "app/os_wayland.go",
+      "function": "(*repeatState).Repeat",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "c2425fe96cd09233",
+      "rule_id": "SYUBIL001",
+      "file": "app/os_wayland.go",
+      "function": "(*wlSeat).sendCursorRectangle",
+      "message": "unguarded division/modulo by scale"
+    },
+    {
+      "fingerprint": "fda544d55c6058d8",
+      "rule_id": "SYUBIL001",
+      "file": "app/os_wayland.go",
+      "function": "(*window).flushFling",
+      "message": "unguarded division/modulo by vel"
+    },
+    {
+      "fingerprint": "da14fa19f0134038",
+      "rule_id": "SYUBIL002",
+      "file": "app/os_wayland.go",
+      "function": "(*window).flushFling",
+      "message": "math.Sqrt(arg) without non-negative guard (returns NaN if < 0)"
+    },
+    {
+      "fingerprint": "24e86ada2ea051a2",
+      "rule_id": "SYUBIL005",
+      "file": "app/os_wayland.go",
+      "function": "(*repeatState).Repeat",
+      "message": "unguarded field access d.xkb on pointer parameter"
+    },
+    {
+      "fingerprint": "4cb508d42cf4ed22",
+      "rule_id": "SYUBIL005",
+      "file": "app/os_wayland.go",
+      "function": "(*wlSeat).refreshTextInput",
+      "message": "unguarded field access w.w on pointer parameter"
+    },
+    {
+      "fingerprint": "58f775ae31fb3ce0",
+      "rule_id": "SYUBIL005",
+      "file": "app/os_wayland.go",
+      "function": "(*wlSeat).sendCursorRectangle",
+      "message": "unguarded field access w.w on pointer parameter"
+    },
+    {
+      "fingerprint": "d41137c01dfd20ff",
+      "rule_id": "SYUBIL005",
+      "file": "app/os_wayland.go",
+      "function": "(*wlSeat).activateTextInput",
+      "message": "unguarded field access w.w on pointer parameter"
+    },
+    {
+      "fingerprint": "d4a2c0884aeb0734",
+      "rule_id": "SYUBIL005",
+      "file": "app/os_wayland.go",
+      "function": "(*wlSeat).deactivateTextInput",
+      "message": "unguarded field access w.w on pointer parameter"
+    },
+    {
+      "fingerprint": "0224c4b7cdcbbf6b",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onOutputDone",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "08469f45c380dedc",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onTouchCancel",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "0ef1e8530e467785",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onPointerAxisDiscrete",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "14c187e3f8e7c510",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onToplevelConfigure",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "15a28628517da5a3",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onPointerAxisStop",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "18bbd0ec0b0b3779",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onKeyboardKeymap",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "1a0bdf55ca2c1fcb",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onDataSourceCancelled",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "1c14cad5d4cc123d",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onTouchMotion",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "1c8b9d5e81380fc9",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onKeyboardRepeatInfo",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "26aab0ce8cd738bb",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onTextInputPreeditString",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "28adc697a14d64cc",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onTextInputEnter",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "3247268e975726d5",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onTextInputDone",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "32c1ac49e68ab88f",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onSurfaceLeave",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "39232c17945f8159",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onOutputMode",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "397cfd8e66ca1aef",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onTextInputDeleteSurroundingText",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "3dd58e6ada14fe7d",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onKeyboardEnter",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "48db7bf246795815",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onTouchDown",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "5398bf896a70baa4",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onPointerMotion",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "56afd1b860ace8f8",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onTextInputCommitString",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "5ff9c62f682c2f70",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onTouchUp",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "6b23d04bfe76ef1b",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onDataDeviceOffer",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "6de410bc41a1d5bb",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onOutputScale",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "6ee992d050dcecab",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onPointerButton",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "715c7b49ac4e4827",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onPointerEnter",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "7c48559165a1fb27",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onPointerAxis",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "7f5426b781977eff",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onDataDeviceSelection",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "8655bae499666536",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onSurfaceEnter",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "8b25fa185579f21e",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onTextInputLeave",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "92b7fa62bd75acbd",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onDataDeviceEnter",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "942aca847b2a58d2",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onToplevelDecorationConfigure",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "9b237665ac76f7e7",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onPointerFrame",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "9c5b04e86890d936",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onSeatCapabilities",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "a0be6478d4ef1fff",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onToplevelClose",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "a2f88d5992dbc0b9",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onOutputGeometry",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "a62008fcf01ab5ec",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onKeyboardKey",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "b29f6ae9a76e1294",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onKeyboardModifiers",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "b33956d71dced424",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onRegistryGlobalRemove",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "bf4f8b185bd50b45",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onRegistryGlobal",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "c37fdddfda2cdcea",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onDataSourceSend",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "c7488af3609c40ed",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onFrameDone",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "c9440823c3b0411d",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onDataOfferOffer",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "d241e1f3025f84e4",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onPointerLeave",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "ecd8dd92255c4bd5",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onXdgSurfaceConfigure",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "f644d2cfc972a079",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland.go",
+      "function": "gio_onKeyboardLeave",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "62610bf39ab5e08c",
+      "rule_id": "SYUBIL017",
+      "file": "app/os_wayland.go",
+      "function": "(repeatState).Stop",
+      "message": "data race: lock-guarded field repeatState.now is written without holding mutex"
+    },
+    {
+      "fingerprint": "6374e6a920f2f69a",
+      "rule_id": "SYUBIL017",
+      "file": "app/os_wayland.go",
+      "function": "(repeatState).Start",
+      "message": "data race: lock-guarded field repeatState.now is written without holding mutex"
+    },
+    {
+      "fingerprint": "cdc121991d53a08a",
+      "rule_id": "SYUBIL017",
+      "file": "app/os_wayland.go",
+      "function": "(repeatState).Stop",
+      "message": "data race: lock-guarded field repeatState.now is read without holding mutex"
+    },
+    {
+      "fingerprint": "a47201175c4c6721",
+      "rule_id": "SYUBIL022",
+      "file": "app/os_wayland.go",
+      "function": "(wlDisplay).wakeup",
+      "message": "fmt.Errorf formats error argument with %v instead of %w, breaking errors.Is/errors.As"
+    },
+    {
+      "fingerprint": "af132f513737c345",
+      "rule_id": "SYUBIL022",
+      "file": "app/os_wayland.go",
+      "function": "(wlDisplay).dispatch",
+      "message": "fmt.Errorf formats error argument with %v instead of %w, breaking errors.Is/errors.As"
+    },
+    {
+      "fingerprint": "eadebf1ed4079cc0",
+      "rule_id": "SYUBIL022",
+      "file": "app/os_wayland.go",
+      "function": "newWLDisplay",
+      "message": "fmt.Errorf formats error argument with %v instead of %w, breaking errors.Is/errors.As"
+    },
+    {
+      "fingerprint": "ed219584dca519e3",
+      "rule_id": "SYUBIL025",
+      "file": "app/os_wayland.go",
+      "function": "(repeatState).Stop",
+      "message": "unsynchronized read of struct field repeatState.now without holding mutex (protected under lock in other methods)"
+    },
+    {
+      "fingerprint": "f904464f6859e44c",
+      "rule_id": "SYUBIL025",
+      "file": "app/os_wayland.go",
+      "function": "(repeatState).Start",
+      "message": "unsynchronized write of struct field repeatState.now without holding mutex (protected under lock in other methods)"
+    },
+    {
+      "fingerprint": "b8470876c8bb141a",
+      "rule_id": "SYUBIL022",
+      "file": "app/os_x11.go",
+      "function": "(x11Window).invalidate",
+      "message": "fmt.Errorf formats error argument with %v instead of %w, breaking errors.Is/errors.As"
+    },
+    {
+      "fingerprint": "f82cc87646e8dfa6",
+      "rule_id": "SYUBIL022",
+      "file": "app/os_x11.go",
+      "function": "newX11Window",
+      "message": "fmt.Errorf formats error argument with %v instead of %w, breaking errors.Is/errors.As"
+    },
+    {
+      "fingerprint": "98fcd9a7a66c5fd9",
+      "rule_id": "SYUBIL023",
+      "file": "app/os_x11.go",
+      "function": "(x11Window).NewContext",
+      "message": "unreachable if-branch: condition is mathematically unsatisfiable under current bounds/path constraints"
+    },
+    {
+      "fingerprint": "8f206ed3239fbf9b",
+      "rule_id": "SYUBIL005",
+      "file": "app/window.go",
+      "function": "(*Window).collectSemanticDiffs",
+      "message": "unguarded dereference of pointer parameter diffs"
+    },
+    {
+      "fingerprint": "aafbd7fe587ee1c7",
+      "rule_id": "SYUBIL005",
+      "file": "app/window.go",
+      "function": "(*Window).processFrame",
+      "message": "unguarded field access frame.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "7a182dfc93054edd",
+      "rule_id": "SYUBIL023",
+      "file": "app/window.go",
+      "function": "(Window).updateState",
+      "message": "unreachable if-branch: condition is mathematically unsatisfiable under current bounds/path constraints"
+    },
+    {
+      "fingerprint": "9d6845297ed6a0d3",
+      "rule_id": "SYUBIL004",
+      "file": "app/window_state.go",
+      "function": "selectTargetMonitor",
+      "message": "unguarded slice index monitors[index]"
+    },
+    {
+      "fingerprint": "d85d5eaa6b33889c",
+      "rule_id": "SYUBIL004",
+      "file": "app/window_state.go",
+      "function": "selectTargetMonitor",
+      "message": "unguarded slice index monitors[bestIdx]"
+    },
+    {
+      "fingerprint": "e7b9883727eee0f6",
+      "rule_id": "SYUBIL023",
+      "file": "app/window_state.go",
+      "function": "selectTargetMonitor",
+      "message": "always-true guard: condition is mathematically always true (tautology) under current bounds/path constraints"
+    },
+    {
+      "fingerprint": "260ce5851ff69ed1",
+      "rule_id": "SYUBIL001",
+      "file": "cmd/santokki-bench/main.go",
+      "function": "printMarkdown",
+      "message": "unguarded division/modulo by n"
+    },
+    {
+      "fingerprint": "769fb730de968293",
+      "rule_id": "SYUBIL026",
+      "file": "cmd/stk-gen/main.go",
+      "function": "run",
+      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "91a6091ab72f33d2",
+      "rule_id": "SYUBIL009",
+      "file": "f32/affine.go",
+      "function": "(Affine2D).String",
+      "message": "slice allocation size multiplies unguarded variables (risk of integer overflow or OOM)"
+    },
+    {
+      "fingerprint": "9adf58f36ccf5d71",
+      "rule_id": "SYUBIL001",
+      "file": "f32/f32.go",
+      "function": "(Point).Div",
+      "message": "unguarded division/modulo by s"
+    },
+    {
+      "fingerprint": "019d6adf2c73a392",
+      "rule_id": "SYUBIL022",
+      "file": "font/gofont/gofont.go",
+      "function": "register",
+      "message": "fmt.Errorf formats error argument with %v instead of %w, breaking errors.Is/errors.As"
+    },
+    {
+      "fingerprint": "06254df1ecdf224f",
+      "rule_id": "SYUBIL022",
+      "file": "font/gofont/gofont.go",
+      "function": "loadRegular",
+      "message": "fmt.Errorf formats error argument with %v instead of %w, breaking errors.Is/errors.As"
+    },
+    {
+      "fingerprint": "1f64aaf4c665c602",
+      "rule_id": "SYUBIL022",
+      "file": "font/opentype/opentype.go",
+      "function": "ParseCollection",
+      "message": "fmt.Errorf formats error argument with %s instead of %w, breaking errors.Is/errors.As"
+    },
+    {
+      "fingerprint": "9dfcdbf8f9234ed8",
+      "rule_id": "SYUBIL001",
+      "file": "gpu/clip.go",
+      "function": "(*quadSplitter).splitAndEncode",
+      "message": "unguarded division/modulo by d"
+    },
+    {
+      "fingerprint": "3c8bca4d3202e83c",
+      "rule_id": "SYUBIL001",
+      "file": "gpu/external_dmabuf.go",
+      "function": "(ExternalDMABUF).Validate",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "c50720ac700b4564",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/external_registry.go",
+      "function": "validateExternalInput",
+      "message": "unguarded field access fallback.Bounds on pointer parameter"
+    },
+    {
+      "fingerprint": "120eae7bcb6189d3",
+      "rule_id": "SYUBIL026",
+      "file": "gpu/external_registry.go",
+      "function": "(ExternalTextureRegistry).SignalFence",
+      "message": "slice \"toRelease\" is appended inside a loop with known bound (len(r.retired)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "5d7eb65a5e4aa8e7",
+      "rule_id": "SYUBIL026",
+      "file": "gpu/external_registry.go",
+      "function": "(ExternalTextureRegistry).ReleaseAll",
+      "message": "slice \"toRelease\" is appended inside a loop with known bound (len(r.entries)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "057c23c7dcfa9604",
+      "rule_id": "SYUBIL001",
+      "file": "gpu/gpu.go",
+      "function": "(*drawOps).boundsForTransformedRect",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "13edea9ca62f288e",
+      "rule_id": "SYUBIL001",
+      "file": "gpu/gpu.go",
+      "function": "gradientSpaceTransform",
+      "message": "unguarded division/modulo by l"
+    },
+    {
+      "fingerprint": "1a98057749689828",
+      "rule_id": "SYUBIL001",
+      "file": "gpu/gpu.go",
+      "function": "texSpaceTransform",
+      "message": "unguarded division/modulo by size.X"
+    },
+    {
+      "fingerprint": "6ea4adfce768e79b",
+      "rule_id": "SYUBIL001",
+      "file": "gpu/gpu.go",
+      "function": "(*drawState).materialFor",
+      "message": "unguarded division/modulo by dx"
+    },
+    {
+      "fingerprint": "71443a5cf9665bfe",
+      "rule_id": "SYUBIL001",
+      "file": "gpu/gpu.go",
+      "function": "clipSpaceTransform",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "739a0032e38d3e45",
+      "rule_id": "SYUBIL001",
+      "file": "gpu/gpu.go",
+      "function": "(*drawState).materialFor",
+      "message": "unguarded division/modulo by dy"
+    },
+    {
+      "fingerprint": "bd979354ef9cff5d",
+      "rule_id": "SYUBIL001",
+      "file": "gpu/gpu.go",
+      "function": "texSpaceTransform",
+      "message": "unguarded division/modulo by size.Y"
+    },
+    {
+      "fingerprint": "058b0f2b5f7a6567",
+      "rule_id": "SYUBIL002",
+      "file": "gpu/gpu.go",
+      "function": "gradientSpaceTransform",
+      "message": "math.Sqrt(arg) without non-negative guard (returns NaN if < 0)"
+    },
+    {
+      "fingerprint": "10c0114153c7038d",
+      "rule_id": "SYUBIL004",
+      "file": "gpu/gpu.go",
+      "function": "decodeColorOp",
+      "message": "unguarded slice index data[index]"
+    },
+    {
+      "fingerprint": "16b33675b22223a0",
+      "rule_id": "SYUBIL004",
+      "file": "gpu/gpu.go",
+      "function": "(*renderer).drawLayers",
+      "message": "unguarded slice index ops[l.opStart]"
+    },
+    {
+      "fingerprint": "3fe0085414784d47",
+      "rule_id": "SYUBIL004",
+      "file": "gpu/gpu.go",
+      "function": "decodeImageOp",
+      "message": "unguarded slice index data[index]"
+    },
+    {
+      "fingerprint": "69f392e8d6eef5fc",
+      "rule_id": "SYUBIL004",
+      "file": "gpu/gpu.go",
+      "function": "(*renderer).packLayers",
+      "message": "unguarded slice index layers[l.parent]"
+    },
+    {
+      "fingerprint": "72bf283698ebc031",
+      "rule_id": "SYUBIL004",
+      "file": "gpu/gpu.go",
+      "function": "decodeExternalImageOp",
+      "message": "unguarded slice index data[index]"
+    },
+    {
+      "fingerprint": "77975106ce22395f",
+      "rule_id": "SYUBIL004",
+      "file": "gpu/gpu.go",
+      "function": "decodeImageOp",
+      "message": "unguarded slice index refs[index]"
+    },
+    {
+      "fingerprint": "80c5846ca96a0bb5",
+      "rule_id": "SYUBIL004",
+      "file": "gpu/gpu.go",
+      "function": "decodeStrokeOp",
+      "message": "unguarded slice index data[index]"
+    },
+    {
+      "fingerprint": "afdaca7719ce288c",
+      "rule_id": "SYUBIL004",
+      "file": "gpu/gpu.go",
+      "function": "decodeLiquidGlassOp",
+      "message": "unguarded slice index data[index]"
+    },
+    {
+      "fingerprint": "bea0f76d5958d452",
+      "rule_id": "SYUBIL004",
+      "file": "gpu/gpu.go",
+      "function": "decodeLinearGradientOp",
+      "message": "unguarded slice index data[index]"
+    },
+    {
+      "fingerprint": "d7aeb04e825d7304",
+      "rule_id": "SYUBIL004",
+      "file": "gpu/gpu.go",
+      "function": "decodeLiquidGlassOp",
+      "message": "unguarded slice index refs[index]"
+    },
+    {
+      "fingerprint": "f327d979aa1dc55c",
+      "rule_id": "SYUBIL004",
+      "file": "gpu/gpu.go",
+      "function": "decodeExternalImageOp",
+      "message": "unguarded slice index refs[index]"
+    },
+    {
+      "fingerprint": "127895a1c3b081f0",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/gpu.go",
+      "function": "(*renderer).packStencils",
+      "message": "unguarded dereference of pointer parameter pops"
+    },
+    {
+      "fingerprint": "27a54d622f15c5f6",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/gpu.go",
+      "function": "expandPathOp",
+      "message": "unguarded field access p.clip on pointer parameter"
+    },
+    {
+      "fingerprint": "631cf313fb77722e",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/gpu.go",
+      "function": "(*renderer).intersectPath",
+      "message": "unguarded field access p.parent on pointer parameter"
+    },
+    {
+      "fingerprint": "9bc10fa3d592d440",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/gpu.go",
+      "function": "(*renderer).texHandle",
+      "message": "unguarded field access cache.get on pointer parameter"
+    },
+    {
+      "fingerprint": "b45ba16b8ff147a7",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/gpu.go",
+      "function": "(*renderer).stencilClips",
+      "message": "unguarded field access pathCache.get on pointer parameter"
+    },
+    {
+      "fingerprint": "c607168980ba8285",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/gpu.go",
+      "function": "(*drawOps).addClipPath",
+      "message": "unguarded field access state.cpath on pointer parameter"
+    },
+    {
+      "fingerprint": "df761176b9b5f0bc",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/gpu.go",
+      "function": "decodeToOutlineQuads",
+      "message": "unguarded field access qs.contour on pointer parameter"
+    },
+    {
+      "fingerprint": "03a6c23c3b2ca3af",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/gpu.go",
+      "function": "(renderer).texHandle",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "e19b35ccf4f8fc80",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/gpu.go",
+      "function": "decodeImageOp",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "f058edaca30c16c5",
+      "rule_id": "SYUBIL022",
+      "file": "gpu/gpu.go",
+      "function": "createColorPrograms",
+      "message": "defer inside loop accumulates until enclosing function returns, leaking resources"
+    },
+    {
+      "fingerprint": "22869cf7f5f6516c",
+      "rule_id": "SYUBIL023",
+      "file": "gpu/gpu.go",
+      "function": "(gpu).frame",
+      "message": "unreachable if-branch: condition is mathematically unsatisfiable under current bounds/path constraints"
+    },
+    {
+      "fingerprint": "2476644abf918d6a",
+      "rule_id": "SYUBIL023",
+      "file": "gpu/gpu.go",
+      "function": "(gpu).collect",
+      "message": "unreachable if-branch: condition is mathematically unsatisfiable under current bounds/path constraints"
+    },
+    {
+      "fingerprint": "93767f0a97ad14ec",
+      "rule_id": "SYUBIL026",
+      "file": "gpu/gpu.go",
+      "function": "(renderer).packLayers",
+      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "b61b10c59050528b",
+      "rule_id": "SYUBIL026",
+      "file": "gpu/gpu.go",
+      "function": "(renderer).packStencils",
+      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "ca866c7e5ada5e02",
+      "rule_id": "SYUBIL026",
+      "file": "gpu/gpu.go",
+      "function": "createColorPrograms",
+      "message": "defer inside for/range loop accumulates deferred records and delays cleanup until function exit"
+    },
+    {
+      "fingerprint": "0c475432331619ec",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/driver/driver.go",
+      "function": "DownloadImage",
+      "message": "unguarded field access img.Bounds on pointer parameter"
+    },
+    {
+      "fingerprint": "f8cadf9254441c55",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/driver/driver.go",
+      "function": "UploadImage",
+      "message": "unguarded field access img.Bounds on pointer parameter"
+    },
+    {
+      "fingerprint": "12efd4db57fa135a",
+      "rule_id": "SYUBIL001",
+      "file": "gpu/internal/opengl/dmabuf.go",
+      "function": "validateDMABUFDesc",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "aefe8309b9e9b999",
+      "rule_id": "SYUBIL001",
+      "file": "gpu/internal/opengl/liquidglass.go",
+      "function": "(*Backend).runKawasePass",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "ea2d82e1bd221922",
+      "rule_id": "SYUBIL001",
+      "file": "gpu/internal/opengl/liquidglass.go",
+      "function": "(*Backend).DrawLiquidGlass",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "07aacb5e6262aa26",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/liquidglass.go",
+      "function": "(*lgRenderTarget).ensure",
+      "message": "unguarded field access b.funcs on pointer parameter"
+    },
+    {
+      "fingerprint": "536a329044ca4a03",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/liquidglass.go",
+      "function": "(*lgRenderTarget).release",
+      "message": "unguarded field access b.glstate on pointer parameter"
+    },
+    {
+      "fingerprint": "0e33feab5253b3fe",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*glState).bindBuffer",
+      "message": "unguarded field access f.BindBuffer on pointer parameter"
+    },
+    {
+      "fingerprint": "12af7b1cf34a2a55",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*glState).bindBufferBase",
+      "message": "unguarded field access f.BindBufferBase on pointer parameter"
+    },
+    {
+      "fingerprint": "1d929963c6fc5c24",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*glState).setViewport",
+      "message": "unguarded field access f.Viewport on pointer parameter"
+    },
+    {
+      "fingerprint": "21410e3c83b43ab9",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*uniforms).update",
+      "message": "unguarded field access funcs.Uniform1f on pointer parameter"
+    },
+    {
+      "fingerprint": "2746b538e658a49d",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*glState).bindTexture",
+      "message": "unguarded field access f.BindTexture on pointer parameter"
+    },
+    {
+      "fingerprint": "30b8e3baa3523ba5",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*uniforms).update",
+      "message": "unguarded field access buf.size on pointer parameter"
+    },
+    {
+      "fingerprint": "31b777e4cd4b7bfe",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*glState).setClearColor",
+      "message": "unguarded field access f.ClearColor on pointer parameter"
+    },
+    {
+      "fingerprint": "45096ab1a49fd617",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*glState).vertexAttribPointer",
+      "message": "unguarded field access f.VertexAttribPointer on pointer parameter"
+    },
+    {
+      "fingerprint": "5cb43a294e0d4cdc",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*glState).deleteFramebuffer",
+      "message": "unguarded field access f.DeleteFramebuffer on pointer parameter"
+    },
+    {
+      "fingerprint": "5e11edea2024dffa",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*glState).setVertexAttribArray",
+      "message": "unguarded field access f.EnableVertexAttribArray on pointer parameter"
+    },
+    {
+      "fingerprint": "60f4c9cbe25a314c",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*glState).deleteVertexArray",
+      "message": "unguarded field access f.DeleteVertexArray on pointer parameter"
+    },
+    {
+      "fingerprint": "6e5090da4b99ca6b",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*glState).setBlendFuncSeparate",
+      "message": "unguarded field access f.BlendFuncSeparate on pointer parameter"
+    },
+    {
+      "fingerprint": "729923f0ab15d89f",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*glState).deleteProgram",
+      "message": "unguarded field access f.DeleteProgram on pointer parameter"
+    },
+    {
+      "fingerprint": "788e5f277448fb33",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*glState).bindVertexArray",
+      "message": "unguarded field access f.BindVertexArray on pointer parameter"
+    },
+    {
+      "fingerprint": "7a96669592bc701e",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*glState).bindFramebuffer",
+      "message": "unguarded field access f.BindFramebuffer on pointer parameter"
+    },
+    {
+      "fingerprint": "7cd389f1ed3ca9c2",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*glState).deleteTexture",
+      "message": "unguarded field access f.DeleteTexture on pointer parameter"
+    },
+    {
+      "fingerprint": "91ecbe434254c870",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*glState).useProgram",
+      "message": "unguarded field access f.UseProgram on pointer parameter"
+    },
+    {
+      "fingerprint": "93d1743369404dfe",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*glState).deleteBuffer",
+      "message": "unguarded field access f.DeleteBuffer on pointer parameter"
+    },
+    {
+      "fingerprint": "9f4af1591e8c082f",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*glState).pixelStorei",
+      "message": "unguarded field access f.PixelStorei on pointer parameter"
+    },
+    {
+      "fingerprint": "b13e7716afdb0273",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*uniforms).setup",
+      "message": "unguarded field access funcs.GetUniformLocation on pointer parameter"
+    },
+    {
+      "fingerprint": "b2cee2dc72610e2e",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*glState).set",
+      "message": "unguarded field access f.Enable on pointer parameter"
+    },
+    {
+      "fingerprint": "bd14f09e6067d74a",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(*glState).activeTexture",
+      "message": "unguarded field access f.ActiveTexture on pointer parameter"
+    },
+    {
+      "fingerprint": "c77b3d6e9a830aa2",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "floatTripleFor",
+      "message": "unguarded field access f.CreateTexture on pointer parameter"
+    },
+    {
+      "fingerprint": "eb99f317959d80ff",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "glErr",
+      "message": "unguarded field access f.GetError on pointer parameter"
+    },
+    {
+      "fingerprint": "125cc45db1dbd0c7",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(Backend).BindProgram",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "158aaed5d78ec03a",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(Backend).NewPipeline",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "40ed96a57a2c4386",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(Backend).BindStorageBuffer",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "61e2f02c51d688a7",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(Backend).BindUniforms",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "62eae6ffb30590df",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(Backend).BindIndexBuffer",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "7c0ad71e987314d7",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(Backend).newProgram",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "9289e4ee9123e7d3",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(Backend).CopyTexture",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "9eae80161a8d9c3f",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(Backend).BindTexture",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "b5fd8e63c59e7e07",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(Backend).BindVertexBuffer",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "c6c28f9102805ea8",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(Backend).BindImageTexture",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "fb142540034c3db5",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(Backend).BindPipeline",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "fb9c90a19cc7f7ab",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(Backend).BeginRenderPass",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "82264e8392d4c9eb",
+      "rule_id": "SYUBIL022",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(Backend).NewComputeProgram",
+      "message": "fmt.Errorf formats error argument with %v instead of %w, breaking errors.Is/errors.As"
+    },
+    {
+      "fingerprint": "cd237cb814ebd95f",
+      "rule_id": "SYUBIL023",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "newOpenGLDevice",
+      "message": "unreachable if-branch: condition is mathematically unsatisfiable under current bounds/path constraints"
+    },
+    {
+      "fingerprint": "a41e90e0fdec37fd",
+      "rule_id": "SYUBIL026",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(Backend).NewPipeline",
+      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "c80b918738b7e925",
+      "rule_id": "SYUBIL026",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "floatTripleFor",
+      "message": "fmt.Sprintf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "fa87ad02d0a0d4f0",
+      "rule_id": "SYUBIL026",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "floatTripleFor",
+      "message": "slice \"attempts\" is appended inside a loop with known bound (len(triples)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "5a0d0f98eca30a93",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/srgb.go",
+      "function": "NewSRGBFBO",
+      "message": "unguarded field access f.GetString on pointer parameter"
+    },
+    {
+      "fingerprint": "93bcdf092ef387f7",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/opengl/srgb.go",
+      "function": "NewSRGBFBO",
+      "message": "unguarded field access state.bindTexture on pointer parameter"
+    },
+    {
+      "fingerprint": "2ccc2197d8848eda",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(*descPool).bindDescriptorSet",
+      "message": "unguarded field access b.deferFunc on pointer parameter"
+    },
+    {
+      "fingerprint": "6262c1278ed726ef",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(*Backend).bindPipeline",
+      "message": "unguarded field access p.desc on pointer parameter"
+    },
+    {
+      "fingerprint": "0140fcc32885f11d",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(Backend).BindIndexBuffer",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "0bc782a116ed8f0d",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(Backend).BindUniforms",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "4b6bcf7fa814e0b4",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(Backend).BindImageTexture",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "6a6ab4305e80dd6e",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(Backend).BindProgram",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "80513f6f3826f1f2",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(Backend).BindTexture",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "876185f642652510",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(Backend).BeginRenderPass",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "b028d2ab55c182b8",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(Backend).NewPipeline",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "b0877a29f1e72f3c",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(Backend).CopyTexture",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "c7b9cda8ca8ce7c8",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(Backend).BindStorageBuffer",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "ef439d91cc7a8c9d",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(Backend).PrepareTexture",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "f1850d0f37e90d75",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(Backend).BindPipeline",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "f504645d65a0395f",
+      "rule_id": "SYUBIL010",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(Backend).BindVertexBuffer",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "5960cb9056c9270a",
+      "rule_id": "SYUBIL014",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(Backend).EndFrame",
+      "message": "non-constant-time string/value comparison (`==`/`!=`) on secret/HMAC/digest leaks timing side-channel"
+    },
+    {
+      "fingerprint": "7ca6bee93bf1f75e",
+      "rule_id": "SYUBIL022",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(descPool).bindDescriptorSet",
+      "message": "fmt.Errorf formats error argument with %v instead of %w, breaking errors.Is/errors.As"
+    },
+    {
+      "fingerprint": "251cbbcab7f46131",
+      "rule_id": "SYUBIL026",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(Backend).NewPipeline",
+      "message": "slice \"attrs\" is appended inside a loop with known bound (len(inputs)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "3e3dbb02425f2504",
+      "rule_id": "SYUBIL026",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(Backend).NewPipeline",
+      "message": "slice \"binds\" is appended inside a loop with known bound (len(inputs)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "fa5060c533fe4fb4",
+      "rule_id": "SYUBIL026",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "createPipelineLayout",
+      "message": "slice \"descBinds\" is appended inside a loop with known bound (len(src.Textures)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "68770bc88d188caa",
+      "rule_id": "SYUBIL027",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(Backend).EndFrame",
+      "message": "non-constant-time equality check on secret/token/MAC/signature leaks timing information"
+    },
+    {
+      "fingerprint": "7ace4156d494ae4b",
+      "rule_id": "SYUBIL005",
+      "file": "gpu/liquidglass.go",
+      "function": "RenderLiquidGlassFallback",
+      "message": "unguarded field access engine.Render on pointer parameter"
+    },
+    {
+      "fingerprint": "885e3b76626f1c21",
+      "rule_id": "SYUBIL001",
+      "file": "gpu/path.go",
+      "function": "(*stenciler).stencilPath",
+      "message": "unguarded division/modulo by texSize.X"
+    },
+    {
+      "fingerprint": "896734b786a3e118",
+      "rule_id": "SYUBIL001",
+      "file": "gpu/path.go",
+      "function": "buildPath",
+      "message": "unguarded division/modulo by vertStride"
+    },
+    {
+      "fingerprint": "900f75ac126f8792",
+      "rule_id": "SYUBIL001",
+      "file": "gpu/path.go",
+      "function": "(*stenciler).stencilPath",
+      "message": "unguarded division/modulo by texSize.Y"
+    },
+    {
+      "fingerprint": "a8736865389d7f88",
+      "rule_id": "SYUBIL001",
+      "file": "gpu/path.go",
+      "function": "(*fboSet).resize",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "3be26940335f3f31",
+      "rule_id": "SYUBIL009",
+      "file": "gpu/path.go",
+      "function": "newStenciler",
+      "message": "slice allocation size multiplies unguarded variables (risk of integer overflow or OOM)"
+    },
+    {
+      "fingerprint": "7e894da2c5766be5",
+      "rule_id": "SYUBIL005",
+      "file": "internal/egl/egl.go",
+      "function": "createSurface",
+      "message": "unguarded field access eglCtx.srgb on pointer parameter"
+    },
+    {
+      "fingerprint": "1006d22f2c7ec618",
+      "rule_id": "SYUBIL004",
+      "file": "internal/egl/egl_unix.go",
+      "function": "eglChooseConfig",
+      "message": "unguarded slice index attribs[index]"
+    },
+    {
+      "fingerprint": "60a1e28c83e346ec",
+      "rule_id": "SYUBIL004",
+      "file": "internal/egl/egl_unix.go",
+      "function": "eglCreateContext",
+      "message": "unguarded slice index attribs[index]"
+    },
+    {
+      "fingerprint": "78e706b60fe76eb5",
+      "rule_id": "SYUBIL004",
+      "file": "internal/egl/egl_unix.go",
+      "function": "eglCreateWindowSurface",
+      "message": "unguarded slice index attribs[index]"
+    },
+    {
+      "fingerprint": "d1d2b517e17f9b35",
+      "rule_id": "SYUBIL001",
+      "file": "internal/f32color/f32colorgen/main.go",
+      "function": "main",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "885e7eab6ade22fd",
+      "rule_id": "SYUBIL001",
+      "file": "internal/f32color/rgba.go",
+      "function": "LinearFromSRGB",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "9d4f7f43a3a6bac5",
+      "rule_id": "SYUBIL001",
+      "file": "internal/f32color/rgba.go",
+      "function": "approxLuminance",
+      "message": "unguarded division/modulo by t"
+    },
+    {
+      "fingerprint": "c92f751316c10124",
+      "rule_id": "SYUBIL001",
+      "file": "internal/f32color/rgba.go",
+      "function": "MulAlpha",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "e020439c5174ce6a",
+      "rule_id": "SYUBIL001",
+      "file": "internal/f32color/rgba.go",
+      "function": "RGBAToNRGBA",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "4c27d002aa142fcb",
+      "rule_id": "SYUBIL001",
+      "file": "internal/fling/animation.go",
+      "function": "(*Animation).Tick",
+      "message": "unguarded division/modulo by k"
+    },
+    {
+      "fingerprint": "413eeb32b95af7ad",
+      "rule_id": "SYUBIL001",
+      "file": "internal/fling/extrapolation.go",
+      "function": "(*Extrapolation).get",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "fe2112c767026b26",
+      "rule_id": "SYUBIL001",
+      "file": "internal/fling/extrapolation.go",
+      "function": "decomposeQR",
+      "message": "unguarded division/modulo by n"
+    },
+    {
+      "fingerprint": "1c90b8da9097783e",
+      "rule_id": "SYUBIL002",
+      "file": "internal/fling/extrapolation.go",
+      "function": "norm",
+      "message": "math.Sqrt(arg) without non-negative guard (returns NaN if < 0)"
+    },
+    {
+      "fingerprint": "ef426741409c331f",
+      "rule_id": "SYUBIL004",
+      "file": "internal/fling/extrapolation.go",
+      "function": "dot",
+      "message": "unguarded slice index V2[i]"
+    },
+    {
+      "fingerprint": "3a1de51c000c511f",
+      "rule_id": "SYUBIL005",
+      "file": "internal/fling/extrapolation.go",
+      "function": "(*matrix).approxEqual",
+      "message": "unguarded field access m2.rows on pointer parameter"
+    },
+    {
+      "fingerprint": "91db0b80a80dc279",
+      "rule_id": "SYUBIL005",
+      "file": "internal/fling/extrapolation.go",
+      "function": "decomposeQR",
+      "message": "unguarded field access A.rows on pointer parameter"
+    },
+    {
+      "fingerprint": "de43e37c37ce6a98",
+      "rule_id": "SYUBIL005",
+      "file": "internal/fling/extrapolation.go",
+      "function": "(*matrix).mul",
+      "message": "unguarded field access m2.cols on pointer parameter"
+    },
+    {
+      "fingerprint": "56800f9d63d62315",
+      "rule_id": "SYUBIL009",
+      "file": "internal/fling/extrapolation.go",
+      "function": "newMatrix",
+      "message": "slice allocation size multiplies unguarded variables (risk of integer overflow or OOM)"
+    },
+    {
+      "fingerprint": "9b97d603517332ec",
+      "rule_id": "SYUBIL026",
+      "file": "internal/gl/gl_unix.go",
+      "function": "(Functions).GetString",
+      "message": "slice \"exts\" is appended inside a loop with known bound (nexts) without preallocated capacity"
+    },
+    {
+      "fingerprint": "d26de94cc6b92e7b",
+      "rule_id": "SYUBIL026",
+      "file": "internal/gl/gl_unix.go",
+      "function": "(Functions).load",
+      "message": "slice \"handles\" is appended inside a loop with known bound (len(libNames)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "056696eefddec69d",
+      "rule_id": "SYUBIL005",
+      "file": "internal/gl/util.go",
+      "function": "CreateProgram",
+      "message": "unguarded field access ctx.DeleteShader on pointer parameter"
+    },
+    {
+      "fingerprint": "52ae00fc9c09fd6a",
+      "rule_id": "SYUBIL005",
+      "file": "internal/gl/util.go",
+      "function": "CreateShader",
+      "message": "unguarded field access ctx.CreateShader on pointer parameter"
+    },
+    {
+      "fingerprint": "a18c27d39ce2e00c",
+      "rule_id": "SYUBIL005",
+      "file": "internal/gl/util.go",
+      "function": "CreateComputeProgram",
+      "message": "unguarded field access ctx.DeleteShader on pointer parameter"
+    },
+    {
+      "fingerprint": "17d9a42dfea11db4",
+      "rule_id": "SYUBIL004",
+      "file": "internal/ops/ops.go",
+      "function": "DecodeSave",
+      "message": "unguarded slice index data[index]"
+    },
+    {
+      "fingerprint": "2e1df7e2eedbc27b",
+      "rule_id": "SYUBIL004",
+      "file": "internal/ops/ops.go",
+      "function": "DecodeTransform",
+      "message": "unguarded slice index data[index]"
+    },
+    {
+      "fingerprint": "447e58f12a243975",
+      "rule_id": "SYUBIL004",
+      "file": "internal/ops/ops.go",
+      "function": "DecodeLoad",
+      "message": "unguarded slice index data[index]"
+    },
+    {
+      "fingerprint": "b81b1e675ecf6b80",
+      "rule_id": "SYUBIL004",
+      "file": "internal/ops/ops.go",
+      "function": "DecodeOpacity",
+      "message": "unguarded slice index data[index]"
+    },
+    {
+      "fingerprint": "e89e77df384c84a6",
+      "rule_id": "SYUBIL004",
+      "file": "internal/ops/ops.go",
+      "function": "(*ClipOp).Decode",
+      "message": "unguarded slice index data[index]"
+    },
+    {
+      "fingerprint": "091e18e15743854c",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "PopMacro",
+      "message": "unguarded field access o.macroStack on pointer parameter"
+    },
+    {
+      "fingerprint": "141812a4393783ad",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "WriteMulti",
+      "message": "unguarded field access o.multipOp on pointer parameter"
+    },
+    {
+      "fingerprint": "17aa7bb847a1170d",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "growDataRaw",
+      "message": "unguarded field access o.data on pointer parameter"
+    },
+    {
+      "fingerprint": "27e7c2e5c7a258b7",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "Write1",
+      "message": "unguarded field access o.refs on pointer parameter"
+    },
+    {
+      "fingerprint": "31c39d06d038f638",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "EndMulti",
+      "message": "unguarded field access o.multipOp on pointer parameter"
+    },
+    {
+      "fingerprint": "3692108e9b27af74",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "FillMacro",
+      "message": "unguarded field access o.data on pointer parameter"
+    },
+    {
+      "fingerprint": "4232eb963c3fcde4",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "Reserve",
+      "message": "unguarded field access o.data on pointer parameter"
+    },
+    {
+      "fingerprint": "534a1769791395b2",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "Write2String",
+      "message": "unguarded field access o.stringRefs on pointer parameter"
+    },
+    {
+      "fingerprint": "642b3171704dfa7d",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "Save",
+      "message": "unguarded field access o.nextStateID on pointer parameter"
+    },
+    {
+      "fingerprint": "94c023848ffa729a",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "PushMacro",
+      "message": "unguarded field access o.macroStack on pointer parameter"
+    },
+    {
+      "fingerprint": "a0c72bca3630b2c9",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "Reset",
+      "message": "unguarded field access o.macroStack on pointer parameter"
+    },
+    {
+      "fingerprint": "a1b11a3fec5c8d6b",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "Write1Raw",
+      "message": "unguarded field access o.refs on pointer parameter"
+    },
+    {
+      "fingerprint": "a6804d2bc7f4a48f",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "Write3",
+      "message": "unguarded field access o.refs on pointer parameter"
+    },
+    {
+      "fingerprint": "b284a9418e9c573f",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "Write2",
+      "message": "unguarded field access o.refs on pointer parameter"
+    },
+    {
+      "fingerprint": "b71bbbb18fbd39a2",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "BeginMulti",
+      "message": "unguarded field access o.multipOp on pointer parameter"
+    },
+    {
+      "fingerprint": "e1442cae925e0d2a",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "PCFor",
+      "message": "unguarded field access o.data on pointer parameter"
+    },
+    {
+      "fingerprint": "e20cb6a885e400c4",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "WriteMultiRaw",
+      "message": "unguarded field access o.multipOp on pointer parameter"
+    },
+    {
+      "fingerprint": "ecf1f75c2d5aadde",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "PopOp",
+      "message": "unguarded field access o.macroStack on pointer parameter"
+    },
+    {
+      "fingerprint": "ecfa076415f33df8",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "Write",
+      "message": "unguarded field access o.multipOp on pointer parameter"
+    },
+    {
+      "fingerprint": "ee7ec3b574a26b6a",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "Write1String",
+      "message": "unguarded field access o.stringRefs on pointer parameter"
+    },
+    {
+      "fingerprint": "f215a4df81003d7b",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "WriteRaw",
+      "message": "unguarded field access o.multipOp on pointer parameter"
+    },
+    {
+      "fingerprint": "f512b7e480d6f9ee",
+      "rule_id": "SYUBIL005",
+      "file": "internal/ops/ops.go",
+      "function": "PushOp",
+      "message": "unguarded field access o.stacks on pointer parameter"
+    },
+    {
+      "fingerprint": "59145808859cd22d",
+      "rule_id": "SYUBIL004",
+      "file": "internal/ops/reader.go",
+      "function": "(*macroOp).decode",
+      "message": "unguarded slice index data[index]"
+    },
+    {
+      "fingerprint": "e7977c304ac7fd87",
+      "rule_id": "SYUBIL004",
+      "file": "internal/ops/reader.go",
+      "function": "(*opMacroDef).decode",
+      "message": "unguarded slice index data[index]"
+    },
+    {
+      "fingerprint": "a00d5f3f688322f5",
+      "rule_id": "SYUBIL010",
+      "file": "internal/ops/reader.go",
+      "function": "(macroOp).decode",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "2f9f78da096ec254",
+      "rule_id": "SYUBIL001",
+      "file": "internal/stroke/stroke.go",
+      "function": "ArcTransform",
+      "message": "unguarded division/modulo by c"
+    },
+    {
+      "fingerprint": "666c1bb8bf61a29f",
+      "rule_id": "SYUBIL001",
+      "file": "internal/stroke/stroke.go",
+      "function": "ArcTransform",
+      "message": "unguarded division/modulo by ry"
+    },
+    {
+      "fingerprint": "761885bb6c40aa12",
+      "rule_id": "SYUBIL001",
+      "file": "internal/stroke/stroke.go",
+      "function": "ArcTransform",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "afcd97b941ae58d1",
+      "rule_id": "SYUBIL001",
+      "file": "internal/stroke/stroke.go",
+      "function": "ArcTransform",
+      "message": "unguarded division/modulo by anglePerSegment"
+    },
+    {
+      "fingerprint": "c26dc7107ba9d514",
+      "rule_id": "SYUBIL001",
+      "file": "internal/stroke/stroke.go",
+      "function": "normPt",
+      "message": "unguarded division/modulo by d"
+    },
+    {
+      "fingerprint": "c5bc65bda3753ac2",
+      "rule_id": "SYUBIL001",
+      "file": "internal/stroke/stroke.go",
+      "function": "ArcTransform",
+      "message": "unguarded division/modulo by rx"
+    },
+    {
+      "fingerprint": "d41959cf2d9b7d5a",
+      "rule_id": "SYUBIL001",
+      "file": "internal/stroke/stroke.go",
+      "function": "flattenQuadBezier",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "fcb740514cbbcd9a",
+      "rule_id": "SYUBIL001",
+      "file": "internal/stroke/stroke.go",
+      "function": "decodeToStrokeQuads",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "754dde2fd537b8dd",
+      "rule_id": "SYUBIL002",
+      "file": "internal/stroke/stroke.go",
+      "function": "ArcTransform",
+      "message": "math.Acos(arg) without [-1, 1] clamp (returns NaN outside [-1, 1])"
+    },
+    {
+      "fingerprint": "820b7604c6bf4ee9",
+      "rule_id": "SYUBIL002",
+      "file": "internal/stroke/stroke.go",
+      "function": "ArcTransform",
+      "message": "math.Sqrt(arg) without non-negative guard (returns NaN if < 0)"
+    },
+    {
+      "fingerprint": "94a5e4a118449559",
+      "rule_id": "SYUBIL002",
+      "file": "internal/stroke/stroke.go",
+      "function": "flattenQuadBezier",
+      "message": "math.Sqrt(arg) without non-negative guard (returns NaN if < 0)"
+    },
+    {
+      "fingerprint": "1648df5630b11b80",
+      "rule_id": "SYUBIL005",
+      "file": "internal/stroke/stroke.go",
+      "function": "strokePathRoundJoin",
+      "message": "unguarded field access rhs.lineTo on pointer parameter"
+    },
+    {
+      "fingerprint": "24f5151d2d5d9c5c",
+      "rule_id": "SYUBIL005",
+      "file": "internal/stroke/stroke.go",
+      "function": "strokePathRoundCap",
+      "message": "unguarded field access qs.pen on pointer parameter"
+    },
+    {
+      "fingerprint": "3a4bbcc7cb363e63",
+      "rule_id": "SYUBIL005",
+      "file": "internal/stroke/stroke.go",
+      "function": "approxCubeTo",
+      "message": "unguarded dereference of pointer parameter quads"
+    },
+    {
+      "fingerprint": "68452680be5ebba9",
+      "rule_id": "SYUBIL005",
+      "file": "internal/stroke/stroke.go",
+      "function": "strokePathRoundJoin",
+      "message": "unguarded field access lhs.pen on pointer parameter"
+    },
+    {
+      "fingerprint": "000da9bc373f849f",
+      "rule_id": "SYUBIL026",
+      "file": "internal/stroke/stroke.go",
+      "function": "(StrokeQuads).offset",
+      "message": "slice \"states\" is appended inside a loop with known bound (len(qs)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "1066b563d93aa625",
+      "rule_id": "SYUBIL026",
+      "file": "internal/stroke/stroke.go",
+      "function": "(StrokeQuads).split",
+      "message": "slice \"o\" is appended inside a loop with known bound (len(qs)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "044935ffa76c4174",
+      "rule_id": "SYUBIL004",
+      "file": "internal/vk/vulkan.go",
+      "function": "CreateDescriptorPool",
+      "message": "unguarded slice index sizes[index]"
+    },
+    {
+      "fingerprint": "19bb92ae7f2b7a58",
+      "rule_id": "SYUBIL004",
+      "file": "internal/vk/vulkan.go",
+      "function": "CreateRenderPass",
+      "message": "unguarded slice index passDeps[index]"
+    },
+    {
+      "fingerprint": "450a7aa2d581e605",
+      "rule_id": "SYUBIL004",
+      "file": "internal/vk/vulkan.go",
+      "function": "CmdBindDescriptorSets",
+      "message": "unguarded slice index sets[index]"
+    },
+    {
+      "fingerprint": "5ab6251b305ecf41",
+      "rule_id": "SYUBIL004",
+      "file": "internal/vk/vulkan.go",
+      "function": "QueueSubmit",
+      "message": "unguarded slice index waitStages[index]"
+    },
+    {
+      "fingerprint": "b0f750babe776198",
+      "rule_id": "SYUBIL004",
+      "file": "internal/vk/vulkan.go",
+      "function": "CreatePipelineLayout",
+      "message": "unguarded slice index pushRanges[index]"
+    },
+    {
+      "fingerprint": "d959149f548b5b64",
+      "rule_id": "SYUBIL004",
+      "file": "internal/vk/vulkan.go",
+      "function": "CmdBindVertexBuffers",
+      "message": "unguarded slice index sizes[index]"
+    },
+    {
+      "fingerprint": "ed69274900ed783c",
+      "rule_id": "SYUBIL004",
+      "file": "internal/vk/vulkan.go",
+      "function": "CreatePipelineLayout",
+      "message": "unguarded slice index sets[index]"
+    },
+    {
+      "fingerprint": "88aaa401e8e625ea",
+      "rule_id": "SYUBIL026",
+      "file": "internal/vk/vulkan.go",
+      "function": "CreateDescriptorSetLayout",
+      "message": "slice \"vkbinds\" is appended inside a loop with known bound (len(bindings)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "984c94ec5bcbba39",
+      "rule_id": "SYUBIL026",
+      "file": "internal/vk/vulkan.go",
+      "function": "CreateGraphicsPipeline",
+      "message": "slice \"vkBinds\" is appended inside a loop with known bound (len(bindings)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "9fcecb87ce358ff2",
+      "rule_id": "SYUBIL026",
+      "file": "internal/vk/vulkan.go",
+      "function": "CreateGraphicsPipeline",
+      "message": "slice \"vkAttrs\" is appended inside a loop with known bound (len(attrs)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "38a15bc15ffd8b92",
+      "rule_id": "SYUBIL023",
+      "file": "io/a11y/a11y.go",
+      "function": "(Tree).HitTest",
+      "message": "unreachable if-branch: condition is mathematically unsatisfiable under current bounds/path constraints"
+    },
+    {
+      "fingerprint": "7e8fa53da6352212",
+      "rule_id": "SYUBIL026",
+      "file": "io/a11y/a11y.go",
+      "function": "(Tree).ExportARIA",
+      "message": "slice \"roots\" is appended inside a loop with known bound (len(t.Nodes)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "eafbf75cf84e1181",
+      "rule_id": "SYUBIL014",
+      "file": "io/clipboard/payload.go",
+      "function": "(Payload).SetPNG",
+      "message": "non-constant-time bytes.Equal comparison on secret/HMAC/digest leaks timing side-channel"
+    },
+    {
+      "fingerprint": "06658f65dbabad90",
+      "rule_id": "SYUBIL026",
+      "file": "io/clipboard/payload.go",
+      "function": "(Payload).Negotiate",
+      "message": "make() inside for/range loop allocates on every iteration"
+    },
+    {
+      "fingerprint": "a3cbaa0e53573ec3",
+      "rule_id": "SYUBIL026",
+      "file": "io/clipboard/payload.go",
+      "function": "(Payload).Clone",
+      "message": "make() inside for/range loop allocates on every iteration"
+    },
+    {
+      "fingerprint": "fe3a831c4892dd72",
+      "rule_id": "SYUBIL027",
+      "file": "io/clipboard/payload.go",
+      "function": "(Payload).SetPNG",
+      "message": "non-constant-time comparison on secret/MAC/signature value leaks timing side-channel"
+    },
+    {
+      "fingerprint": "3c6bb9e8f7bb51e9",
+      "rule_id": "SYUBIL026",
+      "file": "io/dnd/dnd.go",
+      "function": "parseAndValidateFileURI",
+      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "f8a0986ea49ffb3e",
+      "rule_id": "SYUBIL026",
+      "file": "io/dnd/dnd.go",
+      "function": "NormalizeURIList",
+      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "42789cdee6c50e0d",
+      "rule_id": "SYUBIL005",
+      "file": "io/event/event.go",
+      "function": "Op",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "ebb222ba16433c9a",
+      "rule_id": "SYUBIL023",
+      "file": "io/focus/focus.go",
+      "function": "(Manager).stepLocked",
+      "message": "unreachable if-branch: condition is mathematically unsatisfiable under current bounds/path constraints"
+    },
+    {
+      "fingerprint": "91b3c3b592243bfd",
+      "rule_id": "SYUBIL026",
+      "file": "io/input/clipboard.go",
+      "function": "(clipboardQueue).Push",
+      "message": "slice \"evts\" is appended inside a loop with known bound (len(state.receivers)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "0bf6e1a4fccf9b4e",
+      "rule_id": "SYUBIL001",
+      "file": "io/input/key.go",
+      "function": "(*keyQueue).MoveFocus",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "058b0e858c767a30",
+      "rule_id": "SYUBIL005",
+      "file": "io/input/key.go",
+      "function": "(*keyQueue).inputOp",
+      "message": "unguarded field access state.visible on pointer parameter"
+    },
+    {
+      "fingerprint": "1cd6b7a1db182e24",
+      "rule_id": "SYUBIL005",
+      "file": "io/input/key.go",
+      "function": "(*keyQueue).BoundsFor",
+      "message": "unguarded field access k.dirOrder on pointer parameter"
+    },
+    {
+      "fingerprint": "89587a8fa7ece6b6",
+      "rule_id": "SYUBIL005",
+      "file": "io/input/key.go",
+      "function": "(*keyQueue).AreaFor",
+      "message": "unguarded field access k.dirOrder on pointer parameter"
+    },
+    {
+      "fingerprint": "d4de5ad844b88841",
+      "rule_id": "SYUBIL001",
+      "file": "io/input/pointer.go",
+      "function": "(*areaOp).Hit",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "dc6e54d4a7fbf49e",
+      "rule_id": "SYUBIL004",
+      "file": "io/input/pointer.go",
+      "function": "(*pointerQueue).appendSemanticArea",
+      "message": "unguarded slice index nodes[nodeIdx]"
+    },
+    {
+      "fingerprint": "3d13f229809bc1f8",
+      "rule_id": "SYUBIL005",
+      "file": "io/input/pointer.go",
+      "function": "(*pointerCollector).newHandler",
+      "message": "unguarded field access state.areaPlusOne on pointer parameter"
+    },
+    {
+      "fingerprint": "7fd7075b81652884",
+      "rule_id": "SYUBIL005",
+      "file": "io/input/pointer.go",
+      "function": "firstMimeMatch",
+      "message": "unguarded field access src.sourceMimes on pointer parameter"
+    },
+    {
+      "fingerprint": "81f9f44f9665bda9",
+      "rule_id": "SYUBIL005",
+      "file": "io/input/pointer.go",
+      "function": "firstMimeMatch",
+      "message": "unguarded field access tgt.targetMimes on pointer parameter"
+    },
+    {
+      "fingerprint": "1425f24c7ddd12db",
+      "rule_id": "SYUBIL021",
+      "file": "io/input/pointer.go",
+      "function": "(pointerQueue).grab",
+      "message": "slices.Contains inside loop causes accidental O(N*M) / O(N^2) linear scans"
+    },
+    {
+      "fingerprint": "b26dac791b2842e3",
+      "rule_id": "SYUBIL021",
+      "file": "io/input/pointer.go",
+      "function": "firstMimeMatch",
+      "message": "slices.Contains inside loop causes accidental O(N*M) / O(N^2) linear scans"
+    },
+    {
+      "fingerprint": "3dc7764b654cdec3",
+      "rule_id": "SYUBIL026",
+      "file": "io/input/pointer.go",
+      "function": "(pointerQueue).Push",
+      "message": "slice \"evts\" is appended inside a loop with known bound (len(handlers)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "860e669fc0352da3",
+      "rule_id": "SYUBIL026",
+      "file": "io/input/pointer.go",
+      "function": "(pointerQueue).offerData",
+      "message": "slice \"evts\" is appended inside a loop with known bound (len(state.pointers)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "2479f0cd657fc073",
+      "rule_id": "SYUBIL010",
+      "file": "io/input/router.go",
+      "function": "(Router).collect",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "d0a9482b956ace09",
+      "rule_id": "SYUBIL021",
+      "file": "io/input/router.go",
+      "function": "(Router).Event",
+      "message": "nested linear scan over sibling slice \"q.scratchFilters\" inside loop over \"change.events\" is O(N^2) / O(N*M)"
+    },
+    {
+      "fingerprint": "f401a8e8296f6384",
+      "rule_id": "SYUBIL026",
+      "file": "io/input/router.go",
+      "function": "(Router).execute",
+      "message": "slice \"evts\" is appended inside a loop with known bound (len(q.changes)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "aa2b0c5484bb6a02",
+      "rule_id": "SYUBIL005",
+      "file": "io/key/key.go",
+      "function": "(InputHintOp).Add",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "93211eecdfacae84",
+      "rule_id": "SYUBIL005",
+      "file": "io/pointer/pointer.go",
+      "function": "(PassOp).Push",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "bd1d0e8331f66a41",
+      "rule_id": "SYUBIL005",
+      "file": "io/pointer/pointer.go",
+      "function": "(Cursor).Add",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "3c5cf02ec746c3e3",
+      "rule_id": "SYUBIL005",
+      "file": "io/semantic/semantic.go",
+      "function": "(DescriptionOp).Add",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "3f191538723175d9",
+      "rule_id": "SYUBIL005",
+      "file": "io/semantic/semantic.go",
+      "function": "(EnabledOp).Add",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "5d98742b2f5f313c",
+      "rule_id": "SYUBIL005",
+      "file": "io/semantic/semantic.go",
+      "function": "(ClassOp).Add",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "d289f03dd2a51a18",
+      "rule_id": "SYUBIL005",
+      "file": "io/semantic/semantic.go",
+      "function": "(SelectedOp).Add",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "f0e3a1a877dc8285",
+      "rule_id": "SYUBIL005",
+      "file": "io/semantic/semantic.go",
+      "function": "(LabelOp).Add",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "75c899b30819de89",
+      "rule_id": "SYUBIL005",
+      "file": "io/system/decoration.go",
+      "function": "(ActionInputOp).Add",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "ecba6fe4ee63c702",
+      "rule_id": "SYUBIL001",
+      "file": "layout/flex.go",
+      "function": "(Flex).layoutWithScratch",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "17731d5ea09bfdab",
+      "rule_id": "SYUBIL004",
+      "file": "layout/flex.go",
+      "function": "(Flex).layoutWithScratch",
+      "message": "unguarded slice index scratch[i]"
+    },
+    {
+      "fingerprint": "e6613428fbc1fe22",
+      "rule_id": "SYUBIL023",
+      "file": "layout/flex.go",
+      "function": "(Flex).layoutWithScratch",
+      "message": "always-true guard: condition is mathematically always true (tautology) under current bounds/path constraints"
+    },
+    {
+      "fingerprint": "6877baca83d6aac3",
+      "rule_id": "SYUBIL001",
+      "file": "layout/list.go",
+      "function": "(*List).ScrollBy",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "293c6cc7bab589f0",
+      "rule_id": "SYUBIL004",
+      "file": "liquidglass/blur.go",
+      "function": "kawaseClamped",
+      "message": "unguarded slice index rP[xm]"
+    },
+    {
+      "fingerprint": "768c105b32693193",
+      "rule_id": "SYUBIL004",
+      "file": "liquidglass/blur.go",
+      "function": "kawaseClamped",
+      "message": "unguarded slice index rP[xp]"
+    },
+    {
+      "fingerprint": "d0f9fa5033ed2178",
+      "rule_id": "SYUBIL004",
+      "file": "liquidglass/blur.go",
+      "function": "kawaseClamped",
+      "message": "unguarded slice index rC[x]"
+    },
+    {
+      "fingerprint": "ebf6ef69746290f1",
+      "rule_id": "SYUBIL004",
+      "file": "liquidglass/blur.go",
+      "function": "kawaseClamped",
+      "message": "unguarded slice index rM[xm]"
+    },
+    {
+      "fingerprint": "fe961a80ee9d7175",
+      "rule_id": "SYUBIL004",
+      "file": "liquidglass/blur.go",
+      "function": "kawaseClamped",
+      "message": "unguarded slice index rM[xp]"
+    },
+    {
+      "fingerprint": "12eeb37e85941a33",
+      "rule_id": "SYUBIL005",
+      "file": "liquidglass/blur.go",
+      "function": "downsampleQuarterSubrectRows",
+      "message": "unguarded field access c.src on pointer parameter"
+    },
+    {
+      "fingerprint": "2e84165025b5944a",
+      "rule_id": "SYUBIL005",
+      "file": "liquidglass/blur.go",
+      "function": "kawasePassU32Rows",
+      "message": "unguarded field access c.src on pointer parameter"
+    },
+    {
+      "fingerprint": "2f4b1ef4582871fa",
+      "rule_id": "SYUBIL005",
+      "file": "liquidglass/blur.go",
+      "function": "ensureScratchRGBA",
+      "message": "unguarded field access img.Pix on pointer parameter"
+    },
+    {
+      "fingerprint": "6c65a371862fc535",
+      "rule_id": "SYUBIL005",
+      "file": "liquidglass/blur.go",
+      "function": "tintHalfRows",
+      "message": "unguarded field access c.dw on pointer parameter"
+    },
+    {
+      "fingerprint": "9bf3163c335e09aa",
+      "rule_id": "SYUBIL005",
+      "file": "liquidglass/blur.go",
+      "function": "downsampleHalfSubrectRows",
+      "message": "unguarded field access c.src on pointer parameter"
+    },
+    {
+      "fingerprint": "b4050807bca7b79c",
+      "rule_id": "SYUBIL005",
+      "file": "liquidglass/blur.go",
+      "function": "(*DualKawaseBlur).prepareTintedHalf",
+      "message": "unguarded field access src.Bounds on pointer parameter"
+    },
+    {
+      "fingerprint": "d08382afc5a115b8",
+      "rule_id": "SYUBIL005",
+      "file": "liquidglass/blur.go",
+      "function": "upsample2xSubrectRows",
+      "message": "unguarded field access c.src on pointer parameter"
+    },
+    {
+      "fingerprint": "070795e023fec910",
+      "rule_id": "SYUBIL007",
+      "file": "liquidglass/blur.go",
+      "function": "downsampleQuarterSubrectRows",
+      "message": "unsafe.Slice called with unguarded length expression (risk of len < 0 or len > MaxInt/sizeof(T) overflow)"
+    },
+    {
+      "fingerprint": "204723db095dc302",
+      "rule_id": "SYUBIL007",
+      "file": "liquidglass/blur.go",
+      "function": "downsampleHalfSubrectRows",
+      "message": "unsafe.Slice casts pointer to wider-aligned type without verifying pointer alignment"
+    },
+    {
+      "fingerprint": "292499787093c075",
+      "rule_id": "SYUBIL007",
+      "file": "liquidglass/blur.go",
+      "function": "downsampleQuarterSubrectRows",
+      "message": "unsafe.Slice casts pointer to wider-aligned type without verifying pointer alignment"
+    },
+    {
+      "fingerprint": "7354203962dcd973",
+      "rule_id": "SYUBIL007",
+      "file": "liquidglass/blur.go",
+      "function": "upsample2xSubrectRows",
+      "message": "unsafe.Slice casts pointer to wider-aligned type without verifying pointer alignment"
+    },
+    {
+      "fingerprint": "93509cdf675bbcdc",
+      "rule_id": "SYUBIL007",
+      "file": "liquidglass/blur.go",
+      "function": "kawasePassU32Rows",
+      "message": "unsafe.Slice casts pointer to wider-aligned type without verifying pointer alignment"
+    },
+    {
+      "fingerprint": "e5426bf850e7f353",
+      "rule_id": "SYUBIL007",
+      "file": "liquidglass/blur.go",
+      "function": "downsampleHalfSubrectRows",
+      "message": "unsafe.Slice called with unguarded length expression (risk of len < 0 or len > MaxInt/sizeof(T) overflow)"
+    },
+    {
+      "fingerprint": "3d90f7804b57e3e4",
+      "rule_id": "SYUBIL001",
+      "file": "liquidglass/engine.go",
+      "function": "EvalSDF",
+      "message": "unguarded division/modulo by n"
+    },
+    {
+      "fingerprint": "3e30ed8c18b50f17",
+      "rule_id": "SYUBIL001",
+      "file": "liquidglass/engine.go",
+      "function": "EvalSnellOffset",
+      "message": "unguarded division/modulo by denom"
+    },
+    {
+      "fingerprint": "7669aa514f277201",
+      "rule_id": "SYUBIL001",
+      "file": "liquidglass/engine.go",
+      "function": "evalDomeLighting",
+      "message": "unguarded division/modulo by p.BevelWidth"
+    },
+    {
+      "fingerprint": "ecb619de4d1d2a62",
+      "rule_id": "SYUBIL001",
+      "file": "liquidglass/engine.go",
+      "function": "init",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "159b4d09e722cd6d",
+      "rule_id": "SYUBIL002",
+      "file": "liquidglass/engine.go",
+      "function": "evalDomeLighting",
+      "message": "math.Sqrt(arg) without non-negative guard (returns NaN if < 0)"
+    },
+    {
+      "fingerprint": "19704ac31d3a01d7",
+      "rule_id": "SYUBIL002",
+      "file": "liquidglass/engine.go",
+      "function": "EvalSnellOffset",
+      "message": "math.Sqrt(arg) without non-negative guard (returns NaN if < 0)"
+    },
+    {
+      "fingerprint": "2d16664a4ced768e",
+      "rule_id": "SYUBIL002",
+      "file": "liquidglass/engine.go",
+      "function": "EvalSDF",
+      "message": "math.Sqrt(arg) without non-negative guard (returns NaN if < 0)"
+    },
+    {
+      "fingerprint": "a27010c9a0beca83",
+      "rule_id": "SYUBIL002",
+      "file": "liquidglass/engine.go",
+      "function": "init",
+      "message": "math.Sqrt(u) without non-negative guard (returns NaN if < 0)"
+    },
+    {
+      "fingerprint": "0ffbc701a9b33cfa",
+      "rule_id": "SYUBIL005",
+      "file": "liquidglass/engine.go",
+      "function": "updateSampleBounds",
+      "message": "unguarded dereference of pointer parameter maxV"
+    },
+    {
+      "fingerprint": "31260de0dd95232b",
+      "rule_id": "SYUBIL005",
+      "file": "liquidglass/engine.go",
+      "function": "updateSampleBounds",
+      "message": "unguarded dereference of pointer parameter minV"
+    },
+    {
+      "fingerprint": "6738f774b653358e",
+      "rule_id": "SYUBIL005",
+      "file": "liquidglass/engine.go",
+      "function": "(*Engine).Render",
+      "message": "unguarded field access dst.Pix on pointer parameter"
+    },
+    {
+      "fingerprint": "1589002c665fb90b",
+      "rule_id": "SYUBIL001",
+      "file": "liquidglass/render.go",
+      "function": "dispatchBlurRows",
+      "message": "unguarded division/modulo by workers"
+    },
+    {
+      "fingerprint": "0594408c317f1d71",
+      "rule_id": "SYUBIL005",
+      "file": "liquidglass/render.go",
+      "function": "renderLiquidGlassBalanced",
+      "message": "unguarded field access c.topBevelEnd on pointer parameter"
+    },
+    {
+      "fingerprint": "790d9ce48a5f035f",
+      "rule_id": "SYUBIL005",
+      "file": "liquidglass/render.go",
+      "function": "renderLiquidGlassQuadRows",
+      "message": "unguarded field access c.isQuarterSample on pointer parameter"
+    },
+    {
+      "fingerprint": "92bcb89db2371a86",
+      "rule_id": "SYUBIL005",
+      "file": "liquidglass/render.go",
+      "function": "renderBevelSpan",
+      "message": "unguarded field access c.bevels on pointer parameter"
+    },
+    {
+      "fingerprint": "b902e23918cbbb9d",
+      "rule_id": "SYUBIL005",
+      "file": "liquidglass/render.go",
+      "function": "renderHBevelSpan",
+      "message": "unguarded field access bs.hasDisp on pointer parameter"
+    },
+    {
+      "fingerprint": "c0904774bfb7e4db",
+      "rule_id": "SYUBIL005",
+      "file": "liquidglass/render.go",
+      "function": "renderHBevelSpan",
+      "message": "unguarded field access c.bPix on pointer parameter"
+    },
+    {
+      "fingerprint": "cddb4d88e212a74b",
+      "rule_id": "SYUBIL005",
+      "file": "liquidglass/render.go",
+      "function": "renderLiquidGlassRows",
+      "message": "unguarded field access c.sz on pointer parameter"
+    },
+    {
+      "fingerprint": "f5f57c9beddaf45c",
+      "rule_id": "SYUBIL005",
+      "file": "liquidglass/render.go",
+      "function": "shadeBevelSample",
+      "message": "unguarded field access bs.rimAmbient on pointer parameter"
+    },
+    {
+      "fingerprint": "b11f98a3ef1cd9ac",
+      "rule_id": "SYUBIL006",
+      "file": "liquidglass/render.go",
+      "function": "getLGRowPool",
+      "message": "unbounded `go func()` with infinite loop has no context/channel cancellation or WaitGroup exit"
+    },
+    {
+      "fingerprint": "0f0b84b60cffa079",
+      "rule_id": "SYUBIL007",
+      "file": "liquidglass/render.go",
+      "function": "renderLiquidGlassRows",
+      "message": "unsafe.Slice called with unguarded length expression (risk of len < 0 or len > MaxInt/sizeof(T) overflow)"
+    },
+    {
+      "fingerprint": "8e3d233a079bfe33",
+      "rule_id": "SYUBIL007",
+      "file": "liquidglass/render.go",
+      "function": "renderLiquidGlassRows",
+      "message": "unsafe.Slice casts pointer to wider-aligned type without verifying pointer alignment"
+    },
+    {
+      "fingerprint": "e2c9d33a63c2896e",
+      "rule_id": "SYUBIL007",
+      "file": "liquidglass/render.go",
+      "function": "renderLiquidGlassQuadRows",
+      "message": "unsafe.Slice called with unguarded length expression (risk of len < 0 or len > MaxInt/sizeof(T) overflow)"
+    },
+    {
+      "fingerprint": "9209889f9b74620e",
+      "rule_id": "SYUBIL005",
+      "file": "op/clip/clip.go",
+      "function": "(Op).add",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "e40cf4105127cf6d",
+      "rule_id": "SYUBIL005",
+      "file": "op/clip/clip.go",
+      "function": "(Op).Push",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "f6a97ecf4574eb1e",
+      "rule_id": "SYUBIL005",
+      "file": "op/clip/clip.go",
+      "function": "(*Path).Begin",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "86b53df16237241f",
+      "rule_id": "SYUBIL010",
+      "file": "op/clip/clip.go",
+      "function": "(Path).Begin",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "50d22dd310e3ca6e",
+      "rule_id": "SYUBIL001",
+      "file": "op/clip/shapes.go",
+      "function": "(Ellipse).Path",
+      "message": "unguarded division/modulo by diam"
+    },
+    {
+      "fingerprint": "23ccf7758ba23e03",
+      "rule_id": "SYUBIL005",
+      "file": "op/clip/shapes.go",
+      "function": "(Rect).Push",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "54b557fe5f533064",
+      "rule_id": "SYUBIL005",
+      "file": "op/clip/shapes.go",
+      "function": "(RRect).pathFast",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "c9a54d0639214e91",
+      "rule_id": "SYUBIL005",
+      "file": "op/clip/shapes.go",
+      "function": "(Ellipse).Path",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "18b3305f7a832e4e",
+      "rule_id": "SYUBIL005",
+      "file": "op/op.go",
+      "function": "(TransformOp).add",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "2d24b14eda1384c6",
+      "rule_id": "SYUBIL005",
+      "file": "op/op.go",
+      "function": "(TransformOp).Push",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "9d1285dc0d790906",
+      "rule_id": "SYUBIL005",
+      "file": "op/op.go",
+      "function": "Record",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "a69b758e1ea493d7",
+      "rule_id": "SYUBIL005",
+      "file": "op/op.go",
+      "function": "Defer",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "b45aec2d313fc36a",
+      "rule_id": "SYUBIL005",
+      "file": "op/op.go",
+      "function": "(CallOp).Add",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "9ff7af288c9334e9",
+      "rule_id": "SYUBIL005",
+      "file": "op/paint/external.go",
+      "function": "(ExternalImageOp).Add",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "13bd45a42bac561d",
+      "rule_id": "SYUBIL005",
+      "file": "op/paint/paint.go",
+      "function": "(ColorOp).Add",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "1c8ef844eb4d6d17",
+      "rule_id": "SYUBIL005",
+      "file": "op/paint/paint.go",
+      "function": "PushOpacity",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "273eda033d776dda",
+      "rule_id": "SYUBIL005",
+      "file": "op/paint/paint.go",
+      "function": "(LinearGradientOp).Add",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "3d92af81f90f1854",
+      "rule_id": "SYUBIL005",
+      "file": "op/paint/paint.go",
+      "function": "Fill",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "6aedb5f2401a7a90",
+      "rule_id": "SYUBIL005",
+      "file": "op/paint/paint.go",
+      "function": "(PaintOp).Add",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "71bcf92ca0e89eb3",
+      "rule_id": "SYUBIL005",
+      "file": "op/paint/paint.go",
+      "function": "(ImageOp).Add",
+      "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "0df5e4a6e0e09229",
+      "rule_id": "SYUBIL010",
+      "file": "op/paint/paint.go",
+      "function": "NewImageOp",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "cd907bd960c321ee",
+      "rule_id": "SYUBIL001",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutHStack",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "0e276c598e6d29c6",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutToggle",
+      "message": "unguarded field access th.Palette on pointer parameter"
+    },
+    {
+      "fingerprint": "0e2cd06eb6d4815d",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutBadge",
+      "message": "unguarded field access th.Palette on pointer parameter"
+    },
+    {
+      "fingerprint": "1659b0943b646ccf",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutSlider",
+      "message": "unguarded field access th.Palette on pointer parameter"
+    },
+    {
+      "fingerprint": "25b8c306749ccb15",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutSplitter",
+      "message": "unguarded field access n.FirstChild on pointer parameter"
+    },
+    {
+      "fingerprint": "26efc0af6a27568a",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutButton",
+      "message": "unguarded field access th.Palette on pointer parameter"
+    },
+    {
+      "fingerprint": "2fad132aff58ac08",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutToggle",
+      "message": "unguarded field access n.BoolIdx on pointer parameter"
+    },
+    {
+      "fingerprint": "5237bd69ebccdcf0",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutMenu",
+      "message": "unguarded field access n.MenuIdx on pointer parameter"
+    },
+    {
+      "fingerprint": "5b61e735e9952dff",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutToast",
+      "message": "unguarded field access n.Spans on pointer parameter"
+    },
+    {
+      "fingerprint": "5cb6bd33a5f8f15d",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutText",
+      "message": "unguarded field access n.Kind on pointer parameter"
+    },
+    {
+      "fingerprint": "5d15617b9a9379af",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutSpacer",
+      "message": "unguarded field access n.Width on pointer parameter"
+    },
+    {
+      "fingerprint": "5e120c48aa23c9fe",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutDivider",
+      "message": "unguarded field access n.HasFg on pointer parameter"
+    },
+    {
+      "fingerprint": "620cc66eb3b495bd",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "drawTextRun",
+      "message": "unguarded field access th.Shaper on pointer parameter"
+    },
+    {
+      "fingerprint": "6bcd4ba6427433bc",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutSurface",
+      "message": "unguarded field access n.Pad on pointer parameter"
+    },
+    {
+      "fingerprint": "7652b9b5de66f67d",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutText",
+      "message": "unguarded field access th.TextSize on pointer parameter"
+    },
+    {
+      "fingerprint": "7909b87d684552b9",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutGlass",
+      "message": "unguarded field access n.Pad on pointer parameter"
+    },
+    {
+      "fingerprint": "7f24d81aa1a960bd",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutTabs",
+      "message": "unguarded field access n.Items on pointer parameter"
+    },
+    {
+      "fingerprint": "87128ebc5e38e5a5",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutZStack",
+      "message": "unguarded field access n.FirstChild on pointer parameter"
+    },
+    {
+      "fingerprint": "90562cd700c8e55c",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutButton",
+      "message": "unguarded field access n.ClickIdx on pointer parameter"
+    },
+    {
+      "fingerprint": "99811cd837c21285",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutDivider",
+      "message": "unguarded field access th.Palette on pointer parameter"
+    },
+    {
+      "fingerprint": "9ee06f9385e7491a",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutToast",
+      "message": "unguarded field access th.Face on pointer parameter"
+    },
+    {
+      "fingerprint": "a81affd9b3c508b2",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutSlider",
+      "message": "unguarded field access n.FloatIdx on pointer parameter"
+    },
+    {
+      "fingerprint": "b560bbb9543bd42f",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutDataGrid",
+      "message": "unguarded field access n.GridIdx on pointer parameter"
+    },
+    {
+      "fingerprint": "bf43d02c0705958c",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutSurface",
+      "message": "unguarded field access th.Palette on pointer parameter"
+    },
+    {
+      "fingerprint": "c5a109cbdfd82a6e",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutFor",
+      "message": "unguarded field access n.ForListKey on pointer parameter"
+    },
+    {
+      "fingerprint": "c94625070f23746d",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutVStack",
+      "message": "unguarded field access n.Pad on pointer parameter"
+    },
+    {
+      "fingerprint": "cbe250d5d7acba6f",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutInput",
+      "message": "unguarded field access th.TextSize on pointer parameter"
+    },
+    {
+      "fingerprint": "d000df8853003325",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutHStack",
+      "message": "unguarded field access n.Pad on pointer parameter"
+    },
+    {
+      "fingerprint": "d67c3ec27cf3cd8e",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutCommandPalette",
+      "message": "unguarded field access n.PaletteIdx on pointer parameter"
+    },
+    {
+      "fingerprint": "db48a716576fb550",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutInput",
+      "message": "unguarded field access n.EditorIdx on pointer parameter"
+    },
+    {
+      "fingerprint": "ed74a1d29fff56f6",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutBadge",
+      "message": "unguarded field access n.Spans on pointer parameter"
+    },
+    {
+      "fingerprint": "f3c79d7c641665ed",
+      "rule_id": "SYUBIL005",
+      "file": "stk/layout.go",
+      "function": "(*View).layoutTabs",
+      "message": "unguarded field access th.Palette on pointer parameter"
+    },
+    {
+      "fingerprint": "005cd6301227b26e",
+      "rule_id": "SYUBIL005",
+      "file": "stk/parser.go",
+      "function": "parseAttrs",
+      "message": "unguarded field access node.Primary on pointer parameter"
+    },
+    {
+      "fingerprint": "ed420e512a0a7f02",
+      "rule_id": "SYUBIL005",
+      "file": "stk/parser.go",
+      "function": "applyStyleRule",
+      "message": "unguarded field access node.Radius on pointer parameter"
+    },
+    {
+      "fingerprint": "5da79662a85dc9e3",
+      "rule_id": "SYUBIL026",
+      "file": "stk/parser.go",
+      "function": "parseAttrs",
+      "message": "make() inside for/range loop allocates on every iteration"
+    },
+    {
+      "fingerprint": "62a3e138e34b2857",
+      "rule_id": "SYUBIL026",
+      "file": "stk/parser.go",
+      "function": "parseTemplateParts",
+      "message": "slice \"parts\" is appended inside a loop with known bound (len(s)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "e0719ab3f258cdb5",
+      "rule_id": "SYUBIL026",
+      "file": "stk/parser.go",
+      "function": "(View).parseUISection",
+      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "f6c8818d1634fdd3",
+      "rule_id": "SYUBIL026",
+      "file": "stk/parser.go",
+      "function": "parseInlineMarkdown",
+      "message": "slice \"spans\" is appended inside a loop with known bound (n) without preallocated capacity"
+    },
+    {
+      "fingerprint": "81915092a6228607",
+      "rule_id": "SYUBIL023",
+      "file": "stk/view.go",
+      "function": "(View).allocateWidgetPool",
+      "message": "always-true guard: condition is mathematically always true (tautology) under current bounds/path constraints"
+    },
+    {
+      "fingerprint": "6693b89f58528206",
+      "rule_id": "SYUBIL026",
+      "file": "stk/view.go",
+      "function": "(View).allocateWidgetPool",
+      "message": "make() inside for/range loop allocates on every iteration"
+    },
+    {
+      "fingerprint": "5d3aff274bcfd66c",
+      "rule_id": "SYUBIL026",
+      "file": "svg/doc.go",
+      "function": "ParseDocument",
+      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "c8de65cf7e9f8c30",
+      "rule_id": "SYUBIL026",
+      "file": "svg/doc.go",
+      "function": "parseTransform",
+      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "49f7fb9562a15dc9",
+      "rule_id": "SYUBIL001",
+      "file": "svg/path.go",
+      "function": "arcToCubics",
+      "message": "unguarded division/modulo by rySq"
+    },
+    {
+      "fingerprint": "66bd65e98015f9f5",
+      "rule_id": "SYUBIL001",
+      "file": "svg/path.go",
+      "function": "arcToCubics",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "6c4ccab032746620",
+      "rule_id": "SYUBIL001",
+      "file": "svg/path.go",
+      "function": "arcToCubics",
+      "message": "unguarded division/modulo by rxSq"
+    },
+    {
+      "fingerprint": "6727001ad310443f",
+      "rule_id": "SYUBIL002",
+      "file": "svg/path.go",
+      "function": "arcToCubics",
+      "message": "math.Sqrt(radicand) without non-negative guard (returns NaN if < 0)"
+    },
+    {
+      "fingerprint": "023046272b0e04de",
+      "rule_id": "SYUBIL026",
+      "file": "svg/path.go",
+      "function": "parsePathData",
+      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "253a54b916d8f4a6",
+      "rule_id": "SYUBIL005",
+      "file": "text/family_parser.go",
+      "function": "lexQuote",
+      "message": "unguarded field access l.input on pointer parameter"
+    },
+    {
+      "fingerprint": "56c4806b802a0b99",
+      "rule_id": "SYUBIL005",
+      "file": "text/family_parser.go",
+      "function": "lexBareStr",
+      "message": "unguarded field access l.emitProcessed on pointer parameter"
+    },
+    {
+      "fingerprint": "9b94b36ce9b5f8ae",
+      "rule_id": "SYUBIL005",
+      "file": "text/family_parser.go",
+      "function": "lexText",
+      "message": "unguarded field access l.next on pointer parameter"
+    },
+    {
+      "fingerprint": "1340f1fb853b6134",
+      "rule_id": "SYUBIL026",
+      "file": "text/family_parser.go",
+      "function": "unescape",
+      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "a449acd7ca09584f",
+      "rule_id": "SYUBIL026",
+      "file": "text/family_parser.go",
+      "function": "lexQuote",
+      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "99abf6490a212cb5",
+      "rule_id": "SYUBIL027",
+      "file": "text/family_parser.go",
+      "function": "(parser).parseList",
+      "message": "non-constant-time equality check on secret/token/MAC/signature leaks timing information"
+    },
+    {
+      "fingerprint": "abc482a10a179817",
+      "rule_id": "SYUBIL005",
+      "file": "text/fastascii.go",
+      "function": "collectActiveLookups",
+      "message": "unguarded field access la.Scripts on pointer parameter"
+    },
+    {
+      "fingerprint": "f27de30e5fcc52b2",
+      "rule_id": "SYUBIL005",
+      "file": "text/fastascii.go",
+      "function": "analyzeASCIIFace",
+      "message": "unguarded field access t.face on pointer parameter"
+    },
+    {
+      "fingerprint": "fbbdf1b46ec8f987",
+      "rule_id": "SYUBIL005",
+      "file": "text/fastascii.go",
+      "function": "(*Shaper).populateFastASCIISlot",
+      "message": "unguarded field access t.populated on pointer parameter"
+    },
+    {
+      "fingerprint": "b7be4c9cf365999a",
+      "rule_id": "SYUBIL005",
+      "file": "text/fastdigits.go",
+      "function": "(*Shaper).populateFastSlot",
+      "message": "unguarded field access t.populated on pointer parameter"
+    },
+    {
+      "fingerprint": "f9b2d19056820667",
+      "rule_id": "SYUBIL001",
+      "file": "text/gotext.go",
+      "function": "(*shaperImpl).Shape",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "a96b995e5035c3a8",
+      "rule_id": "SYUBIL004",
+      "file": "text/gotext.go",
+      "function": "(*shaperImpl).LayoutRunes",
+      "message": "unguarded slice index txt[index]"
+    },
+    {
+      "fingerprint": "c719f97e1a736aeb",
+      "rule_id": "SYUBIL005",
+      "file": "text/gotext.go",
+      "function": "(*shaperImpl).addFace",
+      "message": "unguarded field access f.Font on pointer parameter"
+    },
+    {
+      "fingerprint": "ba949c1e71393ba8",
+      "rule_id": "SYUBIL004",
+      "file": "text/lru.go",
+      "function": "gidsEqual",
+      "message": "unguarded slice index glyphs[i]"
+    },
+    {
+      "fingerprint": "2329096cc285aa73",
+      "rule_id": "SYUBIL005",
+      "file": "text/lru.go",
+      "function": "remove",
+      "message": "unguarded field access e.prev on pointer parameter"
+    },
+    {
+      "fingerprint": "ec23cce7847c8652",
+      "rule_id": "SYUBIL005",
+      "file": "text/lru.go",
+      "function": "insert",
+      "message": "unguarded field access e.next on pointer parameter"
+    },
+    {
+      "fingerprint": "65d6d02379af7d86",
+      "rule_id": "SYUBIL005",
+      "file": "text/shaper.go",
+      "function": "hotLayoutSlot",
+      "message": "unguarded field access lk.str on pointer parameter"
+    },
+    {
+      "fingerprint": "0a2f252d87c3daf5",
+      "rule_id": "SYUBIL-CONTRACT",
+      "file": "theme/contrast.go",
+      "function": "ContrastRatio",
+      "message": "return value (l1 + 0.05) / (l2 + 0.05) may be NaN or Inf ([-1.7976931348623157e+308, 1.7976931348623157e+308]|-Inf|+Inf|NaN)"
+    },
+    {
+      "fingerprint": "1fa76507dc168a3e",
+      "rule_id": "SYUBIL-CONTRACT",
+      "file": "theme/contrast.go",
+      "function": "RelativeLuminance",
+      "message": "addition may produce NaN or Inf"
+    },
+    {
+      "fingerprint": "a48082246fcc819d",
+      "rule_id": "SYUBIL-CONTRACT",
+      "file": "theme/contrast.go",
+      "function": "RelativeLuminance",
+      "message": "return value 0.2126 * srgbLinearLUT[c.R] + 0.7152 * srgbLinearLUT[c.G] + 0.0722 * srgbLinearLUT[c.B] may be NaN or Inf ([-1.7976931348623157e+308, 1.7976931348623157e+308]|-Inf|+Inf|NaN)"
+    },
+    {
+      "fingerprint": "a6eac00661a9a5c2",
+      "rule_id": "SYUBIL-CONTRACT",
+      "file": "theme/contrast.go",
+      "function": "RelativeLuminance",
+      "message": "multiplication may produce NaN or Inf (e.g. 0 * Inf)"
+    },
+    {
+      "fingerprint": "b7091c13ecca46c9",
+      "rule_id": "SYUBIL-CONTRACT",
+      "file": "theme/contrast.go",
+      "function": "ContrastRatio",
+      "message": "division may produce NaN or Inf"
+    },
+    {
+      "fingerprint": "e43ae0f9f36fc129",
+      "rule_id": "SYUBIL-CONTRACT",
+      "file": "theme/contrast.go",
+      "function": "ContrastRatio",
+      "message": "addition may produce NaN or Inf"
+    },
+    {
+      "fingerprint": "b119e960bd4edb38",
+      "rule_id": "SYUBIL001",
+      "file": "theme/contrast.go",
+      "function": "ContrastRatio",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "1d63840248cbe252",
+      "rule_id": "SYUBIL026",
+      "file": "theme/contrast.go",
+      "function": "AuditPreset",
+      "message": "slice \"out\" is appended inside a loop with known bound (len(checks)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "7fef67ad299265c6",
+      "rule_id": "SYUBIL-CONTRACT",
+      "file": "theme/tokens.go",
+      "function": "clampT",
+      "message": "return value t may be NaN or Inf ([-1.7976931348623157e+308, 1.7976931348623157e+308]|-Inf|+Inf|NaN)"
+    },
+    {
+      "fingerprint": "2851eed3c4a1cf5f",
+      "rule_id": "SYUBIL001",
+      "file": "unit/unit.go",
+      "function": "(Metric).PxToSp",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "977fdbd96790f7e1",
+      "rule_id": "SYUBIL001",
+      "file": "unit/unit.go",
+      "function": "(Metric).DpToSp",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "a39743c325c74fc6",
+      "rule_id": "SYUBIL001",
+      "file": "unit/unit.go",
+      "function": "(Metric).SpToDp",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "e38acadd0f676864",
+      "rule_id": "SYUBIL001",
+      "file": "unit/unit.go",
+      "function": "(Metric).PxToDp",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "5401804c21d663cb",
+      "rule_id": "SYUBIL001",
+      "file": "widget/canvas/canvas.go",
+      "function": "(*Canvas).drawMinimap",
+      "message": "unguarded division/modulo by spanX"
+    },
+    {
+      "fingerprint": "c236374d5081825a",
+      "rule_id": "SYUBIL001",
+      "file": "widget/canvas/canvas.go",
+      "function": "(*Canvas).drawMinimap",
+      "message": "unguarded division/modulo by spanY"
+    },
+    {
+      "fingerprint": "2586de18b0c250cd",
+      "rule_id": "SYUBIL001",
+      "file": "widget/codeview/codeview.go",
+      "function": "(*CodeView).Layout",
+      "message": "unguarded division/modulo by totalH"
+    },
+    {
+      "fingerprint": "3adcb00545ef179d",
+      "rule_id": "SYUBIL004",
+      "file": "widget/codeview/codeview.go",
+      "function": "TokenizeLine",
+      "message": "unguarded slice index line[i]"
+    },
+    {
+      "fingerprint": "8822beea043af4db",
+      "rule_id": "SYUBIL004",
+      "file": "widget/codeview/codeview.go",
+      "function": "indexASCIIFold",
+      "message": "unguarded slice index haystack[index]"
+    },
+    {
+      "fingerprint": "a3b0bb069e8a2f02",
+      "rule_id": "SYUBIL004",
+      "file": "widget/codeview/codeview.go",
+      "function": "indexASCIIFold",
+      "message": "unguarded slice index needle[j]"
+    },
+    {
+      "fingerprint": "c1be5967e385d943",
+      "rule_id": "SYUBIL004",
+      "file": "widget/codeview/codeview.go",
+      "function": "TokenizeLine",
+      "message": "unguarded slice index line[index]"
+    },
+    {
+      "fingerprint": "c5bac9f97a0ef70b",
+      "rule_id": "SYUBIL004",
+      "file": "widget/codeview/codeview.go",
+      "function": "(*CodeView).SetText",
+      "message": "unguarded slice index src[index]"
+    },
+    {
+      "fingerprint": "0bedc111f87f0b9d",
+      "rule_id": "SYUBIL004",
+      "file": "widget/commandpalette/commandpalette.go",
+      "function": "quicksortMatches",
+      "message": "unguarded slice index m[index]"
+    },
+    {
+      "fingerprint": "1578a097cae3e816",
+      "rule_id": "SYUBIL004",
+      "file": "widget/commandpalette/commandpalette.go",
+      "function": "(*Palette).Layout",
+      "message": "unguarded slice index cmds[index]"
+    },
+    {
+      "fingerprint": "3c2bc46a478bd18e",
+      "rule_id": "SYUBIL004",
+      "file": "widget/commandpalette/commandpalette.go",
+      "function": "(*Palette).HandleKey",
+      "message": "unguarded slice index cmds[index]"
+    },
+    {
+      "fingerprint": "467c83593a66f426",
+      "rule_id": "SYUBIL004",
+      "file": "widget/commandpalette/commandpalette.go",
+      "function": "quicksortMatches",
+      "message": "unguarded slice index m[j]"
+    },
+    {
+      "fingerprint": "58a48b8da21df398",
+      "rule_id": "SYUBIL004",
+      "file": "widget/commandpalette/commandpalette.go",
+      "function": "(*Palette).moveSelection",
+      "message": "unguarded slice index cmds[index]"
+    },
+    {
+      "fingerprint": "74ad64cfb77c0824",
+      "rule_id": "SYUBIL004",
+      "file": "widget/commandpalette/commandpalette.go",
+      "function": "quicksortMatches",
+      "message": "unguarded slice index m[mid]"
+    },
+    {
+      "fingerprint": "8e2237e739baafd1",
+      "rule_id": "SYUBIL004",
+      "file": "widget/commandpalette/commandpalette.go",
+      "function": "quicksortMatches",
+      "message": "unguarded slice index m[i]"
+    },
+    {
+      "fingerprint": "b9cac665f0d78419",
+      "rule_id": "SYUBIL004",
+      "file": "widget/commandpalette/commandpalette.go",
+      "function": "(*Palette).clampSelection",
+      "message": "unguarded slice index cmds[index]"
+    },
+    {
+      "fingerprint": "be8a90d0cbf35d8c",
+      "rule_id": "SYUBIL004",
+      "file": "widget/commandpalette/commandpalette.go",
+      "function": "(*Palette).EmitA11y",
+      "message": "unguarded slice index cmds[index]"
+    },
+    {
+      "fingerprint": "d67f7fd965e4e559",
+      "rule_id": "SYUBIL001",
+      "file": "widget/datagrid/datagrid.go",
+      "function": "(*Grid).HandleKey",
+      "message": "unguarded division/modulo by rowH"
+    },
+    {
+      "fingerprint": "dcdcf884926295bd",
+      "rule_id": "SYUBIL001",
+      "file": "widget/datagrid/datagrid.go",
+      "function": "(*Grid).Layout",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "b8a53194a2195256",
+      "rule_id": "SYUBIL021",
+      "file": "widget/dock/dock.go",
+      "function": "(Tree).EmitA11y",
+      "message": "nested linear scan over sibling slice \"p.Tabs\" inside loop over \"t.paneRects\" is O(N^2) / O(N*M)"
+    },
+    {
+      "fingerprint": "1a5794b34d1cd7e9",
+      "rule_id": "SYUBIL023",
+      "file": "widget/dock/dock.go",
+      "function": "(Tree).MoveTab",
+      "message": "unreachable if-branch: condition is mathematically unsatisfiable under current bounds/path constraints"
+    },
+    {
+      "fingerprint": "d9bff31c2c543f1e",
+      "rule_id": "SYUBIL023",
+      "file": "widget/dock/dock.go",
+      "function": "(Tree).CloseTab",
+      "message": "unreachable if-branch: condition is mathematically unsatisfiable under current bounds/path constraints"
+    },
+    {
+      "fingerprint": "9338369648689848",
+      "rule_id": "SYUBIL026",
+      "file": "widget/dock/dock.go",
+      "function": "decodeNode",
+      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "b3bee8f00991566f",
+      "rule_id": "SYUBIL001",
+      "file": "widget/editor.go",
+      "function": "(*Editor).layout",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "b83aad6b62c92004",
+      "rule_id": "SYUBIL001",
+      "file": "widget/editor.go",
+      "function": "(*Editor).layout",
+      "message": "unguarded division/modulo by timePerBlink"
+    },
+    {
+      "fingerprint": "dc3cf84fc6a6a39c",
+      "rule_id": "SYUBIL001",
+      "file": "widget/icon.go",
+      "function": "(*Icon).image",
+      "message": "unguarded division/modulo by dx"
+    },
+    {
+      "fingerprint": "a2ecbd0d6a6c217a",
+      "rule_id": "SYUBIL001",
+      "file": "widget/index.go",
+      "function": "(*glyphIndex).Glyph",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "20b92a29f8171648",
+      "rule_id": "SYUBIL005",
+      "file": "widget/label.go",
+      "function": "(*textIterator).paintGlyph",
+      "message": "unguarded field access shaper.Shape on pointer parameter"
+    },
+    {
+      "fingerprint": "5defed5fcae2d8ca",
+      "rule_id": "SYUBIL005",
+      "file": "widget/label.go",
+      "function": "(Label).LayoutDetailed",
+      "message": "unguarded field access lt.LayoutString on pointer parameter"
+    },
+    {
+      "fingerprint": "f8735fece5371334",
+      "rule_id": "SYUBIL001",
+      "file": "widget/list.go",
+      "function": "(*Scrollbar).Update",
+      "message": "unguarded division/modulo by trackHeight"
+    },
+    {
+      "fingerprint": "d0e446b0c1c18fc8",
+      "rule_id": "SYUBIL001",
+      "file": "widget/material/button.go",
+      "function": "drawInk",
+      "message": "unguarded division/modulo by fadeDuration"
+    },
+    {
+      "fingerprint": "112df771d58baff4",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/button.go",
+      "function": "IconButton",
+      "message": "unguarded field access th.Palette on pointer parameter"
+    },
+    {
+      "fingerprint": "69494412395a6f4d",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/button.go",
+      "function": "Clickable",
+      "message": "unguarded field access button.Layout on pointer parameter"
+    },
+    {
+      "fingerprint": "b22a2c50fa036cb6",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/button.go",
+      "function": "Button",
+      "message": "unguarded field access th.TextSize on pointer parameter"
+    },
+    {
+      "fingerprint": "f16d68ebe3e963ce",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/button.go",
+      "function": "ButtonLayout",
+      "message": "unguarded field access th.Palette on pointer parameter"
+    },
+    {
+      "fingerprint": "f420032fbc941a3c",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/checkbox.go",
+      "function": "CheckBox",
+      "message": "unguarded field access th.Palette on pointer parameter"
+    },
+    {
+      "fingerprint": "c29684b1de960556",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/decorations.go",
+      "function": "Decorations",
+      "message": "unguarded field access th.Palette on pointer parameter"
+    },
+    {
+      "fingerprint": "943885d9bad4a854",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/editor.go",
+      "function": "Editor",
+      "message": "unguarded field access th.Face on pointer parameter"
+    },
+    {
+      "fingerprint": "364e316c815db59b",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/label.go",
+      "function": "H5",
+      "message": "unguarded field access th.TextSize on pointer parameter"
+    },
+    {
+      "fingerprint": "390f522add61b026",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/label.go",
+      "function": "Subtitle2",
+      "message": "unguarded field access th.TextSize on pointer parameter"
+    },
+    {
+      "fingerprint": "4eef72dab330e3dc",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/label.go",
+      "function": "H2",
+      "message": "unguarded field access th.TextSize on pointer parameter"
+    },
+    {
+      "fingerprint": "52b86fdcb59a583f",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/label.go",
+      "function": "Label",
+      "message": "unguarded field access th.Palette on pointer parameter"
+    },
+    {
+      "fingerprint": "614b8bcd56ac1c9d",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/label.go",
+      "function": "H3",
+      "message": "unguarded field access th.TextSize on pointer parameter"
+    },
+    {
+      "fingerprint": "65f472703ce47e5e",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/label.go",
+      "function": "Subtitle1",
+      "message": "unguarded field access th.TextSize on pointer parameter"
+    },
+    {
+      "fingerprint": "87f433c276c57964",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/label.go",
+      "function": "H4",
+      "message": "unguarded field access th.TextSize on pointer parameter"
+    },
+    {
+      "fingerprint": "8c2daf57c928d26c",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/label.go",
+      "function": "Caption",
+      "message": "unguarded field access th.TextSize on pointer parameter"
+    },
+    {
+      "fingerprint": "9ca7748377d1f3cc",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/label.go",
+      "function": "H1",
+      "message": "unguarded field access th.TextSize on pointer parameter"
+    },
+    {
+      "fingerprint": "bfc5666eb7791e90",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/label.go",
+      "function": "Body2",
+      "message": "unguarded field access th.TextSize on pointer parameter"
+    },
+    {
+      "fingerprint": "d9771c3d1977a8c1",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/label.go",
+      "function": "Body1",
+      "message": "unguarded field access th.TextSize on pointer parameter"
+    },
+    {
+      "fingerprint": "dc3d30f4d0f69357",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/label.go",
+      "function": "Overline",
+      "message": "unguarded field access th.TextSize on pointer parameter"
+    },
+    {
+      "fingerprint": "de2f7431971bda14",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/label.go",
+      "function": "H6",
+      "message": "unguarded field access th.TextSize on pointer parameter"
+    },
+    {
+      "fingerprint": "32dff203192c7879",
+      "rule_id": "SYUBIL001",
+      "file": "widget/material/list.go",
+      "function": "fromListPosition",
+      "message": "unguarded division/modulo by lengthEstPx"
+    },
+    {
+      "fingerprint": "6d21f85b50e96ec7",
+      "rule_id": "SYUBIL001",
+      "file": "widget/material/list.go",
+      "function": "fromListPosition",
+      "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "0c3f4466faa2e4c1",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/list.go",
+      "function": "List",
+      "message": "unguarded field access state.Scrollbar on pointer parameter"
+    },
+    {
+      "fingerprint": "9a2b366bdcc6c146",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/list.go",
+      "function": "Scrollbar",
+      "message": "unguarded field access th.Palette on pointer parameter"
+    },
+    {
+      "fingerprint": "2139b0f6f79292a8",
+      "rule_id": "SYUBIL001",
+      "file": "widget/material/loader.go",
+      "function": "(LoaderStyle).Layout",
+      "message": "unguarded division/modulo by time.Second"
+    },
+    {
+      "fingerprint": "c91abf632cb6cc32",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/loader.go",
+      "function": "Loader",
+      "message": "unguarded field access th.Palette on pointer parameter"
+    },
+    {
+      "fingerprint": "afd109e11074ac2f",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/progressbar.go",
+      "function": "ProgressBar",
+      "message": "unguarded field access th.Palette on pointer parameter"
+    },
+    {
+      "fingerprint": "e6dcd1fef4b393aa",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/progresscircle.go",
+      "function": "ProgressCircle",
+      "message": "unguarded field access th.Palette on pointer parameter"
+    },
+    {
+      "fingerprint": "a9f787331f8f02cf",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/radiobutton.go",
+      "function": "RadioButton",
+      "message": "unguarded field access th.Palette on pointer parameter"
+    },
+    {
+      "fingerprint": "6ae05de08a3dfc38",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/slider.go",
+      "function": "Slider",
+      "message": "unguarded field access th.Palette on pointer parameter"
+    },
+    {
+      "fingerprint": "317912054cc78897",
+      "rule_id": "SYUBIL005",
+      "file": "widget/material/switch.go",
+      "function": "Switch",
+      "message": "unguarded field access th.Palette on pointer parameter"
+    },
+    {
+      "fingerprint": "f7854e2cf3fbaba8",
+      "rule_id": "SYUBIL023",
+      "file": "widget/splitter/splitter.go",
+      "function": "(Split).ClampRatio",
+      "message": "always-true guard: condition is mathematically always true (tautology) under current bounds/path constraints"
+    },
+    {
+      "fingerprint": "3a5a543b80588d24",
+      "rule_id": "SYUBIL004",
+      "file": "widget/terminal/terminal.go",
+      "function": "ParseANSI",
+      "message": "unguarded slice index raw[i]"
+    },
+    {
+      "fingerprint": "4ec34314830acc11",
+      "rule_id": "SYUBIL004",
+      "file": "widget/terminal/terminal.go",
+      "function": "indexASCIIFold",
+      "message": "unguarded slice index needle[j]"
+    },
+    {
+      "fingerprint": "51d75262028ca9e4",
+      "rule_id": "SYUBIL004",
+      "file": "widget/terminal/terminal.go",
+      "function": "applySGR",
+      "message": "unguarded slice index params[index]"
+    },
+    {
+      "fingerprint": "7d9d5a6800e8e3ff",
+      "rule_id": "SYUBIL004",
+      "file": "widget/terminal/terminal.go",
+      "function": "indexASCIIFold",
+      "message": "unguarded slice index haystack[index]"
+    },
+    {
+      "fingerprint": "948024b572bcdf53",
+      "rule_id": "SYUBIL004",
+      "file": "widget/terminal/terminal.go",
+      "function": "ParseANSI",
+      "message": "unguarded slice index raw[index]"
+    },
+    {
+      "fingerprint": "3f8463b679830b82",
+      "rule_id": "SYUBIL005",
+      "file": "widget/terminal/terminal.go",
+      "function": "applySGR",
+      "message": "unguarded dereference of pointer parameter st"
+    },
+    {
+      "fingerprint": "e73bf6b8eddffa95",
+      "rule_id": "SYUBIL001",
+      "file": "widget/tooltip/tooltip.go",
+      "function": "(*Tooltip).Step",
+      "message": "unguarded division/modulo by denominator"
+    }
+  ]
+}

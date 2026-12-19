@@ -149,7 +149,7 @@ func finite32(v, fallback float32) float32 {
 }
 
 func clamp32(v, lo, hi float32) float32 {
-	if v < lo {
+	if math.IsNaN(float64(v)) || v < lo {
 		return lo
 	}
 	if v > hi {
