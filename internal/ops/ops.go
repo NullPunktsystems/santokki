@@ -153,7 +153,7 @@ const (
 	//   [80:84]  width (int32)
 	//   [84:88]  height (int32)
 	//   [88:92]  stride (int32)
-	TypeExternalImageLen    = 92
+	TypeExternalImageLen    = 96
 	TypePaintLen            = 1
 	TypeColorLen            = 1 + 4
 	TypeLinearGradientLen   = 1 + 8*2 + 4*2

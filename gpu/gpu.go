@@ -255,6 +255,7 @@ func decodeExternalImageOp(data []byte, refs []any) imageOpData {
 			IOSurface:    uintptr(bo.Uint64(data[56:])),
 			D3D11Texture: uintptr(bo.Uint64(data[64:])),
 			DXGIHandle:   uintptr(bo.Uint64(data[72:])),
+			GLTexture:    bo.Uint32(data[92:]),
 			Width:        int(int32(bo.Uint32(data[80:]))),
 			Height:       int(int32(bo.Uint32(data[84:]))),
 			Stride:       int(int32(bo.Uint32(data[88:]))),

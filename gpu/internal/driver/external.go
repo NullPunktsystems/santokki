@@ -19,6 +19,7 @@ const (
 	ExternalBackendIOSurface uint8 = 4
 	ExternalBackendD3D11     uint8 = 5
 	ExternalBackendDXGI      uint8 = 6
+	ExternalBackendOpenGL    uint8 = 7
 )
 
 // ExternalTextureFormat mirrors paint.ExternalImageFormat.
@@ -42,6 +43,7 @@ type ExternalTextureDesc struct {
 	IOSurface    uintptr
 	D3D11Texture uintptr
 	DXGIHandle   uintptr
+	GLTexture    uint32
 	Width        int
 	Height       int
 	Stride       int
