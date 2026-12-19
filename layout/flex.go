@@ -75,10 +75,28 @@ func Flexed(weight float32, widget Widget) FlexChild {
 	}
 }
 
+type flexScratch struct {
+	call op.CallOp
+	dims Dimensions
+}
+
 // Layout a list of children. The position of the children are
 // determined by the specified order, but Rigid children are laid out
 // before Flexed children.
 func (f Flex) Layout(gtx Context, children ...FlexChild) Dimensions {
+	// Keep the common <=16-child stack frame compact (half the stack zeroing
+	// of a 32-element array) while spilling larger lists cleanly to heap.
+	var scratchArray [16]flexScratch
+	var scratch []flexScratch
+	if len(children) <= len(scratchArray) {
+		scratch = scratchArray[:len(children)]
+	} else {
+		scratch = make([]flexScratch, len(children))
+	}
+	return f.layoutWithScratch(gtx, children, scratch)
+}
+
+func (f Flex) layoutWithScratch(gtx Context, children []FlexChild, scratch []flexScratch) Dimensions {
 	size := 0
 	cs := gtx.Constraints
 	mainMin, mainMax := f.Axis.mainConstraint(cs)
@@ -93,87 +111,79 @@ func (f Flex) Layout(gtx Context, children ...FlexChild) Dimensions {
 		}
 	}
 	var totalWeight float32
+	hasFlex := false
+	maxCross := crossMin
+	var maxBaseline int
 	cgtx := gtx
-	// Note: previously the scratch space was inside FlexChild.
-	// child.call.Add(gtx.Ops) confused the go escape analysis and caused the
-	// entired children slice to be allocated on the heap, including all widgets
-	// in it. This produced a lot of object allocations. Now the scratch space
-	// is separate from children, and for cases len(children) <= 32, we will
-	// allocate the scratch space on the stack. For cases len(children) > 32,
-	// only the scratch space gets allocated from the heap, during append.
-	type scratchSpace struct {
-		call op.CallOp
-		dims Dimensions
-	}
-	var scratchArray [32]scratchSpace
-	var scratch []scratchSpace
-	if len(children) <= len(scratchArray) {
-		scratch = scratchArray[:len(children)]
-	} else {
-		scratch = make([]scratchSpace, len(children))
-	}
 	// Lay out Rigid children.
 	for i, child := range children {
 		if child.flex {
 			totalWeight += child.weight
+			hasFlex = true
 			continue
 		}
 		macro := op.Record(gtx.Ops)
 		cgtx.Constraints = f.Axis.constraints(0, remaining, crossMin, crossMax)
 		dims := child.widget(cgtx)
 		c := macro.Stop()
-		sz := f.Axis.Convert(dims.Size).X
+		conv := f.Axis.Convert(dims.Size)
+		sz := conv.X
 		size += sz
 		remaining -= sz
 		if remaining < 0 {
 			remaining = 0
 		}
-		scratch[i].call = c
-		scratch[i].dims = dims
-	}
-	if w := f.WeightSum; w != 0 {
-		totalWeight = w
-	}
-	// fraction is the rounding error from a Flex weighting.
-	var fraction float32
-	flexTotal := remaining
-	// Lay out Flexed children.
-	for i, child := range children {
-		if !child.flex {
-			continue
+		if conv.Y > maxCross {
+			maxCross = conv.Y
 		}
-		var flexSize int
-		if remaining > 0 && totalWeight > 0 {
-			// Apply weight and add any leftover fraction from a
-			// previous Flexed.
-			childSize := float32(flexTotal) * child.weight / totalWeight
-			flexSize = int(childSize + fraction + .5)
-			fraction = childSize - float32(flexSize)
-			if flexSize > remaining {
-				flexSize = remaining
-			}
-		}
-		macro := op.Record(gtx.Ops)
-		cgtx.Constraints = f.Axis.constraints(flexSize, flexSize, crossMin, crossMax)
-		dims := child.widget(cgtx)
-		c := macro.Stop()
-		sz := f.Axis.Convert(dims.Size).X
-		size += sz
-		remaining -= sz
-		if remaining < 0 {
-			remaining = 0
-		}
-		scratch[i].call = c
-		scratch[i].dims = dims
-	}
-	maxCross := crossMin
-	var maxBaseline int
-	for _, scratchChild := range scratch {
-		if c := f.Axis.Convert(scratchChild.dims.Size).Y; c > maxCross {
-			maxCross = c
-		}
-		if b := scratchChild.dims.Size.Y - scratchChild.dims.Baseline; b > maxBaseline {
+		if b := dims.Size.Y - dims.Baseline; b > maxBaseline {
 			maxBaseline = b
+		}
+		scratch[i].call = c
+		scratch[i].dims = dims
+	}
+	if hasFlex {
+		if w := f.WeightSum; w != 0 {
+			totalWeight = w
+		}
+		// fraction is the rounding error from a Flex weighting.
+		var fraction float32
+		flexTotal := remaining
+		// Lay out Flexed children.
+		for i, child := range children {
+			if !child.flex {
+				continue
+			}
+			var flexSize int
+			if remaining > 0 && totalWeight > 0 {
+				// Apply weight and add any leftover fraction from a
+				// previous Flexed.
+				childSize := float32(flexTotal) * child.weight / totalWeight
+				flexSize = int(childSize + fraction + .5)
+				fraction = childSize - float32(flexSize)
+				if flexSize > remaining {
+					flexSize = remaining
+				}
+			}
+			macro := op.Record(gtx.Ops)
+			cgtx.Constraints = f.Axis.constraints(flexSize, flexSize, crossMin, crossMax)
+			dims := child.widget(cgtx)
+			c := macro.Stop()
+			conv := f.Axis.Convert(dims.Size)
+			sz := conv.X
+			size += sz
+			remaining -= sz
+			if remaining < 0 {
+				remaining = 0
+			}
+			if conv.Y > maxCross {
+				maxCross = conv.Y
+			}
+			if b := dims.Size.Y - dims.Baseline; b > maxBaseline {
+				maxBaseline = b
+			}
+			scratch[i].call = c
+			scratch[i].dims = dims
 		}
 	}
 	if len(children) > 1 && f.Gap > 0 {
@@ -198,16 +208,16 @@ func (f Flex) Layout(gtx Context, children ...FlexChild) Dimensions {
 	}
 	for i, scratchChild := range scratch {
 		dims := scratchChild.dims
-		b := dims.Size.Y - dims.Baseline
+		conv := f.Axis.Convert(dims.Size)
 		var cross int
 		switch f.Alignment {
 		case End:
-			cross = maxCross - f.Axis.Convert(dims.Size).Y
+			cross = maxCross - conv.Y
 		case Middle:
-			cross = (maxCross - f.Axis.Convert(dims.Size).Y) / 2
+			cross = (maxCross - conv.Y) / 2
 		case Baseline:
 			if f.Axis == Horizontal {
-				cross = maxBaseline - b
+				cross = maxBaseline - (dims.Size.Y - dims.Baseline)
 			}
 		}
 		pt := f.Axis.Convert(image.Pt(mainSize, cross))
@@ -218,7 +228,7 @@ func (f Flex) Layout(gtx Context, children ...FlexChild) Dimensions {
 		} else {
 			scratchChild.call.Add(gtx.Ops)
 		}
-		mainSize += f.Axis.Convert(dims.Size).X
+		mainSize += conv.X
 		if i < len(children)-1 {
 			mainSize += f.Gap
 			switch f.Spacing {
