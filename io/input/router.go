@@ -447,7 +447,7 @@ func (q *Router) processEvent(e event.Event, system bool) {
 	state := q.lastState()
 	switch e := e.(type) {
 	case pointer.Event:
-		pstate, evts := q.pointer.queue.Push(q.handlers, state.pointerState, e)
+		pstate, evts := q.pointer.queue.Push(q.handlers, state.pointerState, e, len(q.changes) <= 1)
 		state.pointerState = pstate
 		q.changeState(e, state, evts)
 	case key.Event:
