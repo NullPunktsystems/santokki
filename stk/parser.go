@@ -38,6 +38,9 @@ const (
 	TagSplitter
 	TagToast
 	TagSlot
+	TagCommandPalette
+	TagDataGrid
+	TagMenu
 )
 
 // SpanStyle represents inline Markdown styling inside text nodes.
@@ -128,19 +131,24 @@ type Node struct {
 	Ratio       float32
 	Placeholder string
 	Items       []string
+	Columns     []string
+	RowsKey     string
 
 	// Pre-compiled text spans (for text/h1..h3/button/badge/toast).
 	Spans []TextSpan
 
 	// Pre-allocated widget state slot indices (-1 if unused).
-	ClickIdx  int32
-	BoolIdx   int32
-	FloatIdx  int32
-	EditorIdx int32
-	ListIdx   int32
-	SplitIdx  int32
-	GlassIdx  int32
-	TabStart  int32
+	ClickIdx   int32
+	BoolIdx    int32
+	FloatIdx   int32
+	EditorIdx  int32
+	ListIdx    int32
+	SplitIdx   int32
+	GlassIdx   int32
+	TabStart   int32
+	PaletteIdx int32
+	GridIdx    int32
+	MenuIdx    int32
 }
 
 // Parse parses a .stk segmented document into a pre-compiled zero-alloc View.
@@ -430,6 +438,12 @@ func tagKindFromName(name string) (TagKind, bool) {
 		return TagToast, true
 	case "slot":
 		return TagSlot, true
+	case "commandpalette", "palette":
+		return TagCommandPalette, true
+	case "datagrid", "grid":
+		return TagDataGrid, true
+	case "menu", "contextmenu":
+		return TagMenu, true
 	default:
 		return TagRoot, false
 	}
@@ -518,6 +532,9 @@ func (v *View) parseUISection(src string) error {
 				SplitIdx:    -1,
 				GlassIdx:    -1,
 				TabStart:    -1,
+				PaletteIdx:  -1,
+				GridIdx:     -1,
+				MenuIdx:     -1,
 			}
 			parseAttrs(attrStr, &node, v.styles)
 
@@ -561,7 +578,7 @@ func (v *View) parseUISection(src string) error {
 
 func isVoidTag(k TagKind) bool {
 	switch k {
-	case TagDivider, TagSpacer, TagSlot, TagSlider, TagInput, TagToggle, TagTabs:
+	case TagDivider, TagSpacer, TagSlot, TagSlider, TagInput, TagToggle, TagTabs, TagCommandPalette, TagDataGrid, TagMenu:
 		return true
 	default:
 		return false
@@ -733,7 +750,7 @@ func parseAttrs(s string, node *Node, styles map[string]StyleRule) {
 			node.BindKey = strings.TrimSpace(val)
 		case "on:click":
 			node.OnClick = strings.TrimSpace(val)
-		case "on:change":
+		case "on:change", "on:select":
 			node.OnChange = strings.TrimSpace(val)
 		case "name":
 			node.SlotName = strings.TrimSpace(val)
@@ -763,6 +780,16 @@ func parseAttrs(s string, node *Node, styles map[string]StyleRule) {
 					node.Items = append(node.Items, it)
 				}
 			}
+		case "columns":
+			rawCols := strings.Split(val, ",")
+			node.Columns = make([]string, 0, len(rawCols))
+			for _, col := range rawCols {
+				if col = strings.TrimSpace(col); col != "" {
+					node.Columns = append(node.Columns, col)
+				}
+			}
+		case "rows":
+			node.RowsKey = strings.TrimSpace(val)
 		case "axis":
 			node.Vertical = strings.EqualFold(val, "vertical")
 		}

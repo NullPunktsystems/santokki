@@ -262,6 +262,43 @@ func TestExampleGlassShowcaseFile(t *testing.T) {
 	}
 }
 
+func TestNativeWidgetsCommandPaletteDataGridMenu(t *testing.T) {
+	t.Parallel()
+
+	src := `--- data
+paletteOpen: true
+menuOpen: true
+selectedRow: 1
+---
+--- ui
+<vstack gap="8">
+  <datagrid columns="Name, Value, Unit" rows="rows" bind="selectedRow" />
+  <commandpalette bind="paletteOpen" items="Open File, Save Blueprint, Toggle Glass" on:select="runCmd" />
+  <menu bind="menuOpen" items="Cut, Copy, ---, Paste" on:click="menuAct" />
+</vstack>
+---
+`
+	v, err := stk.Parse(src)
+	if err != nil {
+		t.Fatalf("Parse failed: %v", err)
+	}
+	schema := v.Schema()
+	if len(schema.Actions) != 2 {
+		t.Fatalf("expected 2 actions (menuAct, runCmd), got %v", schema.Actions)
+	}
+	state := v.Defaults()
+	state["rows"] = [][]string{
+		{"Lift", "12.4", "kN"},
+		{"Drag", "1.1", "kN"},
+	}
+	var ops op.Ops
+	gtx := layout.Context{Ops: &ops, Constraints: layout.Exact(image.Pt(960, 640))}
+	dims := v.Layout(gtx, newTestTheme(), state, nil, nil)
+	if dims.Size.X <= 0 || dims.Size.Y <= 0 {
+		t.Fatalf("unexpected dims: %v", dims.Size)
+	}
+}
+
 func FuzzParse(f *testing.F) {
 	f.Add(inspectorSTK)
 	f.Add("--- ui\n<glass style=\"obsidian\"><text>**hi** `{{x}}`</text></glass>\n---")

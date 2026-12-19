@@ -5,12 +5,17 @@ package stk
 import (
 	"image"
 	"image/color"
+	"sort"
 
 	"github.com/NullPunktsystems/santokki/layout"
 	"github.com/NullPunktsystems/santokki/liquidglass"
 	"github.com/NullPunktsystems/santokki/op"
 	"github.com/NullPunktsystems/santokki/op/paint"
+	"github.com/NullPunktsystems/santokki/unit"
 	"github.com/NullPunktsystems/santokki/widget"
+	"github.com/NullPunktsystems/santokki/widget/commandpalette"
+	"github.com/NullPunktsystems/santokki/widget/datagrid"
+	"github.com/NullPunktsystems/santokki/widget/menu"
 	"github.com/NullPunktsystems/santokki/widget/splitter"
 )
 
@@ -26,9 +31,14 @@ type View struct {
 	bools   []widget.Bool
 	floats  []widget.Float
 	editors []widget.Editor
-	lists   []widget.List
-	splits  []*splitter.Split
-	glasses []paint.LiquidGlassOp
+	lists       []widget.List
+	splits      []*splitter.Split
+	glasses     []paint.LiquidGlassOp
+	palettes    []*commandpalette.Palette
+	paletteCmds [][]commandpalette.Command
+	grids       []*datagrid.Grid
+	menus       []*menu.Menu
+	menuItems   [][]menu.Item
 
 	// Reusable per-frame scratch buffers (0 allocs steady-state).
 	scratch     []byte
@@ -43,6 +53,71 @@ func (v *View) Defaults() State {
 		out[k] = val
 	}
 	return out
+}
+
+// ViewSchema describes the typed data keys, actions, bindings, and slots
+// referenced by a compiled .stk View. Used by cmd/stk-gen for code generation.
+type ViewSchema struct {
+	Defaults State
+	Actions  []string
+	Bindings []string
+	Slots    []string
+}
+
+// Schema inspects the compiled node arena and returns sorted unique action
+// names, bind/row keys, slot names, and default data values.
+func (v *View) Schema() ViewSchema {
+	if v == nil {
+		return ViewSchema{}
+	}
+	actSet := make(map[string]struct{})
+	bindSet := make(map[string]struct{})
+	slotSet := make(map[string]struct{})
+	for i := range v.nodes {
+		n := &v.nodes[i]
+		if n.OnClick != "" {
+			actSet[n.OnClick] = struct{}{}
+		}
+		if n.OnChange != "" {
+			actSet[n.OnChange] = struct{}{}
+		}
+		if n.BindKey != "" {
+			bindSet[n.BindKey] = struct{}{}
+		}
+		if n.RowsKey != "" {
+			bindSet[n.RowsKey] = struct{}{}
+		}
+		if n.ForListKey != "" {
+			bindSet[n.ForListKey] = struct{}{}
+		}
+		if n.IfExpr != "" {
+			bindSet[n.IfExpr] = struct{}{}
+		}
+		if n.Kind == TagSlot && n.SlotName != "" {
+			slotSet[n.SlotName] = struct{}{}
+		}
+		for _, sp := range n.Spans {
+			for _, pt := range sp.Parts {
+				if pt.IsVar && pt.Text != "" {
+					bindSet[pt.Text] = struct{}{}
+				}
+			}
+		}
+	}
+	toSorted := func(m map[string]struct{}) []string {
+		out := make([]string, 0, len(m))
+		for k := range m {
+			out = append(out, k)
+		}
+		sort.Strings(out)
+		return out
+	}
+	return ViewSchema{
+		Defaults: v.Defaults(),
+		Actions:  toSorted(actSet),
+		Bindings: toSorted(bindSet),
+		Slots:    toSorted(slotSet),
+	}
 }
 
 // NodeCount returns the total number of compiled UI nodes in the flat arena.
@@ -106,6 +181,41 @@ func (v *View) allocateWidgetPool() {
 			}
 			p := liquidglass.ParamsForStyle(style, true, 0.25, rad)
 			v.glasses = append(v.glasses, paint.NewLiquidGlassOp(image.Point{}, image.Pt(1, 1), p))
+		case TagCommandPalette:
+			n.PaletteIdx = int32(len(v.palettes))
+			pal := commandpalette.New()
+			if n.HasGlass {
+				pal.GlassStyle = n.GlassStyle
+			}
+			v.palettes = append(v.palettes, pal)
+			cmds := make([]commandpalette.Command, len(n.Items))
+			for j, label := range n.Items {
+				cmds[j] = commandpalette.Command{ID: label, Title: label}
+			}
+			v.paletteCmds = append(v.paletteCmds, cmds)
+		case TagDataGrid:
+			n.GridIdx = int32(len(v.grids))
+			cols := make([]datagrid.Column, len(n.Columns))
+			for j, col := range n.Columns {
+				cols[j] = datagrid.Column{ID: col, Title: col, Width: unit.Dp(120), Sortable: true}
+			}
+			v.grids = append(v.grids, datagrid.New(cols, 0))
+		case TagMenu:
+			n.MenuIdx = int32(len(v.menus))
+			m := menu.New()
+			if n.HasGlass {
+				m.GlassStyle = n.GlassStyle
+			}
+			v.menus = append(v.menus, m)
+			items := make([]menu.Item, len(n.Items))
+			for j, label := range n.Items {
+				if label == "---" || label == "-" {
+					items[j] = menu.Item{Separator: true}
+				} else {
+					items[j] = menu.Item{ID: label, Label: label}
+				}
+			}
+			v.menuItems = append(v.menuItems, items)
 		}
 	}
 	v.childMacros = make([]op.CallOp, 0, 16)

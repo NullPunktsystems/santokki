@@ -13,7 +13,10 @@ import (
 	"github.com/NullPunktsystems/santokki/op/paint"
 	"github.com/NullPunktsystems/santokki/unit"
 	"github.com/NullPunktsystems/santokki/widget"
+	"github.com/NullPunktsystems/santokki/widget/commandpalette"
+	"github.com/NullPunktsystems/santokki/widget/datagrid"
 	"github.com/NullPunktsystems/santokki/widget/material"
+	"github.com/NullPunktsystems/santokki/widget/menu"
 )
 
 // Layout renders the compiled .stk View into gtx using th, state, actions, and slots.
@@ -91,6 +94,12 @@ func (v *View) layoutNode(gtx layout.Context, th *material.Theme, state State, a
 		return v.layoutSplitter(gtx, th, state, actions, slots, n, loopVar, loopVal)
 	case TagToast:
 		return v.layoutToast(gtx, th, state, n, loopVar, loopVal)
+	case TagCommandPalette:
+		return v.layoutCommandPalette(gtx, th, state, actions, n)
+	case TagDataGrid:
+		return v.layoutDataGrid(gtx, th, state, actions, n)
+	case TagMenu:
+		return v.layoutMenu(gtx, th, state, actions, n)
 	case TagSlot:
 		if slots != nil {
 			if w, ok := slots[n.SlotName]; ok && w != nil {
@@ -885,4 +894,133 @@ func (v *View) layoutToast(gtx layout.Context, th *material.Theme, state State, 
 	tCall.Add(gtx.Ops)
 	off.Pop()
 	return layout.Dimensions{Size: sz}
+}
+
+func (v *View) layoutCommandPalette(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node) layout.Dimensions {
+	if n.PaletteIdx < 0 || int(n.PaletteIdx) >= len(v.palettes) {
+		return layout.Dimensions{}
+	}
+	pal := v.palettes[n.PaletteIdx]
+	cmds := v.paletteCmds[n.PaletteIdx]
+	if n.BindKey != "" {
+		if raw, ok := v.lookup(state, "", nil, n.BindKey); ok {
+			if b, isBool := raw.(bool); isBool {
+				pal.Open = b
+			}
+		}
+	}
+	if chosen, ok := pal.Update(gtx, cmds); ok {
+		if state != nil && n.BindKey != "" {
+			state[n.BindKey] = false
+		}
+		handler := n.OnChange
+		if handler == "" {
+			handler = n.OnClick
+		}
+		if handler != "" && actions != nil {
+			if fn, exists := actions[handler]; exists && fn != nil {
+				fn(Event{Action: handler, Bind: n.BindKey, Value: chosen.ID})
+			}
+		}
+	}
+	if !pal.Open {
+		return layout.Dimensions{}
+	}
+	headerText := n.Placeholder
+	if headerText == "" {
+		headerText = "Type a command..."
+	}
+	return pal.Layout(gtx, cmds,
+		func(hgtx layout.Context) layout.Dimensions {
+			return drawTextRun(hgtx, th, headerText, font.Font{Typeface: th.Face, Weight: font.Medium}, th.TextSize, th.Palette.Fg)
+		},
+		func(rgtx layout.Context, cmd commandpalette.Command, selected bool) layout.Dimensions {
+			col := th.Palette.Fg
+			if selected {
+				col = th.Palette.ContrastBg
+			}
+			return drawTextRun(rgtx, th, cmd.Title, font.Font{Typeface: th.Face}, th.TextSize, col)
+		},
+	)
+}
+
+func (v *View) layoutDataGrid(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node) layout.Dimensions {
+	if n.GridIdx < 0 || int(n.GridIdx) >= len(v.grids) {
+		return layout.Dimensions{}
+	}
+	grid := v.grids[n.GridIdx]
+	var rowData [][]string
+	if n.RowsKey != "" {
+		if raw, ok := v.lookup(state, "", nil, n.RowsKey); ok {
+			switch r := raw.(type) {
+			case [][]string:
+				rowData = r
+				grid.RowCount = len(r)
+			case []string:
+				grid.RowCount = len(r)
+			}
+		}
+	}
+	if n.BindKey != "" {
+		if raw, ok := v.lookup(state, "", nil, n.BindKey); ok {
+			if idx, ok := raw.(int); ok {
+				grid.SelectedRow = idx
+			}
+		}
+	}
+	return grid.Layout(gtx,
+		func(cgtx layout.Context, col int, c datagrid.Column, dir datagrid.SortDir) layout.Dimensions {
+			return drawTextRun(cgtx, th, c.Title, font.Font{Typeface: th.Face, Weight: font.Bold}, th.TextSize, th.Palette.Fg)
+		},
+		func(cgtx layout.Context, row, col int, selected bool) layout.Dimensions {
+			cell := ""
+			if row >= 0 && row < len(rowData) && col >= 0 && col < len(rowData[row]) {
+				cell = rowData[row][col]
+			}
+			colFg := th.Palette.Fg
+			if selected {
+				colFg = th.Palette.ContrastBg
+			}
+			return drawTextRun(cgtx, th, cell, font.Font{Typeface: th.Face}, th.TextSize, colFg)
+		},
+	)
+}
+
+func (v *View) layoutMenu(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node) layout.Dimensions {
+	if n.MenuIdx < 0 || int(n.MenuIdx) >= len(v.menus) {
+		return layout.Dimensions{}
+	}
+	m := v.menus[n.MenuIdx]
+	items := v.menuItems[n.MenuIdx]
+	if n.BindKey != "" {
+		if raw, ok := v.lookup(state, "", nil, n.BindKey); ok {
+			if b, isBool := raw.(bool); isBool {
+				m.Open = b
+			}
+		}
+	}
+	if chosen, ok := m.Update(gtx, items); ok {
+		if state != nil && n.BindKey != "" {
+			state[n.BindKey] = false
+		}
+		handler := n.OnClick
+		if handler == "" {
+			handler = n.OnChange
+		}
+		if handler != "" && actions != nil {
+			if fn, exists := actions[handler]; exists && fn != nil {
+				fn(Event{Action: handler, Bind: n.BindKey, Value: chosen.ID})
+			}
+		}
+	}
+	if !m.Open {
+		return layout.Dimensions{}
+	}
+	return m.Layout(gtx, items, func(rgtx layout.Context, item menu.Item, selected bool, hasSubmenu bool) layout.Dimensions {
+		col := th.Palette.Fg
+		if selected {
+			col = th.Palette.ContrastBg
+		}
+		return drawTextRun(rgtx, th, item.Label, font.Font{Typeface: th.Face}, th.TextSize, col)
+	})
 }
