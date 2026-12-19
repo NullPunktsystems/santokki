@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"sync"
+	"sync/atomic"
 
 	"github.com/NullPunktsystems/santokki/op"
 	"github.com/NullPunktsystems/santokki/op/paint"
@@ -29,7 +30,7 @@ type extRegSlot struct {
 	id            ExternalTextureID
 	op            paint.ExternalImageOp
 	generation    uint64
-	lastUsedFence uint64
+	lastUsedFence atomic.Uint64
 	retired       bool
 }
 
@@ -87,7 +88,7 @@ func (r *ExternalTextureRegistry) Register(id ExternalTextureID, handle paint.Ex
 	}
 	if slot, exists := r.entries[id]; exists {
 		prevHandle := slot.op.Handle
-		prevFence := slot.lastUsedFence
+		prevFence := slot.lastUsedFence.Load()
 		slot.generation++
 		handle.Generation = slot.generation
 		slot.op.SetHandle(handle, fallback)
@@ -138,7 +139,7 @@ func (r *ExternalTextureRegistry) Update(id ExternalTextureID, handle paint.Exte
 		return 0, fmt.Errorf("gpu: external texture %d is not registered", id)
 	}
 	prevHandle := slot.op.Handle
-	prevFence := slot.lastUsedFence
+	prevFence := slot.lastUsedFence.Load()
 	slot.generation++
 	handle.Generation = slot.generation
 	slot.op.SetHandle(handle, fallback)
@@ -175,7 +176,8 @@ func (r *ExternalTextureRegistry) BeginFrame(frameFence uint64) {
 }
 
 // Record encodes the zero-copy ExternalImageOp for id into o with 0 heap
-// allocations and pins the texture to the current GPU frame fence.
+// allocations and atomically pins the texture to the current GPU frame fence
+// while holding the read lock (eliminating TOCTOU with concurrent Retire/Update).
 func (r *ExternalTextureRegistry) Record(id ExternalTextureID, o *op.Ops) bool {
 	if o == nil {
 		return false
@@ -188,16 +190,13 @@ func (r *ExternalTextureRegistry) Record(id ExternalTextureID, o *op.Ops) bool {
 	}
 	extOp := slot.op
 	curFence := r.currentFence
-	needsFenceBump := curFence > slot.lastUsedFence
-	r.mu.RUnlock()
-
-	if needsFenceBump {
-		r.mu.Lock()
-		if s2, ok2 := r.entries[id]; ok2 && curFence > s2.lastUsedFence {
-			s2.lastUsedFence = curFence
+	for {
+		prev := slot.lastUsedFence.Load()
+		if curFence <= prev || slot.lastUsedFence.CompareAndSwap(prev, curFence) {
+			break
 		}
-		r.mu.Unlock()
 	}
+	r.mu.RUnlock()
 
 	extOp.Add(o)
 	return true
@@ -213,7 +212,7 @@ func (r *ExternalTextureRegistry) Retire(id ExternalTextureID) bool {
 		return false
 	}
 	h := slot.op.Handle
-	fence := slot.lastUsedFence
+	fence := slot.lastUsedFence.Load()
 	delete(r.entries, id)
 
 	var immediate bool
@@ -278,7 +277,7 @@ func (r *ExternalTextureRegistry) Lookup(id ExternalTextureID) (ExternalTextureE
 		ID:            slot.id,
 		Handle:        slot.op.Handle,
 		Generation:    slot.generation,
-		LastUsedFence: slot.lastUsedFence,
+		LastUsedFence: slot.lastUsedFence.Load(),
 		Retired:       slot.retired,
 		HasFallback:   slot.op.Fallback != nil,
 	}

@@ -131,6 +131,59 @@ func TestExternalTextureRegistryConcurrentRaceAndZeroAllocs(t *testing.T) {
 	reg.ReleaseAll()
 }
 
+func TestExternalTextureRegistryNoEarlyReleaseOnConcurrentRecordRetire(t *testing.T) {
+	t.Parallel()
+
+	// Regression test for TOCTOU between Record() and Retire()/SignalFence():
+	// if Record() observes frameFence F and returns true, onRelease MUST NOT
+	// fire while completedFence < F.
+	for iter := range 200 {
+		fence := uint64(iter + 2)
+		var releasedEarly atomic.Bool
+		var completedFence atomic.Uint64
+		completedFence.Store(fence - 1)
+
+		reg := NewExternalTextureRegistry(func(id ExternalTextureID, h paint.ExternalImageHandle) {
+			if completedFence.Load() < fence {
+				releasedEarly.Store(true)
+			}
+		})
+		h := paint.ExternalImageHandle{
+			Backend: paint.ExternalBackendVulkan,
+			VkImage: uint64(0x5000 + iter),
+			Size:    image.Pt(1920, 1080),
+		}
+		if _, err := reg.Register(1, h, nil); err != nil {
+			t.Fatalf("Register: %v", err)
+		}
+		reg.SignalFence(fence - 1)
+		reg.BeginFrame(fence)
+
+		var recorded atomic.Bool
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			var o op.Ops
+			if reg.Record(1, &o) {
+				recorded.Store(true)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			reg.Retire(1)
+			reg.SignalFence(fence - 1)
+		}()
+		wg.Wait()
+
+		if recorded.Load() && releasedEarly.Load() {
+			t.Fatalf("iter %d: TOCTOU early release while fence %d was in flight", iter, fence)
+		}
+		completedFence.Store(fence)
+		reg.SignalFence(fence)
+	}
+}
+
 func BenchmarkExternalImageOpRecord1080p(b *testing.B) {
 	reg := NewExternalTextureRegistry(nil)
 	h := paint.ExternalImageHandle{
