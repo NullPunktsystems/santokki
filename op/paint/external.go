@@ -41,6 +41,8 @@ const (
 	ExternalBackendD3D11
 	// ExternalBackendDXGI wraps a non-owning Windows DXGI shared HANDLE.
 	ExternalBackendDXGI
+	// ExternalBackendOpenGL wraps a non-owning OpenGL / OpenGL ES GLuint texture name.
+	ExternalBackendOpenGL
 )
 
 // ExternalImageHandle describes a zero-copy GPU texture owned by an external
@@ -67,6 +69,9 @@ type ExternalImageHandle struct {
 	// Windows D3D11 / DXGI handles.
 	D3D11Texture uintptr
 	DXGIHandle   uintptr
+
+	// OpenGL / OpenGL ES texture name (GLuint).
+	GLTexture uint32
 
 	// Dimensions, row stride (optional, 0 = tightly packed), pixel format,
 	// and monotonic content/handle generation.
@@ -95,6 +100,8 @@ func (h ExternalImageHandle) Valid() bool {
 		return h.D3D11Texture != 0
 	case ExternalBackendDXGI:
 		return h.DXGIHandle != 0
+	case ExternalBackendOpenGL:
+		return h.GLTexture != 0
 	default:
 		return false
 	}
@@ -160,7 +167,8 @@ func (e ExternalImageOp) Add(o *op.Ops) {
 		// Derive a stable non-zero identity if the caller used a struct literal
 		// without NewExternalImageOp.
 		id = e.Handle.VkImage ^ uint64(e.Handle.MTLTexture) ^ uint64(e.Handle.IOSurface) ^
-			uint64(e.Handle.D3D11Texture) ^ uint64(e.Handle.DXGIHandle) ^ (uint64(uint32(e.Handle.DMABUFFD+1)) << 32)
+			uint64(e.Handle.D3D11Texture) ^ uint64(e.Handle.DXGIHandle) ^
+			(uint64(uint32(e.Handle.DMABUFFD+1)) << 32) ^ uint64(e.Handle.GLTexture)
 		if id == 0 {
 			id = nextImageHandle.Add(1)
 		}
@@ -189,4 +197,5 @@ func (e ExternalImageOp) Add(o *op.Ops) {
 	bo.PutUint32(data[80:], uint32(sz.X))
 	bo.PutUint32(data[84:], uint32(sz.Y))
 	bo.PutUint32(data[88:], uint32(e.Handle.Stride))
+	bo.PutUint32(data[92:], e.Handle.GLTexture)
 }
