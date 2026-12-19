@@ -206,10 +206,15 @@ func downsampleQuarterSubrectRows(c *blurRowCfg, dy0, dy1 int) {
 		if fullQuads > 0 {
 			p0 := unsafe.Pointer(&spix[src.PixOffset(sx0, y0)])
 			p2 := unsafe.Pointer(&spix[src.PixOffset(sx0, y2)])
-			if useAVX2 && fullQuads >= 8 {
-				nVec := fullQuads &^ 7
-				downsampleQuarterAVX2((*byte)(unsafe.Pointer(&d32[0])), (*byte)(p0), (*byte)(p2), nVec)
+			if useAVX512 && fullQuads >= 16 {
+				nVec := fullQuads &^ 15
+				downsampleQuarterAVX512((*byte)(unsafe.Pointer(&d32[0])), (*byte)(p0), (*byte)(p2), nVec)
 				dx = nVec
+			}
+			if useAVX2 && fullQuads-dx >= 8 {
+				nVec := (fullQuads - dx) &^ 7
+				downsampleQuarterAVX2((*byte)(unsafe.Pointer(&d32[dx])), (*byte)(unsafe.Add(p0, uintptr(dx)*16)), (*byte)(unsafe.Add(p2, uintptr(dx)*16)), nVec)
+				dx += nVec
 			}
 			for ; dx < fullQuads; dx++ {
 				off := uintptr(dx * 16)
@@ -357,10 +362,15 @@ func downsampleHalfSubrectRows(c *blurRowCfg, dy0, dy1 int) {
 			p1 := unsafe.Pointer(&spix[src.PixOffset(sx0, y1)])
 			pD := unsafe.Pointer(&d32[0])
 			dx := 0
-			if useAVX2 && fullPairs >= 8 {
-				nVec := fullPairs &^ 7
-				downsampleHalfAVX2((*byte)(pD), (*byte)(p0), (*byte)(p1), nVec)
+			if useAVX512 && fullPairs >= 16 {
+				nVec := fullPairs &^ 15
+				downsampleHalfAVX512((*byte)(pD), (*byte)(p0), (*byte)(p1), nVec)
 				dx = nVec
+			}
+			if useAVX2 && fullPairs-dx >= 8 {
+				nVec := (fullPairs - dx) &^ 7
+				downsampleHalfAVX2((*byte)(unsafe.Add(pD, uintptr(dx)*4)), (*byte)(unsafe.Add(p0, uintptr(dx)*8)), (*byte)(unsafe.Add(p1, uintptr(dx)*8)), nVec)
+				dx += nVec
 			}
 			for ; dx < fullPairs; dx++ {
 				off := uintptr(dx) * 8
@@ -421,6 +431,20 @@ func kawasePassU32Rows(c *blurRowCfg, y0, y1 int) {
 			pP := unsafe.Pointer(&rP[0])
 			pD := unsafe.Pointer(&d32[0])
 			x := leftEnd
+			if useAVX512 && rightStart-x >= 16 {
+				nVec := (rightStart - x) &^ 15
+				off := uintptr(x) * 4
+				kawaseRowAVX512(
+					(*byte)(unsafe.Add(pD, off)),
+					(*byte)(unsafe.Add(pC, off)),
+					(*byte)(unsafe.Add(pM, off-offBytes)),
+					(*byte)(unsafe.Add(pM, off+offBytes)),
+					(*byte)(unsafe.Add(pP, off-offBytes)),
+					(*byte)(unsafe.Add(pP, off+offBytes)),
+					nVec,
+				)
+				x += nVec
+			}
 			if useAVX2 && rightStart-x >= 8 {
 				nVec := (rightStart - x) &^ 7
 				off := uintptr(x) * 4

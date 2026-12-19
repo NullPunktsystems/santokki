@@ -6,6 +6,7 @@ import (
 	"image"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 )
 
@@ -455,10 +456,31 @@ func shadeBevelSample(r, g, bl int32, x, y int, bs *bevelSample, hasVib bool, vi
 	return uint32(r) | (uint32(g) << 8) | (uint32(bl) << 16) | (cov << 24)
 }
 
+type bevelShadeParams struct {
+	yHash      uint32
+	x0         uint32
+	vib256     int32
+	hasVib     int32
+	ta         int32
+	ia         int32
+	tR         int32
+	tG         int32
+	tB         int32
+	cm         int32
+	hasCaustic int32
+	rimAmb     int32
+	rimAdapt   int32
+	hasRim     int32
+	cov        int32
+	_          int32
+	lumaLUT    *int32
+}
+
 // renderHBevelSpan renders a compressed straight horizontal bevel span [x0, x1)
 // whose optics (offRX==offGX==offBX==0, offRY, offGY, offBY, rim, caustic, cov, tint)
-// are constant across the entire span. Hoists all Y-row lookups once per row and
-// steps 4 full-res pixels per quarter-res texel pair when inBounds && isQuarter.
+// are constant across the entire span. Hoists all row-constant optics and Y-row
+// lookups once per row, writes raw RGB into L1-hot dst, and shades 16 pixels/iter
+// in AVX-512F ZMM when available.
 func renderHBevelSpan(c *renderRowCfg, y, x0, x1 int, bs *bevelSample, dBase unsafe.Pointer) {
 	bPixBase := unsafe.Pointer(&c.bPix[0])
 	bStride := c.bStride
@@ -468,157 +490,234 @@ func renderHBevelSpan(c *renderRowCfg, y, x0, x1 int, bs *bevelSample, dBase uns
 	vib256 := c.vib256
 	tintBaseR, tintBaseG, tintBaseB := c.tintBaseR, c.tintBaseG, c.tintBaseB
 
-	applyOptics := func(r, g, bl int32, x int) uint32 {
-		return shadeBevelSample(r, g, bl, x, y, bs, hasVib, vib256, tintBaseR, tintBaseG, tintBaseB)
-	}
+	// Step 1: Sample raw RGB into L1-hot dst[x0:x1] when AVX-512 shading can run in-place.
+	spanLen := x1 - x0
+	if useAVX512 && spanLen >= 16 && c.bevelInBounds {
+		if c.isQuarterSample {
+			baseY16 := (oyInt + y) << 2
+			if bs.hasDisp == 0 {
+				fy := baseY16 + int(bs.offGY)
+				wy := int32(fy & 15)
+				invWY := 16 - wy
+				row0 := unsafe.Add(bPixBase, uintptr((fy>>4)*bStride))
+				row1 := unsafe.Add(row0, strideU)
+				x := x0
+				for x < x1 && ((oxInt+x)&3) != 0 {
+					fx := (oxInt + x) << 2
+					wx := int32(fx & 15)
+					invWX := 16 - wx
+					off := uintptr((fx >> 4) * 4)
+					p00 := *(*uint32)(unsafe.Add(row0, off))
+					p10 := *(*uint32)(unsafe.Add(row0, off+4))
+					p01 := *(*uint32)(unsafe.Add(row1, off))
+					p11 := *(*uint32)(unsafe.Add(row1, off+4))
+					w00 := uint32(invWX * invWY)
+					w10 := uint32(wx * invWY)
+					w01 := uint32(invWX * wy)
+					w11 := uint32(wx * wy)
+					rb := (p00&0x00FF00FF)*w00 + (p10&0x00FF00FF)*w10 + (p01&0x00FF00FF)*w01 + (p11&0x00FF00FF)*w11 + 0x00800080
+					r := (rb >> 8) & 0xFF
+					bl := (rb >> 24) & 0xFF
+					g := (((p00>>8)&0xFF)*w00 + ((p10>>8)&0xFF)*w10 + ((p01>>8)&0xFF)*w01 + ((p11>>8)&0xFF)*w11 + 128) >> 8
+					*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = r | (g << 8) | (bl << 16)
+					x++
+				}
+				if x+4 <= x1 {
+					qx := (oxInt + x) >> 2
+					p0 := *(*uint32)(unsafe.Add(row0, uintptr(qx*4)))
+					p1 := *(*uint32)(unsafe.Add(row1, uintptr(qx*4)))
+					vR0 := int32(p0&0xFF)*invWY + int32(p1&0xFF)*wy
+					vG0 := int32((p0>>8)&0xFF)*invWY + int32((p1>>8)&0xFF)*wy
+					vB0 := int32((p0>>16)&0xFF)*invWY + int32((p1>>16)&0xFF)*wy
+					for ; x+4 <= x1; x += 4 {
+						qx++
+						p0 = *(*uint32)(unsafe.Add(row0, uintptr(qx*4)))
+						p1 = *(*uint32)(unsafe.Add(row1, uintptr(qx*4)))
+						vR1 := int32(p0&0xFF)*invWY + int32(p1&0xFF)*wy
+						vG1 := int32((p0>>8)&0xFF)*invWY + int32((p1>>8)&0xFF)*wy
+						vB1 := int32((p0>>16)&0xFF)*invWY + int32((p1>>16)&0xFF)*wy
+						*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = uint32((vR0*16+128)>>8) | (uint32((vG0*16+128)>>8) << 8) | (uint32((vB0*16+128)>>8) << 16)
+						*(*uint32)(unsafe.Add(dBase, uintptr(x+1)*4)) = uint32((vR0*12+vR1*4+128)>>8) | (uint32((vG0*12+vG1*4+128)>>8) << 8) | (uint32((vB0*12+vB1*4+128)>>8) << 16)
+						*(*uint32)(unsafe.Add(dBase, uintptr(x+2)*4)) = uint32((vR0*8+vR1*8+128)>>8) | (uint32((vG0*8+vG1*8+128)>>8) << 8) | (uint32((vB0*8+vB1*8+128)>>8) << 16)
+						*(*uint32)(unsafe.Add(dBase, uintptr(x+3)*4)) = uint32((vR0*4+vR1*12+128)>>8) | (uint32((vG0*4+vG1*12+128)>>8) << 8) | (uint32((vB0*4+vB1*12+128)>>8) << 16)
+						vR0, vG0, vB0 = vR1, vG1, vB1
+					}
+				}
+				for ; x < x1; x++ {
+					fx := (oxInt + x) << 2
+					wx := int32(fx & 15)
+					invWX := 16 - wx
+					off := uintptr((fx >> 4) * 4)
+					p00 := *(*uint32)(unsafe.Add(row0, off))
+					p10 := *(*uint32)(unsafe.Add(row0, off+4))
+					p01 := *(*uint32)(unsafe.Add(row1, off))
+					p11 := *(*uint32)(unsafe.Add(row1, off+4))
+					w00 := uint32(invWX * invWY)
+					w10 := uint32(wx * invWY)
+					w01 := uint32(invWX * wy)
+					w11 := uint32(wx * wy)
+					rb := (p00&0x00FF00FF)*w00 + (p10&0x00FF00FF)*w10 + (p01&0x00FF00FF)*w01 + (p11&0x00FF00FF)*w11 + 0x00800080
+					r := (rb >> 8) & 0xFF
+					bl := (rb >> 24) & 0xFF
+					g := (((p00>>8)&0xFF)*w00 + ((p10>>8)&0xFF)*w10 + ((p01>>8)&0xFF)*w01 + ((p11>>8)&0xFF)*w11 + 128) >> 8
+					*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = r | (g << 8) | (bl << 16)
+				}
+			} else {
+				fyR := baseY16 + int(bs.offRY)
+				wyR := int32(fyR & 15)
+				invWYR := 16 - wyR
+				rRow0 := unsafe.Add(bPixBase, uintptr((fyR>>4)*bStride))
+				rRow1 := unsafe.Add(rRow0, strideU)
 
-	if c.bevelInBounds && c.isQuarterSample {
-		baseY16 := (oyInt + y) << 2
-		if bs.hasDisp == 0 {
-			fy := baseY16 + int(bs.offGY)
-			wy := int32(fy & 15)
-			invWY := 16 - wy
-			row0 := unsafe.Add(bPixBase, uintptr((fy>>4)*bStride))
-			row1 := unsafe.Add(row0, strideU)
+				fyG := baseY16 + int(bs.offGY)
+				wyG := int32(fyG & 15)
+				invWYG := 16 - wyG
+				gRow0 := unsafe.Add(bPixBase, uintptr((fyG>>4)*bStride+1))
+				gRow1 := unsafe.Add(gRow0, strideU)
 
-			x := x0
-			// Scalar prefix to align (oxInt+x) to multiple of 4.
-			for x < x1 && ((oxInt+x)&3) != 0 {
-				fx := (oxInt + x) << 2
-				wx := int32(fx & 15)
-				invWX := 16 - wx
-				off := uintptr((fx >> 4) * 4)
-				p00 := *(*uint32)(unsafe.Add(row0, off))
-				p10 := *(*uint32)(unsafe.Add(row0, off+4))
-				p01 := *(*uint32)(unsafe.Add(row1, off))
-				p11 := *(*uint32)(unsafe.Add(row1, off+4))
-				w00 := uint32(invWX * invWY)
-				w10 := uint32(wx * invWY)
-				w01 := uint32(invWX * wy)
-				w11 := uint32(wx * wy)
-				rb := (p00&0x00FF00FF)*w00 + (p10&0x00FF00FF)*w10 + (p01&0x00FF00FF)*w01 + (p11&0x00FF00FF)*w11 + 0x00800080
-				r := int32((rb >> 8) & 0xFF)
-				bl := int32((rb >> 24) & 0xFF)
-				g := int32((((p00>>8)&0xFF)*w00 + ((p10>>8)&0xFF)*w10 + ((p01>>8)&0xFF)*w01 + ((p11>>8)&0xFF)*w11 + 128) >> 8)
-				*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics(r, g, bl, x)
-				x++
-			}
-			// Fast 4-pixel-per-quarter-texel body: load vertical pair ONCE per 4 full-res pixels!
-			if x+4 <= x1 {
-				qx := (oxInt + x) >> 2
-				p0 := *(*uint32)(unsafe.Add(row0, uintptr(qx*4)))
-				p1 := *(*uint32)(unsafe.Add(row1, uintptr(qx*4)))
-				vR0 := int32(p0&0xFF)*invWY + int32(p1&0xFF)*wy
-				vG0 := int32((p0>>8)&0xFF)*invWY + int32((p1>>8)&0xFF)*wy
-				vB0 := int32((p0>>16)&0xFF)*invWY + int32((p1>>16)&0xFF)*wy
-				for ; x+4 <= x1; x += 4 {
-					qx++
-					p0 = *(*uint32)(unsafe.Add(row0, uintptr(qx*4)))
-					p1 = *(*uint32)(unsafe.Add(row1, uintptr(qx*4)))
-					vR1 := int32(p0&0xFF)*invWY + int32(p1&0xFF)*wy
-					vG1 := int32((p0>>8)&0xFF)*invWY + int32((p1>>8)&0xFF)*wy
-					vB1 := int32((p0>>16)&0xFF)*invWY + int32((p1>>16)&0xFF)*wy
+				fyB := baseY16 + int(bs.offBY)
+				wyB := int32(fyB & 15)
+				invWYB := 16 - wyB
+				bRow0 := unsafe.Add(bPixBase, uintptr((fyB>>4)*bStride+2))
+				bRow1 := unsafe.Add(bRow0, strideU)
 
-					*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics((vR0*16+128)>>8, (vG0*16+128)>>8, (vB0*16+128)>>8, x)
-					*(*uint32)(unsafe.Add(dBase, uintptr(x+1)*4)) = applyOptics((vR0*12+vR1*4+128)>>8, (vG0*12+vG1*4+128)>>8, (vB0*12+vB1*4+128)>>8, x+1)
-					*(*uint32)(unsafe.Add(dBase, uintptr(x+2)*4)) = applyOptics((vR0*8+vR1*8+128)>>8, (vG0*8+vG1*8+128)>>8, (vB0*8+vB1*8+128)>>8, x+2)
-					*(*uint32)(unsafe.Add(dBase, uintptr(x+3)*4)) = applyOptics((vR0*4+vR1*12+128)>>8, (vG0*4+vG1*12+128)>>8, (vB0*4+vB1*12+128)>>8, x+3)
-					vR0, vG0, vB0 = vR1, vG1, vB1
+				x := x0
+				for x < x1 && ((oxInt+x)&3) != 0 {
+					fx := (oxInt + x) << 2
+					wx := int32(fx & 15)
+					invWX := 16 - wx
+					off := uintptr((fx >> 4) * 4)
+					vR0 := int32(*(*uint8)(unsafe.Add(rRow0, off)))*invWYR + int32(*(*uint8)(unsafe.Add(rRow1, off)))*wyR
+					vR1 := int32(*(*uint8)(unsafe.Add(rRow0, off+4)))*invWYR + int32(*(*uint8)(unsafe.Add(rRow1, off+4)))*wyR
+					vG0 := int32(*(*uint8)(unsafe.Add(gRow0, off)))*invWYG + int32(*(*uint8)(unsafe.Add(gRow1, off)))*wyG
+					vG1 := int32(*(*uint8)(unsafe.Add(gRow0, off+4)))*invWYG + int32(*(*uint8)(unsafe.Add(gRow1, off+4)))*wyG
+					vB0 := int32(*(*uint8)(unsafe.Add(bRow0, off)))*invWYB + int32(*(*uint8)(unsafe.Add(bRow1, off)))*wyB
+					vB1 := int32(*(*uint8)(unsafe.Add(bRow0, off+4)))*invWYB + int32(*(*uint8)(unsafe.Add(bRow1, off+4)))*wyB
+					*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = uint32((vR0*invWX+vR1*wx+128)>>8) | (uint32((vG0*invWX+vG1*wx+128)>>8) << 8) | (uint32((vB0*invWX+vB1*wx+128)>>8) << 16)
+					x++
+				}
+				if x+4 <= x1 {
+					qx := (oxInt + x) >> 2
+					off := uintptr(qx * 4)
+					vR0 := int32(*(*uint8)(unsafe.Add(rRow0, off)))*invWYR + int32(*(*uint8)(unsafe.Add(rRow1, off)))*wyR
+					vG0 := int32(*(*uint8)(unsafe.Add(gRow0, off)))*invWYG + int32(*(*uint8)(unsafe.Add(gRow1, off)))*wyG
+					vB0 := int32(*(*uint8)(unsafe.Add(bRow0, off)))*invWYB + int32(*(*uint8)(unsafe.Add(bRow1, off)))*wyB
+					for ; x+4 <= x1; x += 4 {
+						qx++
+						off = uintptr(qx * 4)
+						vR1 := int32(*(*uint8)(unsafe.Add(rRow0, off)))*invWYR + int32(*(*uint8)(unsafe.Add(rRow1, off)))*wyR
+						vG1 := int32(*(*uint8)(unsafe.Add(gRow0, off)))*invWYG + int32(*(*uint8)(unsafe.Add(gRow1, off)))*wyG
+						vB1 := int32(*(*uint8)(unsafe.Add(bRow0, off)))*invWYB + int32(*(*uint8)(unsafe.Add(bRow1, off)))*wyB
+						*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = uint32((vR0*16+128)>>8) | (uint32((vG0*16+128)>>8) << 8) | (uint32((vB0*16+128)>>8) << 16)
+						*(*uint32)(unsafe.Add(dBase, uintptr(x+1)*4)) = uint32((vR0*12+vR1*4+128)>>8) | (uint32((vG0*12+vG1*4+128)>>8) << 8) | (uint32((vB0*12+vB1*4+128)>>8) << 16)
+						*(*uint32)(unsafe.Add(dBase, uintptr(x+2)*4)) = uint32((vR0*8+vR1*8+128)>>8) | (uint32((vG0*8+vG1*8+128)>>8) << 8) | (uint32((vB0*8+vB1*8+128)>>8) << 16)
+						*(*uint32)(unsafe.Add(dBase, uintptr(x+3)*4)) = uint32((vR0*4+vR1*12+128)>>8) | (uint32((vG0*4+vG1*12+128)>>8) << 8) | (uint32((vB0*4+vB1*12+128)>>8) << 16)
+						vR0, vG0, vB0 = vR1, vG1, vB1
+					}
+				}
+				for ; x < x1; x++ {
+					fx := (oxInt + x) << 2
+					wx := int32(fx & 15)
+					invWX := 16 - wx
+					off := uintptr((fx >> 4) * 4)
+					vR0 := int32(*(*uint8)(unsafe.Add(rRow0, off)))*invWYR + int32(*(*uint8)(unsafe.Add(rRow1, off)))*wyR
+					vR1 := int32(*(*uint8)(unsafe.Add(rRow0, off+4)))*invWYR + int32(*(*uint8)(unsafe.Add(rRow1, off+4)))*wyR
+					vG0 := int32(*(*uint8)(unsafe.Add(gRow0, off)))*invWYG + int32(*(*uint8)(unsafe.Add(gRow1, off)))*wyG
+					vG1 := int32(*(*uint8)(unsafe.Add(gRow0, off+4)))*invWYG + int32(*(*uint8)(unsafe.Add(gRow1, off+4)))*wyG
+					vB0 := int32(*(*uint8)(unsafe.Add(bRow0, off)))*invWYB + int32(*(*uint8)(unsafe.Add(bRow1, off)))*wyB
+					vB1 := int32(*(*uint8)(unsafe.Add(bRow0, off+4)))*invWYB + int32(*(*uint8)(unsafe.Add(bRow1, off+4)))*wyB
+					*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = uint32((vR0*invWX+vR1*wx+128)>>8) | (uint32((vG0*invWX+vG1*wx+128)>>8) << 8) | (uint32((vB0*invWX+vB1*wx+128)>>8) << 16)
 				}
 			}
-			for ; x < x1; x++ {
-				fx := (oxInt + x) << 2
-				wx := int32(fx & 15)
-				invWX := 16 - wx
-				off := uintptr((fx >> 4) * 4)
-				p00 := *(*uint32)(unsafe.Add(row0, off))
-				p10 := *(*uint32)(unsafe.Add(row0, off+4))
-				p01 := *(*uint32)(unsafe.Add(row1, off))
-				p11 := *(*uint32)(unsafe.Add(row1, off+4))
-				w00 := uint32(invWX * invWY)
-				w10 := uint32(wx * invWY)
-				w01 := uint32(invWX * wy)
-				w11 := uint32(wx * wy)
-				rb := (p00&0x00FF00FF)*w00 + (p10&0x00FF00FF)*w10 + (p01&0x00FF00FF)*w01 + (p11&0x00FF00FF)*w11 + 0x00800080
-				r := int32((rb >> 8) & 0xFF)
-				bl := int32((rb >> 24) & 0xFF)
-				g := int32((((p00>>8)&0xFF)*w00 + ((p10>>8)&0xFF)*w10 + ((p01>>8)&0xFF)*w01 + ((p11>>8)&0xFF)*w11 + 128) >> 8)
-				*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics(r, g, bl, x)
-			}
-			return
-		}
+		} else {
+			baseY16 := (oyInt + y) << 4
+			if bs.hasDisp == 0 {
+				fy := baseY16 + int(bs.offGY)
+				wy := int32(fy & 15)
+				invWY := 16 - wy
+				row0 := unsafe.Add(bPixBase, uintptr((fy>>4)*bStride))
+				row1 := unsafe.Add(row0, strideU)
+				for x := x0; x < x1; x++ {
+					off := uintptr((oxInt + x) * 4)
+					p0 := *(*uint32)(unsafe.Add(row0, off))
+					p1 := *(*uint32)(unsafe.Add(row1, off))
+					r := uint32((int32(p0&0xFF)*invWY + int32(p1&0xFF)*wy + 8) >> 4)
+					g := uint32((int32((p0>>8)&0xFF)*invWY + int32((p1>>8)&0xFF)*wy + 8) >> 4)
+					bl := uint32((int32((p0>>16)&0xFF)*invWY + int32((p1>>16)&0xFF)*wy + 8) >> 4)
+					*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = r | (g << 8) | (bl << 16)
+				}
+			} else {
+				fyR := baseY16 + int(bs.offRY)
+				wyR := int32(fyR & 15)
+				invWYR := 16 - wyR
+				rRow0 := unsafe.Add(bPixBase, uintptr((fyR>>4)*bStride))
+				rRow1 := unsafe.Add(rRow0, strideU)
 
-		// Dispersed horizontal bevel: hoist R, G, B row pointers & wy ONCE per row, step 4 pixels per qx!
-		fyR := baseY16 + int(bs.offRY)
-		wyR := int32(fyR & 15)
-		invWYR := 16 - wyR
-		rRow0 := unsafe.Add(bPixBase, uintptr((fyR>>4)*bStride))
-		rRow1 := unsafe.Add(rRow0, strideU)
+				fyG := baseY16 + int(bs.offGY)
+				wyG := int32(fyG & 15)
+				invWYG := 16 - wyG
+				gRow0 := unsafe.Add(bPixBase, uintptr((fyG>>4)*bStride+1))
+				gRow1 := unsafe.Add(gRow0, strideU)
 
-		fyG := baseY16 + int(bs.offGY)
-		wyG := int32(fyG & 15)
-		invWYG := 16 - wyG
-		gRow0 := unsafe.Add(bPixBase, uintptr((fyG>>4)*bStride+1))
-		gRow1 := unsafe.Add(gRow0, strideU)
+				fyB := baseY16 + int(bs.offBY)
+				wyB := int32(fyB & 15)
+				invWYB := 16 - wyB
+				bRow0 := unsafe.Add(bPixBase, uintptr((fyB>>4)*bStride+2))
+				bRow1 := unsafe.Add(bRow0, strideU)
 
-		fyB := baseY16 + int(bs.offBY)
-		wyB := int32(fyB & 15)
-		invWYB := 16 - wyB
-		bRow0 := unsafe.Add(bPixBase, uintptr((fyB>>4)*bStride+2))
-		bRow1 := unsafe.Add(bRow0, strideU)
-
-		x := x0
-		for x < x1 && ((oxInt+x)&3) != 0 {
-			fx := (oxInt + x) << 2
-			wx := int32(fx & 15)
-			invWX := 16 - wx
-			off := uintptr((fx >> 4) * 4)
-			vR0 := int32(*(*uint8)(unsafe.Add(rRow0, off)))*invWYR + int32(*(*uint8)(unsafe.Add(rRow1, off)))*wyR
-			vR1 := int32(*(*uint8)(unsafe.Add(rRow0, off+4)))*invWYR + int32(*(*uint8)(unsafe.Add(rRow1, off+4)))*wyR
-			vG0 := int32(*(*uint8)(unsafe.Add(gRow0, off)))*invWYG + int32(*(*uint8)(unsafe.Add(gRow1, off)))*wyG
-			vG1 := int32(*(*uint8)(unsafe.Add(gRow0, off+4)))*invWYG + int32(*(*uint8)(unsafe.Add(gRow1, off+4)))*wyG
-			vB0 := int32(*(*uint8)(unsafe.Add(bRow0, off)))*invWYB + int32(*(*uint8)(unsafe.Add(bRow1, off)))*wyB
-			vB1 := int32(*(*uint8)(unsafe.Add(bRow0, off+4)))*invWYB + int32(*(*uint8)(unsafe.Add(bRow1, off+4)))*wyB
-			*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics((vR0*invWX+vR1*wx+128)>>8, (vG0*invWX+vG1*wx+128)>>8, (vB0*invWX+vB1*wx+128)>>8, x)
-			x++
-		}
-		if x+4 <= x1 {
-			qx := (oxInt + x) >> 2
-			off := uintptr(qx * 4)
-			vR0 := int32(*(*uint8)(unsafe.Add(rRow0, off)))*invWYR + int32(*(*uint8)(unsafe.Add(rRow1, off)))*wyR
-			vG0 := int32(*(*uint8)(unsafe.Add(gRow0, off)))*invWYG + int32(*(*uint8)(unsafe.Add(gRow1, off)))*wyG
-			vB0 := int32(*(*uint8)(unsafe.Add(bRow0, off)))*invWYB + int32(*(*uint8)(unsafe.Add(bRow1, off)))*wyB
-			for ; x+4 <= x1; x += 4 {
-				qx++
-				off = uintptr(qx * 4)
-				vR1 := int32(*(*uint8)(unsafe.Add(rRow0, off)))*invWYR + int32(*(*uint8)(unsafe.Add(rRow1, off)))*wyR
-				vG1 := int32(*(*uint8)(unsafe.Add(gRow0, off)))*invWYG + int32(*(*uint8)(unsafe.Add(gRow1, off)))*wyG
-				vB1 := int32(*(*uint8)(unsafe.Add(bRow0, off)))*invWYB + int32(*(*uint8)(unsafe.Add(bRow1, off)))*wyB
-
-				*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics((vR0*16+128)>>8, (vG0*16+128)>>8, (vB0*16+128)>>8, x)
-				*(*uint32)(unsafe.Add(dBase, uintptr(x+1)*4)) = applyOptics((vR0*12+vR1*4+128)>>8, (vG0*12+vG1*4+128)>>8, (vB0*12+vB1*4+128)>>8, x+1)
-				*(*uint32)(unsafe.Add(dBase, uintptr(x+2)*4)) = applyOptics((vR0*8+vR1*8+128)>>8, (vG0*8+vG1*8+128)>>8, (vB0*8+vB1*8+128)>>8, x+2)
-				*(*uint32)(unsafe.Add(dBase, uintptr(x+3)*4)) = applyOptics((vR0*4+vR1*12+128)>>8, (vG0*4+vG1*12+128)>>8, (vB0*4+vB1*12+128)>>8, x+3)
-				vR0, vG0, vB0 = vR1, vG1, vB1
+				for x := x0; x < x1; x++ {
+					off := uintptr((oxInt + x) * 4)
+					r := uint32((int32(*(*uint8)(unsafe.Add(rRow0, off)))*invWYR + int32(*(*uint8)(unsafe.Add(rRow1, off)))*wyR + 8) >> 4)
+					g := uint32((int32(*(*uint8)(unsafe.Add(gRow0, off)))*invWYG + int32(*(*uint8)(unsafe.Add(gRow1, off)))*wyG + 8) >> 4)
+					bl := uint32((int32(*(*uint8)(unsafe.Add(bRow0, off)))*invWYB + int32(*(*uint8)(unsafe.Add(bRow1, off)))*wyB + 8) >> 4)
+					*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = r | (g << 8) | (bl << 16)
+				}
 			}
 		}
-		for ; x < x1; x++ {
-			fx := (oxInt + x) << 2
-			wx := int32(fx & 15)
-			invWX := 16 - wx
-			off := uintptr((fx >> 4) * 4)
-			vR0 := int32(*(*uint8)(unsafe.Add(rRow0, off)))*invWYR + int32(*(*uint8)(unsafe.Add(rRow1, off)))*wyR
-			vR1 := int32(*(*uint8)(unsafe.Add(rRow0, off+4)))*invWYR + int32(*(*uint8)(unsafe.Add(rRow1, off+4)))*wyR
-			vG0 := int32(*(*uint8)(unsafe.Add(gRow0, off)))*invWYG + int32(*(*uint8)(unsafe.Add(gRow1, off)))*wyG
-			vG1 := int32(*(*uint8)(unsafe.Add(gRow0, off+4)))*invWYG + int32(*(*uint8)(unsafe.Add(gRow1, off+4)))*wyG
-			vB0 := int32(*(*uint8)(unsafe.Add(bRow0, off)))*invWYB + int32(*(*uint8)(unsafe.Add(bRow1, off)))*wyB
-			vB1 := int32(*(*uint8)(unsafe.Add(bRow0, off+4)))*invWYB + int32(*(*uint8)(unsafe.Add(bRow1, off+4)))*wyB
-			*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics((vR0*invWX+vR1*wx+128)>>8, (vG0*invWX+vG1*wx+128)>>8, (vB0*invWX+vB1*wx+128)>>8, x)
+
+		// Step 2: Shade 16 pixels/iter in-place in AVX-512F ZMM + scalar tail (<16 px).
+		ta := int32(bs.tintAlpha)
+		var hasVibI, hasCausticI, hasRimI int32
+		if hasVib {
+			hasVibI = 1
+		}
+		if bs.causticMul != 128 {
+			hasCausticI = 1
+		}
+		if (bs.rimAmbient | bs.rimAdaptive) != 0 {
+			hasRimI = 1
+		}
+		sp := bevelShadeParams{
+			yHash:      uint32(y) * 0x85EBCA77,
+			x0:         uint32(x0),
+			vib256:     vib256,
+			hasVib:     hasVibI,
+			ta:         ta,
+			ia:         256 - ta,
+			tR:         tintBaseR * ta,
+			tG:         tintBaseG * ta,
+			tB:         tintBaseB * ta,
+			cm:         int32(bs.causticMul),
+			hasCaustic: hasCausticI,
+			rimAmb:     int32(bs.rimAmbient),
+			rimAdapt:   int32(bs.rimAdaptive),
+			hasRim:     hasRimI,
+			cov:        int32(bs.cov),
+			lumaLUT:    &lumaGateLUT32[0],
+		}
+		nVec := spanLen &^ 15
+		shadeBevelRowAVX512((*byte)(unsafe.Add(dBase, uintptr(x0)*4)), nVec, &sp)
+		for x := x0 + nVec; x < x1; x++ {
+			px := *(*uint32)(unsafe.Add(dBase, uintptr(x)*4))
+			*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = shadeBevelSample(
+				int32(px&0xFF), int32((px>>8)&0xFF), int32((px>>16)&0xFF),
+				x, y, bs, hasVib, vib256, tintBaseR, tintBaseG, tintBaseB,
+			)
 		}
 		return
 	}
 
-	// General fallback (full-res or out-of-bounds).
+	// Scalar fallback (non-AVX-512 CPUs, <16 px spans, or out-of-bounds).
 	shiftX := uint(4)
 	baseY16 := (oyInt + y) << 4
 	if c.isQuarterSample {
@@ -636,7 +735,9 @@ func renderHBevelSpan(c *renderRowCfg, y, x0, x1 int, bs *bevelSample, dBase uns
 		} else {
 			r, g, bl = sampleRGB16(bPixBase, bStride, maxBX16, maxBY16, baseX16, baseY16+int(bs.offGY))
 		}
-		*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics(r, g, bl, x)
+		*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = shadeBevelSample(
+			r, g, bl, x, y, bs, hasVib, vib256, tintBaseR, tintBaseG, tintBaseB,
+		)
 	}
 }
 
@@ -717,21 +818,30 @@ func renderLiquidGlassQuadRows(c *renderRowCfg, yStart, yEnd, yStep int) {
 		d3Base := unsafe.Add(d2Base, uintptr(dstride))
 
 		stream := 0
+		use512 := useAVX512 && fastX1-fastX0 >= 64
 		if wantStream {
-			p0 := uintptr(unsafe.Add(d0Base, uintptr(fastX0*4)))
-			if (p0 & 31) != 0 {
-				if (p0&15) == 0 && fastX1-fastX0 >= 36 {
-					fastX0 += 4
+			if use512 && (dstride&63) == 0 {
+				p0 := uintptr(unsafe.Add(d0Base, uintptr(fastX0*4)))
+				if rem := p0 & 63; rem == 0 {
+					stream = 1
+				} else if (rem&15) == 0 {
+					padPx := int((64 - rem) >> 2)
+					if fastX1-(fastX0+padPx) >= 64 {
+						fastX0 += padPx
+						stream = 1
+					}
+				}
+			} else if !use512 {
+				p0 := uintptr(unsafe.Add(d0Base, uintptr(fastX0*4)))
+				if (p0 & 31) != 0 {
+					if (p0&15) == 0 && fastX1-fastX0 >= 36 {
+						fastX0 += 4
+						stream = 1
+					}
+				} else {
 					stream = 1
 				}
-			} else {
-				stream = 1
 			}
-		}
-		nQuarter := ((fastX1 - fastX0) >> 2) &^ 7
-		if nQuarter < 8 {
-			renderLiquidGlassRows(c, y, y+4, 1)
-			continue
 		}
 
 		syFull := oyInt + y
@@ -741,17 +851,43 @@ func renderLiquidGlassQuadRows(c *renderRowCfg, yStart, yEnd, yStep int) {
 		r0Ptr := unsafe.Add(tPixBase, uintptr(qy0*tStride+qx*4))
 		r1Ptr := unsafe.Add(tPixBase, uintptr(qy1*tStride+qx*4))
 
-		upsample4xQuadAVX2(
-			(*byte)(unsafe.Add(d0Base, uintptr(fastX0*4))),
-			(*byte)(unsafe.Add(d1Base, uintptr(fastX0*4))),
-			(*byte)(unsafe.Add(d2Base, uintptr(fastX0*4))),
-			(*byte)(unsafe.Add(d3Base, uintptr(fastX0*4))),
-			(*byte)(r0Ptr),
-			(*byte)(r1Ptr),
-			nQuarter, stream,
-		)
-
-		vecEnd := fastX0 + (nQuarter << 2)
+		vecEnd := fastX0
+		if use512 {
+			nQ512 := ((fastX1 - fastX0) >> 2) &^ 15
+			if nQ512 >= 16 {
+				upsample4xQuadAVX512(
+					(*byte)(unsafe.Add(d0Base, uintptr(fastX0*4))),
+					(*byte)(unsafe.Add(d1Base, uintptr(fastX0*4))),
+					(*byte)(unsafe.Add(d2Base, uintptr(fastX0*4))),
+					(*byte)(unsafe.Add(d3Base, uintptr(fastX0*4))),
+					(*byte)(r0Ptr),
+					(*byte)(r1Ptr),
+					nQ512, stream,
+				)
+				vecEnd = fastX0 + (nQ512 << 2)
+			}
+		}
+		if remQ := ((fastX1 - vecEnd) >> 2) &^ 7; remQ >= 8 {
+			offQ := (vecEnd - fastX0) >> 2
+			stream2 := 0
+			if wantStream && (uintptr(unsafe.Add(d0Base, uintptr(vecEnd*4)))&31) == 0 {
+				stream2 = 1
+			}
+			upsample4xQuadAVX2(
+				(*byte)(unsafe.Add(d0Base, uintptr(vecEnd*4))),
+				(*byte)(unsafe.Add(d1Base, uintptr(vecEnd*4))),
+				(*byte)(unsafe.Add(d2Base, uintptr(vecEnd*4))),
+				(*byte)(unsafe.Add(d3Base, uintptr(vecEnd*4))),
+				(*byte)(unsafe.Add(r0Ptr, uintptr(offQ*4))),
+				(*byte)(unsafe.Add(r1Ptr, uintptr(offQ*4))),
+				remQ, stream2,
+			)
+			vecEnd += remQ << 2
+		}
+		if vecEnd == fastX0 {
+			renderLiquidGlassRows(c, y, y+4, 1)
+			continue
+		}
 		r0RowBase := unsafe.Add(tPixBase, uintptr(qy0*tStride))
 		r1RowBase := unsafe.Add(tPixBase, uintptr(qy1*tStride))
 		for dy := 0; dy < 4; dy++ {
@@ -817,49 +953,88 @@ func renderBevelSpan(c *renderRowCfg, y int, rs rowSpan, dBase unsafe.Pointer) {
 	strideU := uintptr(bStride)
 
 	if inBounds {
+		baseWY := int32(baseY16 & 15)
+		baseRow0 := unsafe.Add(bPixBase, uintptr((baseY16>>4)*bStride))
+		baseRow1 := unsafe.Add(baseRow0, strideU)
 		for bi := rs.bevelStart; bi < rs.bevelEnd; bi++ {
 			bs := &bevels[bi]
 			baseX16 := (oxInt + int(bs.x)) << shiftX
 			var r, g, bl int32
 			if bs.hasDisp != 0 {
-				fx := baseX16 + int(bs.offRX)
-				fy := baseY16 + int(bs.offRY)
-				wx := int32(fx & 15)
-				wy := int32(fy & 15)
-				r0 := uintptr((fy>>4)*bStride + (fx>>4)*4)
-				p00 := int32(*(*uint8)(unsafe.Add(bPixBase, r0)))
-				p10 := int32(*(*uint8)(unsafe.Add(bPixBase, r0+4)))
-				p01 := int32(*(*uint8)(unsafe.Add(bPixBase, r0+strideU)))
-				p11 := int32(*(*uint8)(unsafe.Add(bPixBase, r0+strideU+4)))
-				top := (p00 << 4) + (p10-p00)*wx
-				bot := (p01 << 4) + (p11-p01)*wx
-				r = ((top << 4) + (bot-top)*wy + 128) >> 8
+				if (bs.offRY | bs.offGY | bs.offBY) == 0 {
+					// Straight vertical bevel fast-path: fy == baseY16 is constant for all 3 channels.
+					fx := baseX16 + int(bs.offRX)
+					wx := int32(fx & 15)
+					off := uintptr((fx >> 4) * 4)
+					p00 := int32(*(*uint8)(unsafe.Add(baseRow0, off)))
+					p10 := int32(*(*uint8)(unsafe.Add(baseRow0, off+4)))
+					p01 := int32(*(*uint8)(unsafe.Add(baseRow1, off)))
+					p11 := int32(*(*uint8)(unsafe.Add(baseRow1, off+4)))
+					top := (p00 << 4) + (p10-p00)*wx
+					bot := (p01 << 4) + (p11-p01)*wx
+					r = ((top << 4) + (bot-top)*baseWY + 128) >> 8
 
-				fx = baseX16 + int(bs.offGX)
-				fy = baseY16 + int(bs.offGY)
-				wx = int32(fx & 15)
-				wy = int32(fy & 15)
-				r0 = uintptr((fy>>4)*bStride + (fx>>4)*4 + 1)
-				p00 = int32(*(*uint8)(unsafe.Add(bPixBase, r0)))
-				p10 = int32(*(*uint8)(unsafe.Add(bPixBase, r0+4)))
-				p01 = int32(*(*uint8)(unsafe.Add(bPixBase, r0+strideU)))
-				p11 = int32(*(*uint8)(unsafe.Add(bPixBase, r0+strideU+4)))
-				top = (p00 << 4) + (p10-p00)*wx
-				bot = (p01 << 4) + (p11-p01)*wx
-				g = ((top << 4) + (bot-top)*wy + 128) >> 8
+					fx = baseX16 + int(bs.offGX)
+					wx = int32(fx & 15)
+					off = uintptr((fx>>4)*4 + 1)
+					p00 = int32(*(*uint8)(unsafe.Add(baseRow0, off)))
+					p10 = int32(*(*uint8)(unsafe.Add(baseRow0, off+4)))
+					p01 = int32(*(*uint8)(unsafe.Add(baseRow1, off)))
+					p11 = int32(*(*uint8)(unsafe.Add(baseRow1, off+4)))
+					top = (p00 << 4) + (p10-p00)*wx
+					bot = (p01 << 4) + (p11-p01)*wx
+					g = ((top << 4) + (bot-top)*baseWY + 128) >> 8
 
-				fx = baseX16 + int(bs.offBX)
-				fy = baseY16 + int(bs.offBY)
-				wx = int32(fx & 15)
-				wy = int32(fy & 15)
-				r0 = uintptr((fy>>4)*bStride + (fx>>4)*4 + 2)
-				p00 = int32(*(*uint8)(unsafe.Add(bPixBase, r0)))
-				p10 = int32(*(*uint8)(unsafe.Add(bPixBase, r0+4)))
-				p01 = int32(*(*uint8)(unsafe.Add(bPixBase, r0+strideU)))
-				p11 = int32(*(*uint8)(unsafe.Add(bPixBase, r0+strideU+4)))
-				top = (p00 << 4) + (p10-p00)*wx
-				bot = (p01 << 4) + (p11-p01)*wx
-				bl = ((top << 4) + (bot-top)*wy + 128) >> 8
+					fx = baseX16 + int(bs.offBX)
+					wx = int32(fx & 15)
+					off = uintptr((fx>>4)*4 + 2)
+					p00 = int32(*(*uint8)(unsafe.Add(baseRow0, off)))
+					p10 = int32(*(*uint8)(unsafe.Add(baseRow0, off+4)))
+					p01 = int32(*(*uint8)(unsafe.Add(baseRow1, off)))
+					p11 = int32(*(*uint8)(unsafe.Add(baseRow1, off+4)))
+					top = (p00 << 4) + (p10-p00)*wx
+					bot = (p01 << 4) + (p11-p01)*wx
+					bl = ((top << 4) + (bot-top)*baseWY + 128) >> 8
+				} else {
+					fx := baseX16 + int(bs.offRX)
+					fy := baseY16 + int(bs.offRY)
+					wx := int32(fx & 15)
+					wy := int32(fy & 15)
+					r0 := uintptr((fy>>4)*bStride + (fx>>4)*4)
+					p00 := int32(*(*uint8)(unsafe.Add(bPixBase, r0)))
+					p10 := int32(*(*uint8)(unsafe.Add(bPixBase, r0+4)))
+					p01 := int32(*(*uint8)(unsafe.Add(bPixBase, r0+strideU)))
+					p11 := int32(*(*uint8)(unsafe.Add(bPixBase, r0+strideU+4)))
+					top := (p00 << 4) + (p10-p00)*wx
+					bot := (p01 << 4) + (p11-p01)*wx
+					r = ((top << 4) + (bot-top)*wy + 128) >> 8
+
+					fx = baseX16 + int(bs.offGX)
+					fy = baseY16 + int(bs.offGY)
+					wx = int32(fx & 15)
+					wy = int32(fy & 15)
+					r0 = uintptr((fy>>4)*bStride + (fx>>4)*4 + 1)
+					p00 = int32(*(*uint8)(unsafe.Add(bPixBase, r0)))
+					p10 = int32(*(*uint8)(unsafe.Add(bPixBase, r0+4)))
+					p01 = int32(*(*uint8)(unsafe.Add(bPixBase, r0+strideU)))
+					p11 = int32(*(*uint8)(unsafe.Add(bPixBase, r0+strideU+4)))
+					top = (p00 << 4) + (p10-p00)*wx
+					bot = (p01 << 4) + (p11-p01)*wx
+					g = ((top << 4) + (bot-top)*wy + 128) >> 8
+
+					fx = baseX16 + int(bs.offBX)
+					fy = baseY16 + int(bs.offBY)
+					wx = int32(fx & 15)
+					wy = int32(fy & 15)
+					r0 = uintptr((fy>>4)*bStride + (fx>>4)*4 + 2)
+					p00 = int32(*(*uint8)(unsafe.Add(bPixBase, r0)))
+					p10 = int32(*(*uint8)(unsafe.Add(bPixBase, r0+4)))
+					p01 = int32(*(*uint8)(unsafe.Add(bPixBase, r0+strideU)))
+					p11 = int32(*(*uint8)(unsafe.Add(bPixBase, r0+strideU+4)))
+					top = (p00 << 4) + (p10-p00)*wx
+					bot = (p01 << 4) + (p11-p01)*wx
+					bl = ((top << 4) + (bot-top)*wy + 128) >> 8
+				}
 			} else {
 				fx := baseX16 + int(bs.offGX)
 				fy := baseY16 + int(bs.offGY)
@@ -916,11 +1091,24 @@ type lgWorkerTask struct {
 	yStep   int
 }
 
+type lgWorkerSlot struct {
+	task   lgWorkerTask
+	parked atomic.Int32
+	wake   chan struct{}
+	_      [64]byte // cache-line padding to eliminate false sharing
+}
+
 type lgRowWorkerPool struct {
 	mu      sync.Mutex
 	workers int
-	ch      []chan lgWorkerTask
-	done    []chan struct{}
+
+	gen     atomic.Uint64
+	_       [56]byte
+	pending atomic.Int32
+	_       [60]byte
+	active  atomic.Int32
+	_       [60]byte
+	slots   []lgWorkerSlot
 }
 
 var (
@@ -928,43 +1116,94 @@ var (
 	globalLGPool     lgRowWorkerPool
 )
 
+func execLGTask(task lgWorkerTask) {
+	switch task.kind {
+	case taskRender:
+		renderLiquidGlassRows(task.cfg, task.y0, task.y1, task.yStep)
+	case taskRenderQuad:
+		renderLiquidGlassBalanced(task.cfg, task.y0, task.yStep)
+	case taskDownsample:
+		downsampleHalfSubrectRows(task.blurCfg, task.y0, task.y1)
+	case taskDownsampleQuarter:
+		downsampleQuarterSubrectRows(task.blurCfg, task.y0, task.y1)
+	case taskKawase:
+		kawasePassU32Rows(task.blurCfg, task.y0, task.y1)
+	case taskTintHalf:
+		tintHalfRows(task.blurCfg, task.y0, task.y1)
+	case taskUpsample2x:
+		upsample2xSubrectRows(task.blurCfg, task.y0, task.y1)
+	}
+}
+
 func getLGRowPool() *lgRowWorkerPool {
 	globalLGPoolOnce.Do(func() {
 		w := min(max(runtime.GOMAXPROCS(0), 1), 16)
 		globalLGPool.workers = w
 		if w > 1 {
-			globalLGPool.ch = make([]chan lgWorkerTask, w-1)
-			globalLGPool.done = make([]chan struct{}, w-1)
+			globalLGPool.slots = make([]lgWorkerSlot, w-1)
 			for i := 0; i < w-1; i++ {
-				ch := make(chan lgWorkerTask, 1)
-				dn := make(chan struct{}, 1)
-				globalLGPool.ch[i] = ch
-				globalLGPool.done[i] = dn
-				go func(in chan lgWorkerTask, out chan struct{}) {
-					for task := range in {
-						switch task.kind {
-						case taskRender:
-							renderLiquidGlassRows(task.cfg, task.y0, task.y1, task.yStep)
-						case taskRenderQuad:
-							renderLiquidGlassBalanced(task.cfg, task.y0, task.yStep)
-						case taskDownsample:
-							downsampleHalfSubrectRows(task.blurCfg, task.y0, task.y1)
-						case taskDownsampleQuarter:
-							downsampleQuarterSubrectRows(task.blurCfg, task.y0, task.y1)
-						case taskKawase:
-							kawasePassU32Rows(task.blurCfg, task.y0, task.y1)
-						case taskTintHalf:
-							tintHalfRows(task.blurCfg, task.y0, task.y1)
-						case taskUpsample2x:
-							upsample2xSubrectRows(task.blurCfg, task.y0, task.y1)
+				globalLGPool.slots[i].wake = make(chan struct{}, 1)
+				go func(slotIdx int) {
+					slot := &globalLGPool.slots[slotIdx]
+					var nextGen uint64 = 1
+					for {
+						// Lock-free short PAUSE spin (~1 us), then per-slot park (0 shared mutexes, 0% idle CPU).
+						spins := 0
+						for globalLGPool.gen.Load() < nextGen {
+							spins++
+							if spins < 64 {
+								cpuPause()
+								continue
+							}
+							slot.parked.Store(1)
+							if globalLGPool.gen.Load() < nextGen {
+								<-slot.wake
+							}
+							slot.parked.Store(0)
+							spins = 0
 						}
-						out <- struct{}{}
+						if slotIdx < int(globalLGPool.active.Load()) {
+							execLGTask(slot.task)
+							globalLGPool.pending.Add(-1)
+						}
+						nextGen++
 					}
-				}(ch, dn)
+				}(i)
 			}
 		}
 	})
 	return &globalLGPool
+}
+
+// dispatch wakes worker slots [0..dispatched) via lock-free atomic generation
+// barrier (per-slot wake only when parked), runs localTask, and waits.
+func (p *lgRowWorkerPool) dispatch(dispatched int, localTask lgWorkerTask) {
+	if dispatched > 0 {
+		p.active.Store(int32(dispatched))
+		p.pending.Store(int32(dispatched))
+		p.gen.Add(1)
+		for i := 0; i < dispatched; i++ {
+			if p.slots[i].parked.Load() != 0 {
+				select {
+				case p.slots[i].wake <- struct{}{}:
+				default:
+				}
+			}
+		}
+	}
+	execLGTask(localTask)
+	if dispatched > 0 {
+		spins := 0
+		for p.pending.Load() > 0 {
+			spins++
+			if spins < 256 {
+				cpuPause()
+			} else {
+				runtime.Gosched()
+				spins = 0
+			}
+		}
+	}
 }
 
 func dispatchBlurRows(kind uint8, bcfg *blurRowCfg, h int, parallel bool) {
@@ -980,40 +1219,15 @@ func dispatchBlurRows(kind uint8, bcfg *blurRowCfg, h int, parallel bool) {
 					break
 				}
 				s1 := min(s0+chunk, h)
-				pool.ch[w-1] <- lgWorkerTask{kind: kind, blurCfg: bcfg, y0: s0, y1: s1}
+				pool.slots[w-1].task = lgWorkerTask{kind: kind, blurCfg: bcfg, y0: s0, y1: s1}
 				dispatched++
 			}
-			switch kind {
-			case taskDownsample:
-				downsampleHalfSubrectRows(bcfg, 0, min(chunk, h))
-			case taskDownsampleQuarter:
-				downsampleQuarterSubrectRows(bcfg, 0, min(chunk, h))
-			case taskKawase:
-				kawasePassU32Rows(bcfg, 0, min(chunk, h))
-			case taskTintHalf:
-				tintHalfRows(bcfg, 0, min(chunk, h))
-			case taskUpsample2x:
-				upsample2xSubrectRows(bcfg, 0, min(chunk, h))
-			}
-			for w := 0; w < dispatched; w++ {
-				<-pool.done[w]
-			}
+			pool.dispatch(dispatched, lgWorkerTask{kind: kind, blurCfg: bcfg, y0: 0, y1: min(chunk, h)})
 			pool.mu.Unlock()
 			return
 		}
 	}
-	switch kind {
-	case taskDownsample:
-		downsampleHalfSubrectRows(bcfg, 0, h)
-	case taskDownsampleQuarter:
-		downsampleQuarterSubrectRows(bcfg, 0, h)
-	case taskKawase:
-		kawasePassU32Rows(bcfg, 0, h)
-	case taskTintHalf:
-		tintHalfRows(bcfg, 0, h)
-	case taskUpsample2x:
-		upsample2xSubrectRows(bcfg, 0, h)
-	}
+	execLGTask(lgWorkerTask{kind: kind, blurCfg: bcfg, y0: 0, y1: h})
 }
 
 func clampInt(v, lo, hi int) int {
