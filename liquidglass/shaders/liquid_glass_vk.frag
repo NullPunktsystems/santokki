@@ -79,10 +79,14 @@ void main() {
 
     float edgeDist = max(-sd, 0.0);
     float uBevel = clamp(1.0 - edgeDist / bevelW, 0.0, 1.0);
-    float smoothU = uBevel * uBevel * (3.0 - 2.0 * uBevel);
-    float sinT = smoothU * 0.72;
+    float circleU = 1.0 - sqrt(max(0.0, 1.0 - uBevel * uBevel));
+    float gradR = min(radius * 1.5, min(size.x, size.y) * 0.5);
+    float tmpSD;
+    vec2 smGrad;
+    evalSDF(vLocalPx, size, gradR, squircleN, tmpSD, smGrad);
+    float sinT = circleU * 0.86;
     float cosT = sqrt(max(0.0, 1.0 - sinT * sinT));
-    vec3 N = vec3(grad * sinT, cosT);
+    vec3 N = vec3(smGrad * sinT, cosT);
 
     vec2 invBackdrop = 1.0 / max(u.backdropAndShape.xy, vec2(1.0));
     vec2 basePx = u.rectOriginAndSize.xy + vLocalPx;
@@ -103,18 +107,18 @@ void main() {
     bg = applyVibrancy(bg, u.lighting.w);
     vec3 tinted = mix(bg, u.tintRGBA.rgb, u.tintRGBA.a);
 
-    // Schlick Fresnel grazing highlight + top-left directional specular + inner caustic.
+    // Schlick Fresnel + razor-sharp ~1.15px luminous double-sided perimeter rim wire.
     float om = 1.0 - cosT;
     float om2 = om * om;
     float fresnel = u.lighting.x + (1.0 - u.lighting.x) * (om2 * om2 * om);
 
-    const vec3 H = vec3(-0.3194, -0.3949, 0.8613);
-    const vec2 Lxy = vec2(-0.55, -0.68);
-    float ndoth = max(dot(N, H), 0.0);
-    float spec = pow(ndoth, 28.0) * u.lighting.y * uBevel;
-    float caustic = u.lighting.z * (4.0 * uBevel * (1.0 - uBevel)) * (0.5 - 0.5 * dot(grad, Lxy));
+    float rimWire = exp(-edgeDist / 1.15);
+    float align = dot(smGrad, vec2(-0.70710678, -0.70710678));
+    float diagCatch = align > 0.0 ? pow(align, 1.4) : pow(-align, 1.6) * 0.85;
+    float spec = (0.18 + 0.82 * diagCatch) * rimWire * u.lighting.y;
+    float caustic = u.lighting.z * (4.0 * circleU * (1.0 - circleU)) * (0.5 - 0.5 * align);
 
-    vec3 col = tinted * (1.0 - caustic) + vec3(fresnel * 0.55 + spec);
+    vec3 col = tinted * (1.0 - caustic) + vec3(spec + fresnel * exp(-edgeDist / 1.25) * 0.28);
     col = clamp(col, 0.0, 1.0);
     outColor = vec4(col * cov, cov);
 }

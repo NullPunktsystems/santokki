@@ -59,8 +59,10 @@ type Params struct {
 	Theme ThemeMode
 }
 
-// DefaultParams returns calibrated physically-inspired Liquid Glass parameters
-// for Precision Dark or Technical Daylight themes.
+// DefaultParams returns calibrated physically-inspired WWDC25-grade Liquid Glass
+// parameters for Precision Dark or Technical Daylight themes: crystal-clear
+// transmittance (~85-95% clear, light blur), 1.25x vibrancy, strong convex-lens
+// edge refraction (8-16px), and razor-sharp double-sided specular rim highlights.
 func DefaultParams(dark, clear bool, tint color.NRGBA, radius float32) Params {
 	theme := ThemeTechnicalDaylight
 	if dark {
@@ -69,46 +71,48 @@ func DefaultParams(dark, clear bool, tint color.NRGBA, radius float32) Params {
 	if tint.A == 0 {
 		if dark {
 			if clear {
-				tint = color.NRGBA{R: 26, G: 28, B: 30, A: 112} // #1A1C1E
+				tint = color.NRGBA{R: 16, G: 20, B: 28, A: 14} // ~95% crystal clear, zero muddy gray
 			} else {
-				tint = color.NRGBA{R: 26, G: 28, B: 30, A: 168} // #1A1C1E
+				tint = color.NRGBA{R: 18, G: 22, B: 30, A: 28} // ~89% crystal clear light-blur glass
 			}
 		} else {
 			if clear {
-				tint = color.NRGBA{R: 255, G: 255, B: 255, A: 132} // #FFFFFF
+				tint = color.NRGBA{R: 255, G: 255, B: 255, A: 18} // ~93% crystal clear
 			} else {
-				tint = color.NRGBA{R: 255, G: 255, B: 255, A: 184} // #FFFFFF
+				tint = color.NRGBA{R: 255, G: 255, B: 255, A: 42} // ~84% light-blur glass
 			}
 		}
 	}
-	blurPasses := 2
-	bevel := float32(16.0)
-	thickness := float32(18.0)
-	disp := float32(0.035)
-	spec := float32(0.65)
+	blurPasses := 1
+	bevel := float32(22.0)
+	thickness := float32(36.0)
+	disp := float32(0.045)
+	spec := float32(0.88)
+	vib := float32(1.22)
 	if clear {
 		blurPasses = 0
-		bevel = 14.0
-		thickness = 16.0
-		disp = 0.045
-		spec = 0.78
+		bevel = 24.0
+		thickness = 40.0
+		disp = 0.055
+		spec = 0.95
+		vib = 1.26
 	}
 	if !dark {
-		spec *= 0.85
+		spec *= 0.94
 	}
 	return Params{
 		CornerRadius:     radius,
-		SquircleN:        2.0,
+		SquircleN:        3.0,
 		BevelWidth:       bevel,
 		Thickness:        thickness,
-		IOR:              1.48,
+		IOR:              1.50,
 		Dispersion:       disp,
 		BlurPasses:       blurPasses,
 		Tint:             tint,
 		FresnelF0:        0.04,
 		SpecularStrength: spec,
-		CausticStrength:  0.14,
-		Vibrancy:         1.08,
+		CausticStrength:  0.05,
+		Vibrancy:         vib,
 		Theme:            theme,
 	}
 }

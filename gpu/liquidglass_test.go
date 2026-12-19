@@ -29,11 +29,11 @@ func TestPrepareLiquidGlassPassAndShaders(t *testing.T) {
 	if spec.Scissor != image.Rect(100, 50, 420, 950) {
 		t.Fatalf("unexpected scissor: %+v", spec.Scissor)
 	}
-	if spec.BlurPasses != 2 || spec.BlurHalfSize.X <= 0 || spec.BlurHalfSize.Y <= 0 {
+	if spec.BlurPasses != 1 || spec.BlurHalfSize.X <= 0 || spec.BlurHalfSize.Y <= 0 {
 		t.Fatalf("expected non-empty Dual-Kawase half-res target, got %+v", spec)
 	}
-	if spec.Uniforms.Optics[2] != 1.48 {
-		t.Fatalf("expected IOR 1.48 in Uniforms, got %v", spec.Uniforms.Optics[2])
+	if spec.Uniforms.Optics[2] != 1.50 {
+		t.Fatalf("expected IOR 1.50 in Uniforms, got %v", spec.Uniforms.Optics[2])
 	}
 
 	bg := image.NewRGBA(image.Rect(0, 0, 128, 128))

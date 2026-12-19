@@ -140,8 +140,10 @@ func EvalSnellOffset(nx, ny, nz, ior, thickness float32) (dx, dy float32) {
 	return tx * scale, ty * scale
 }
 
-// EvalBevelOptics evaluates the 3D bevel normal, Fresnel reflectance, directional
-// specular highlight, and inner caustic factor at signed distance sd (sd <= 0 inside).
+// EvalBevelOptics evaluates the 3D spherical-meniscus bevel normal using a
+// circular profile circleMap(u) = 1 - sqrt(1 - u^2) for dramatic perimeter
+// refraction curving, Schlick Fresnel reflectance, and a razor-sharp ~1.2px
+// double-sided specular rim wire (zero cloudy haze across the interior).
 func EvalBevelOptics(sd, gx, gy float32, p Params) (nx, ny, nz, u, fresnel, spec, caustic float32) {
 	edgeDist := -sd
 	if edgeDist < 0 {
@@ -151,9 +153,9 @@ func EvalBevelOptics(sd, gx, gy float32, p Params) (nx, ny, nz, u, fresnel, spec
 		return 0, 0, 1, 0, p.FresnelF0, 0, 0
 	}
 	u = 1.0 - edgeDist/p.BevelWidth
-	// Smooth C1 Hermite bevel curvature profile.
-	smoothU := u * u * (3.0 - 2.0*u)
-	sinT := smoothU * 0.72
+	// Spherical glass meniscus curve: flat inner transition, steep optical bend at outer rim!
+	circleU := 1.0 - float32(math.Sqrt(float64(max(0.0, 1.0-u*u))))
+	sinT := circleU * 0.86
 	cosT := float32(math.Sqrt(float64(max(0.0, 1.0-sinT*sinT))))
 	nx = gx * sinT
 	ny = gy * sinT
@@ -165,21 +167,20 @@ func EvalBevelOptics(sd, gx, gy float32, p Params) (nx, ny, nz, u, fresnel, spec
 	om5 := om2 * om2 * om
 	fresnel = p.FresnelF0 + (1.0-p.FresnelF0)*om5
 
-	// Top-left directional light L = normalize(-0.55, -0.68, 0.48), V = (0, 0, 1).
-	// Half-vector H = normalize(L + V) = (-0.3194, -0.3949, 0.8613).
-	const hx, hy, hz float32 = -0.3194, -0.3949, 0.8613
-	const lx, ly float32 = -0.55, -0.68
-	ndoth := nx*hx + ny*hy + nz*hz
-	if ndoth > 0 {
-		s2 := ndoth * ndoth
-		s4 := s2 * s2
-		s8 := s4 * s4
-		s16 := s8 * s8
-		spec = s16 * s8 * s4 * p.SpecularStrength * u
+	// Razor-sharp ~1.1px luminous perimeter border with double-sided opposing catchlights.
+	rimWire := float32(math.Exp(float64(-edgeDist / 1.15)))
+	const lDiag = float32(0.70710678)
+	align := gx*(-lDiag) + gy*(-lDiag)
+	var diagCatch float32
+	if align > 0 {
+		diagCatch = float32(math.Pow(float64(align), 1.4))
+	} else {
+		diagCatch = float32(math.Pow(float64(-align), 1.6)) * 0.85
 	}
+	spec = (0.18 + 0.82*diagCatch) * rimWire * p.SpecularStrength
 
-	// Subtle inner-edge caustic shading proportional to rim curvature.
-	caustic = p.CausticStrength * (4.0 * u * (1.0 - u)) * (0.5 - 0.5*(gx*lx+gy*ly))
+	// Ultra-subtle inner edge depth (zero muddy gray fill).
+	caustic = p.CausticStrength * (4.0 * circleU * (1.0 - circleU)) * (0.5 - 0.5*align)
 	return nx, ny, nz, u, fresnel, spec, caustic
 }
 
@@ -213,7 +214,7 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 		flatX1 := int32(0)
 
 		for x := 0; x < w; x++ {
-			sd, gx, gy := EvalSDF(float32(x), ly, fw, fh, p.CornerRadius, p.SquircleN)
+			sd, _, _ := EvalSDF(float32(x), ly, fw, fh, p.CornerRadius, p.SquircleN)
 			if sd >= 0.5 {
 				continue
 			}
@@ -229,7 +230,10 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 				continue
 			}
 
-			nx, ny, nz, u, fresnel, spec, caustic := EvalBevelOptics(sd, gx, gy, p)
+			// Smooth corner refraction gradient using expanded corner radius (prevents corner pinch).
+			gradR := min(p.CornerRadius*1.5, min(fw, fh)*0.5)
+			_, smGX, smGY := EvalSDF(float32(x), ly, fw, fh, gradR, p.SquircleN)
+			nx, ny, nz, u, fresnel, spec, caustic := EvalBevelOptics(sd, smGX, smGY, p)
 			dxG, dyG := EvalSnellOffset(nx, ny, nz, iorG, p.Thickness)
 			dxR, dyR := dxG, dyG
 			dxB, dyB := dxG, dyG
@@ -239,8 +243,9 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 				dxB, dyB = EvalSnellOffset(nx, ny, nz, iorB, p.Thickness)
 			}
 
-			// Combine grazing Fresnel rim + directional specular catchlight.
-			specAdd := (fresnel*0.55 + spec) * specScale
+			// Razor-sharp ~1.2px luminous specular wire confined strictly to outer rim.
+			rimBand := float32(math.Exp(float64(-max(-sd, 0) / 1.25)))
+			specAdd := (spec + fresnel*rimBand*0.28) * specScale
 			causticMul := 1.0 - caustic
 
 			e.plan.bevels = append(e.plan.bevels, bevelSample{

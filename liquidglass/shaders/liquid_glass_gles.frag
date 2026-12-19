@@ -62,10 +62,14 @@ void main() {
 
     float edgeDist = max(-sd, 0.0);
     float uBevel = clamp(1.0 - edgeDist / max(uOptics.x, 1.0), 0.0, 1.0);
-    float smoothU = uBevel * uBevel * (3.0 - 2.0 * uBevel);
-    float sinT = smoothU * 0.72;
+    float circleU = 1.0 - sqrt(max(0.0, 1.0 - uBevel * uBevel));
+    float gradR = min(uBackdropAndShape.z * 1.5, min(uRectOriginAndSize.z, uRectOriginAndSize.w) * 0.5);
+    float tmpSD;
+    vec2 smGrad;
+    evalSDF(vLocalPx, uRectOriginAndSize.zw, gradR, uBackdropAndShape.w, tmpSD, smGrad);
+    float sinT = circleU * 0.86;
     float cosT = sqrt(max(0.0, 1.0 - sinT * sinT));
-    vec3 N = vec3(grad * sinT, cosT);
+    vec3 N = vec3(smGrad * sinT, cosT);
 
     vec2 invBackdrop = 1.0 / max(uBackdropAndShape.xy, vec2(1.0));
     vec2 basePx = uRectOriginAndSize.xy + vLocalPx;
@@ -90,9 +94,12 @@ void main() {
     float om = 1.0 - cosT;
     float om2 = om * om;
     float fresnel = uLighting.x + (1.0 - uLighting.x) * (om2 * om2 * om);
-    float spec = pow(max(dot(N, vec3(-0.3194, -0.3949, 0.8613)), 0.0), 28.0) * uLighting.y * uBevel;
-    float caustic = uLighting.z * (4.0 * uBevel * (1.0 - uBevel)) * (0.5 - 0.5 * dot(grad, vec2(-0.55, -0.68)));
+    float rimWire = exp(-edgeDist / 1.15);
+    float align = dot(smGrad, vec2(-0.70710678, -0.70710678));
+    float diagCatch = align > 0.0 ? pow(align, 1.4) : pow(-align, 1.6) * 0.85;
+    float spec = (0.18 + 0.82 * diagCatch) * rimWire * uLighting.y;
+    float caustic = uLighting.z * (4.0 * circleU * (1.0 - circleU)) * (0.5 - 0.5 * align);
 
-    vec3 col = clamp(tinted * (1.0 - caustic) + vec3(fresnel * 0.55 + spec), 0.0, 1.0);
+    vec3 col = clamp(tinted * (1.0 - caustic) + vec3(spec + fresnel * exp(-edgeDist / 1.25) * 0.28), 0.0, 1.0);
     outColor = vec4(col * cov, cov);
 }
