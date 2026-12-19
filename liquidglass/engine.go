@@ -50,7 +50,7 @@ type bevelSample struct {
 	causticMul  uint8 // 0..255 (255 = 1.0)
 	cov         uint8 // 0..255 (255 = 1.0)
 	hasDisp     uint8
-	_           uint8
+	tintAlpha   uint8 // fiber-optic rim tint alpha (reduced at outer rim so smoked glass glows!)
 }
 
 type rowSpan struct {
@@ -300,8 +300,8 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 	sampleScale := float32(1.0)
 	shift := 4
 	if p.BlurPasses > 0 {
-		sampleScale = 0.5
-		shift = 3
+		sampleScale = 0.25
+		shift = 2
 	}
 	specScale := float32(255.0)
 	if p.Theme == ThemeTechnicalDaylight {
@@ -403,16 +403,31 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 			offGY := toFixed16(dyG * sampleScale)
 			offBX := toFixed16(dxB * sampleScale)
 			offBY := toFixed16(dyB * sampleScale)
-			if offRX == offBX && offRY == offBY {
+			if p.Dispersion < 0.08 {
+				drx := offRX - offBX
+				if drx < 0 {
+					drx = -drx
+				}
+				dry := offRY - offBY
+				if dry < 0 {
+					dry = -dry
+				}
+				if drx < 4 && dry < 4 {
+					pixDisp = false
+				}
+			} else if offRX == offBX && offRY == offBY {
 				pixDisp = false
 			}
 			rimAmbU := uint8(clamp32(rimAmbF*specScale, 0, 255) + 0.5)
 			rimAdaptU := uint8(clamp32(rimAdaptF*specScale, 0, 255) + 0.5)
 			causticU := uint8(clamp32((1.0-caustic)*255.0, 0, 255) + 0.5)
 			covU := uint8(clamp32(cov*255.0, 0, 255) + 0.5)
+			// Fiber-optic rim tint bleed: outer meniscus lets vivid refracted color punch through smoked glass.
+			circleU := circleMapFast(u)
+			rimTintA := uint8(clamp32(float32(p.Tint.A)*(1.0-0.65*circleU), 0, 255) + 0.5)
 
 			// Promote optically flat inner-bevel pixels to the zero-cost interior span.
-			if !pixDisp && offGX == 0 && offGY == 0 && rimAmbU == 0 && rimAdaptU == 0 && causticU >= 253 && covU == 255 {
+			if !pixDisp && offGX == 0 && offGY == 0 && rimAmbU == 0 && rimAdaptU == 0 && causticU >= 253 && covU == 255 && rimTintA == p.Tint.A {
 				if int32(x) < flatX0 {
 					flatX0 = int32(x)
 				}
@@ -444,6 +459,7 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 				causticMul:  causticU,
 				cov:         covU,
 				hasDisp:     dispFlag,
+				tintAlpha:   rimTintA,
 			})
 		}
 
@@ -497,18 +513,18 @@ func (e *Engine) Render(dst, backdrop *image.RGBA, origin, sz image.Point, param
 	plan := e.ensurePlan(sz.X, sz.Y, sp)
 
 	sampleImg := backdrop
-	isHalf := false
+	isQuarter := false
 	sampleOffX := backdrop.Bounds().Min.X
 	sampleOffY := backdrop.Bounds().Min.Y
 
 	if sp.BlurPasses > 0 {
 		rect := image.Rectangle{Min: origin, Max: origin.Add(sz)}
-		blurred, originHalf := e.blur.BlurRegion(backdrop, rect, sp.BlurPasses)
+		blurred, originQuarter := e.blur.BlurRegionQuarter(backdrop, rect, sp.BlurPasses)
 		if blurred != nil && blurred != backdrop {
 			sampleImg = blurred
-			isHalf = true
-			sampleOffX = backdrop.Bounds().Min.X + originHalf.X*2
-			sampleOffY = backdrop.Bounds().Min.Y + originHalf.Y*2
+			isQuarter = true
+			sampleOffX = backdrop.Bounds().Min.X + originQuarter.X*4
+			sampleOffY = backdrop.Bounds().Min.Y + originQuarter.Y*4
 		}
 	}
 
@@ -522,7 +538,6 @@ func (e *Engine) Render(dst, backdrop *image.RGBA, origin, sz image.Point, param
 	}
 
 	tintA256 := int32(sp.Tint.A)
-	// Map 0..255 alpha into exact 0..256 fixed-point weight.
 	if tintA256 == 255 {
 		tintA256 = 256
 	}
@@ -534,15 +549,15 @@ func (e *Engine) Render(dst, backdrop *image.RGBA, origin, sz image.Point, param
 	hasVib := vib256 != 256
 
 	tintedImg := sampleImg
-	if isHalf {
+	if isQuarter {
 		tintedImg = e.blur.prepareTintedHalf(sampleImg, vib256, invA256, tintR256, tintG256, tintB256)
 	}
 
 	oxInt := origin.X - sampleOffX
 	oyInt := origin.Y - sampleOffY
 	shift := 4
-	if isHalf {
-		shift = 3
+	if isQuarter {
+		shift = 2
 	}
 	bevelInBounds := true
 	if len(plan.bevels) > 0 {
@@ -569,7 +584,7 @@ func (e *Engine) Render(dst, backdrop *image.RGBA, origin, sz image.Point, param
 		maxBY16:            (bh - 1) << 4,
 		oxInt:              oxInt,
 		oyInt:              oyInt,
-		isHalfSample:       isHalf,
+		isQuarterSample:    isQuarter,
 		isIdentityInterior: !hasVib && tintA256 == 0,
 		bevelInBounds:      bevelInBounds,
 		hasVib:             hasVib,
@@ -577,6 +592,9 @@ func (e *Engine) Render(dst, backdrop *image.RGBA, origin, sz image.Point, param
 		c0:                 ((256 - vib256) * invA256) >> 8,
 		c1:                 (vib256 * invA256) >> 8,
 		invA256:            invA256,
+		tintBaseR:          int32(sp.Tint.R),
+		tintBaseG:          int32(sp.Tint.G),
+		tintBaseB:          int32(sp.Tint.B),
 		tintR256:           tintR256,
 		tintG256:           tintG256,
 		tintB256:           tintB256,

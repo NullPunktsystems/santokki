@@ -219,10 +219,12 @@ func (t TransformOp) Add(o *Ops) {
 }
 
 func (t TransformOp) add(o *Ops, push bool) {
-	data := ops.Write(&o.Internal, ops.TypeTransformLen)
+	data := ops.WriteRaw(&o.Internal, ops.TypeTransformLen)
 	data[0] = byte(ops.TypeTransform)
 	if push {
 		data[1] = 1
+	} else {
+		data[1] = 0
 	}
 	bo := binary.LittleEndian
 	a, b, c, d, e, f := t.t.Elems()
@@ -236,7 +238,7 @@ func (t TransformOp) add(o *Ops, push bool) {
 
 func (t TransformStack) Pop() {
 	ops.PopOp(t.ops, ops.TransStack, t.id, t.macroID)
-	data := ops.Write(t.ops, ops.TypePopTransformLen)
+	data := ops.WriteRaw(t.ops, ops.TypePopTransformLen)
 	data[0] = byte(ops.TypePopTransform)
 }
 

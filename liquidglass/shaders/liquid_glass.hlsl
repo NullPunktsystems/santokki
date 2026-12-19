@@ -86,9 +86,11 @@ float4 PSMain(PSInput input) : SV_TARGET {
     float uBevel = saturate(1.0 - edgeDist / max(uOptics.x, 1.0));
     float circleU = 1.0 - sqrt(max(0.0, 1.0 - uBevel * uBevel));
     float gradR = min(uBackdropAndShape.z * 1.5, min(uRectOriginAndSize.z, uRectOriginAndSize.w) * 0.5);
-    float tmpSD;
-    float2 smGrad;
-    evalSDF(input.localPx, uRectOriginAndSize.zw, gradR, uBackdropAndShape.w, tmpSD, smGrad);
+    float2 smGrad = grad;
+    if (abs(gradR - uBackdropAndShape.z) > 0.5) {
+        float tmpSD;
+        evalSDF(input.localPx, uRectOriginAndSize.zw, gradR, uBackdropAndShape.w, tmpSD, smGrad);
+    }
     float sinT = circleU * 0.88;
     float cosT = sqrt(max(0.0, 1.0 - sinT * sinT));
     float3 N = float3(smGrad * sinT, cosT);
@@ -108,12 +110,12 @@ float4 PSMain(PSInput input) : SV_TARGET {
 
     float rawLuma = dot(bg, float3(0.2126, 0.7152, 0.0722));
     bg = saturate(lerp(float3(rawLuma, rawLuma, rawLuma), bg, uLighting.w));
-    float3 tinted = lerp(bg, uTintRGBA.rgb, uTintRGBA.a);
+    float3 tinted = lerp(bg, uTintRGBA.rgb, uTintRGBA.a * (1.0 - 0.65 * circleU));
 
     float om = 1.0 - cosT;
     float om2 = om * om;
     float fresnel = uLighting.x + (1.0 - uLighting.x) * (om2 * om2 * om);
-    float rimWire = exp(-edgeDist / 1.15);
+    float rimWire = exp2(-edgeDist * 1.254517);
     float align = dot(smGrad, float2(-0.70710678, -0.70710678));
     float diagCatch = align > 0.0 ? align * sqrt(align) : (-align) * sqrt(-align) * 0.85;
     float gate = smoothstep(0.03, 0.72, rawLuma);

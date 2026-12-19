@@ -86,18 +86,18 @@ func DefaultParams(dark, clear bool, tint color.NRGBA, radius float32) Params {
 	}
 	blurPasses := 1
 	bevel := float32(28.0)
-	thickness := float32(54.0)
+	thickness := float32(56.0)
 	disp := float32(0.055)
 	spec := float32(0.95)
 	caustic := float32(0.06)
-	vib := float32(1.24)
+	vib := float32(1.35)
 	if clear {
 		blurPasses = 0
 		bevel = 32.0
 		thickness = 62.0
 		disp = 0.065
 		spec = 1.00
-		vib = 1.28
+		vib = 1.30
 	}
 	if !dark {
 		spec *= 0.94
@@ -118,6 +118,27 @@ func DefaultParams(dark, clear bool, tint color.NRGBA, radius float32) Params {
 		Vibrancy:         vib,
 		Theme:            theme,
 	}
+}
+
+// AdaptiveParams returns optical Liquid Glass parameters tuned for a measured
+// backdrop luminance in [0..1] (0 = pure black, 1 = bright daylight), adapting
+// specular catchlights, rim chromatic dispersion, and smoked/clear absorption
+// cleanly for both Precision Dark and Technical Daylight themes.
+func AdaptiveParams(dark bool, backdropLuma, radius float32) Params {
+	luma := clamp32(finite32(backdropLuma, 0.5), 0, 1)
+	p := DefaultParams(dark, false, color.NRGBA{}, radius)
+	if dark {
+		// On darker backdrops keep absorption minimal and sharpen rim specular;
+		// on bright colorful backdrops slightly deepen smoked contrast for legibility.
+		p.Tint.A = uint8(12 + luma*20)
+		p.SpecularStrength = clamp32(0.88+0.24*(1-luma), 0.7, 1.2)
+		p.Dispersion = clamp32(0.052+0.018*luma, 0.04, 0.08)
+	} else {
+		p.Tint.A = uint8(18 + (1-luma)*22)
+		p.SpecularStrength = clamp32(0.84+0.22*luma, 0.7, 1.15)
+		p.Dispersion = clamp32(0.048+0.016*(1-luma), 0.04, 0.075)
+	}
+	return p
 }
 
 func finite32(v, fallback float32) float32 {
@@ -143,7 +164,7 @@ func (p Params) Sanitize(sz image.Point) Params {
 	maxR := minDim * 0.5
 	p.CornerRadius = clamp32(finite32(p.CornerRadius, 0), 0, maxR)
 	p.SquircleN = clamp32(finite32(p.SquircleN, 2.0), 2.0, 6.0)
-	p.BevelWidth = clamp32(finite32(p.BevelWidth, 16.0), 1.0, max(1.0, minDim*0.38))
+	p.BevelWidth = clamp32(finite32(p.BevelWidth, 16.0), 1.0, max(1.0, minDim*0.28))
 	p.Thickness = clamp32(finite32(p.Thickness, 18.0), 0.0, 128.0)
 	p.IOR = clamp32(finite32(p.IOR, 1.48), 1.0, 2.5)
 	p.Dispersion = clamp32(finite32(p.Dispersion, 0.0), 0.0, 0.25)

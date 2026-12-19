@@ -89,11 +89,12 @@ func (b *Clickable) layout(t event.Tag, gtx layout.Context, w layout.Widget) lay
 	m := op.Record(gtx.Ops)
 	dims := w(gtx)
 	c := m.Stop()
-	defer clip.Rect(image.Rectangle{Max: dims.Size}).Push(gtx.Ops).Pop()
+	st := clip.Rect(image.Rectangle{Max: dims.Size}).Push(gtx.Ops)
 	semantic.EnabledOp(gtx.Enabled()).Add(gtx.Ops)
 	b.click.Add(gtx.Ops)
 	event.Op(gtx.Ops, t)
 	c.Add(gtx.Ops)
+	st.Pop()
 	return dims
 }
 
@@ -146,12 +147,13 @@ func (b *Clickable) update(t event.Tag, gtx layout.Context) (Click, bool) {
 			})
 		}
 	}
+	filters := [3]event.Filter{
+		key.FocusFilter{Target: t},
+		key.Filter{Focus: t, Name: key.NameReturn},
+		key.Filter{Focus: t, Name: key.NameSpace},
+	}
 	for {
-		e, ok := gtx.Event(
-			key.FocusFilter{Target: t},
-			key.Filter{Focus: t, Name: key.NameReturn},
-			key.Filter{Focus: t, Name: key.NameSpace},
-		)
+		e, ok := gtx.Event(filters[:]...)
 		if !ok {
 			break
 		}

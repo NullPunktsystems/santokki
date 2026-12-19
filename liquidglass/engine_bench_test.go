@@ -43,3 +43,11 @@ func BenchmarkLiquidGlass_Panel_320x900(b *testing.B) {
 func BenchmarkLiquidGlass_Full1080p(b *testing.B) {
 	benchLiquidGlassRegion(b, 1920, 1080, 1920, 1080, false)
 }
+
+func BenchmarkLiquidGlass_Full4K(b *testing.B) {
+	benchLiquidGlassRegion(b, 3840, 2160, 3840, 2160, false)
+}
+
+func BenchmarkLiquidGlass_Full8K(b *testing.B) {
+	benchLiquidGlassRegion(b, 7680, 4320, 7680, 4320, false)
+}

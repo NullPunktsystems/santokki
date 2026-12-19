@@ -101,9 +101,11 @@ void main() {
     float uBevel = clamp(1.0 - edgeDist / bevelW, 0.0, 1.0);
     float circleU = 1.0 - sqrt(max(0.0, 1.0 - uBevel * uBevel));
     float gradR = min(radius * 1.5, min(size.x, size.y) * 0.5);
-    float tmpSD;
-    vec2 smGrad;
-    evalSDF(vLocalPx, size, gradR, squircleN, tmpSD, smGrad);
+    vec2 smGrad = grad;
+    if (abs(gradR - radius) > 0.5) {
+        float tmpSD;
+        evalSDF(vLocalPx, size, gradR, squircleN, tmpSD, smGrad);
+    }
     float sinT = circleU * 0.88;
     float cosT = sqrt(max(0.0, 1.0 - sinT * sinT));
     vec3 N = vec3(smGrad * sinT, cosT);
@@ -123,14 +125,14 @@ void main() {
 
     float rawLuma = dot(bg, vec3(0.2126, 0.7152, 0.0722));
     bg = applyVibrancy(bg, u.lighting.w);
-    vec3 tinted = mix(bg, u.tintRGBA.rgb, u.tintRGBA.a);
+    vec3 tinted = mix(bg, u.tintRGBA.rgb, u.tintRGBA.a * (1.0 - 0.65 * circleU));
 
     // Schlick Fresnel + backdrop-lit adaptive ~1.15px specular rim wire.
     float om = 1.0 - cosT;
     float om2 = om * om;
     float fresnel = u.lighting.x + (1.0 - u.lighting.x) * (om2 * om2 * om);
 
-    float rimWire = exp(-edgeDist / 1.15);
+    float rimWire = exp2(-edgeDist * 1.254517);
     float align = dot(smGrad, vec2(-0.70710678, -0.70710678));
     float diagCatch = align > 0.0 ? align * sqrt(align) : (-align) * sqrt(-align) * 0.85;
     float gate = smoothstep(0.03, 0.72, rawLuma);
