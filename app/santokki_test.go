@@ -96,30 +96,56 @@ func TestLiveHUDControllerCoalescedAndRace(t *testing.T) {
 	}
 	wg.Wait()
 
-	// Enable at 100 Hz, confirm ticks arrive, then disable and verify zero idle ticks.
+	// Stop any active ticker from the concurrent stress loop, then enable at 100 Hz
+	// with a channel-backed callback (zero sleep-polling).
+	ctrl.setRate(0, nil)
 	ticks.Store(0)
-	ctrl.setRate(100, func() { ticks.Add(1) })
-	deadline := time.Now().Add(500 * time.Millisecond)
-	for ticks.Load() < 2 && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
+	tickCh := make(chan struct{}, 8)
+	onTick := func() {
+		ticks.Add(1)
+		select {
+		case tickCh <- struct{}{}:
+		default:
+		}
 	}
-	if ticks.Load() < 2 {
-		t.Fatalf("expected >=2 live-HUD ticks at 100Hz, got %d", ticks.Load())
+	ctrl.setRate(100, onTick)
+	for i := range 2 {
+		select {
+		case <-tickCh:
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timed out waiting for live-HUD tick %d/2 at 100Hz", i+1)
+		}
 	}
 
-	ctrl.setRate(0, func() { ticks.Add(1) })
-	afterDisable := ticks.Load()
-	time.Sleep(40 * time.Millisecond)
-	if ticks.Load() != afterDisable {
-		t.Fatalf("ticks continued after disabling live-HUD: %d -> %d", afterDisable, ticks.Load())
+	ctrl.setRate(0, onTick)
+	if ctrl.rate() != 0 {
+		t.Fatalf("rate after disable = %v, want 0", ctrl.rate())
+	}
+	// Drain any already-queued signal from before disable, then confirm no new ticks arrive.
+	for {
+		select {
+		case <-tickCh:
+		default:
+			goto drained
+		}
+	}
+drained:
+	select {
+	case <-tickCh:
+		t.Fatalf("ticks continued after disabling live-HUD")
+	case <-time.After(40 * time.Millisecond):
 	}
 
-	// Close prevents any future goroutine spawn.
+	// Close prevents any future goroutine spawn and keeps rate() == 0.
 	ctrl.close()
-	ctrl.setRate(60, func() { ticks.Add(1) })
-	time.Sleep(30 * time.Millisecond)
-	if ticks.Load() != afterDisable {
-		t.Fatalf("ticks fired after close(): %d -> %d", afterDisable, ticks.Load())
+	ctrl.setRate(60, onTick)
+	if ctrl.rate() != 0 {
+		t.Fatalf("rate after close() + setRate(60) = %v, want 0", ctrl.rate())
+	}
+	select {
+	case <-tickCh:
+		t.Fatalf("ticks fired after close()")
+	case <-time.After(30 * time.Millisecond):
 	}
 }
 

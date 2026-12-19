@@ -250,3 +250,70 @@ func TestUniformsAlignmentAndEmbeddedShaders(t *testing.T) {
 		}
 	}
 }
+
+func TestAVX2ScalarParity(t *testing.T) {
+	if !useAVX2 {
+		t.Skip("AVX2 not available on this host")
+	}
+	orig := useAVX2
+	defer func() { useAVX2 = orig }()
+
+	// Build a high-contrast gradient + checkerboard backdrop with odd dimensions
+	// so both AVX2 vector bodies and scalar remainder tails are exercised.
+	const bgW, bgH = 333, 219
+	bg := image.NewRGBA(image.Rect(0, 0, bgW, bgH))
+	for y := 0; y < bgH; y++ {
+		for x := 0; x < bgW; x++ {
+			r := uint8((x*7 + y*3) & 0xFF)
+			g := uint8((x*11 + y*5) & 0xFF)
+			b := uint8((x*13 + y*17) & 0xFF)
+			if (x/7+y/7)%2 == 0 {
+				r = 255 - r
+			}
+			bg.SetRGBA(x, y, color.RGBA{R: r, G: g, B: b, A: 255})
+		}
+	}
+
+	// 1. Dual-Kawase downsample + blur + tintHalf bit-exact parity.
+	var bVec, bRef DualKawaseBlur
+	rect := image.Rect(17, 13, 309, 205)
+	useAVX2 = true
+	blurVec, orgVec := bVec.BlurRegion(bg, rect, 2)
+	tintVec := bVec.prepareTintedHalf(blurVec, 317, 234, 14*22, 16*22, 22*22)
+
+	useAVX2 = false
+	blurRef, orgRef := bRef.BlurRegion(bg, rect, 2)
+	tintRef := bRef.prepareTintedHalf(blurRef, 317, 234, 14*22, 16*22, 22*22)
+
+	if orgVec != orgRef {
+		t.Fatalf("BlurRegion origin mismatch: avx2=%v scalar=%v", orgVec, orgRef)
+	}
+	for i := range blurVec.Pix {
+		if blurVec.Pix[i] != blurRef.Pix[i] {
+			t.Fatalf("BlurRegion byte %d mismatch: avx2=%d scalar=%d", i, blurVec.Pix[i], blurRef.Pix[i])
+		}
+	}
+	for i := range tintVec.Pix {
+		if tintVec.Pix[i] != tintRef.Pix[i] {
+			t.Fatalf("prepareTintedHalf byte %d mismatch: avx2=%d scalar=%d", i, tintVec.Pix[i], tintRef.Pix[i])
+		}
+	}
+
+	// 2. Full Engine.Render parity (both clear BlurPasses=0 and frosted BlurPasses=1, odd origin & size).
+	for _, clearMode := range []bool{false, true} {
+		p := DefaultParams(true, clearMode, color.NRGBA{}, 24)
+		engVec := NewEngine()
+		engRef := NewEngine()
+
+		useAVX2 = true
+		outVec := engVec.Render(nil, bg, image.Pt(23, 19), image.Pt(277, 173), p)
+		useAVX2 = false
+		outRef := engRef.Render(nil, bg, image.Pt(23, 19), image.Pt(277, 173), p)
+
+		for i := range outVec.Pix {
+			if outVec.Pix[i] != outRef.Pix[i] {
+				t.Fatalf("Engine.Render(clear=%v) byte %d mismatch: avx2=%d scalar=%d", clearMode, i, outVec.Pix[i], outRef.Pix[i])
+			}
+		}
+	}
+}

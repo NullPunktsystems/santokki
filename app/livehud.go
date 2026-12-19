@@ -58,13 +58,13 @@ func (c *liveHUDController) rate() float64 {
 
 func (c *liveHUDController) setRate(hz float64, onTick func()) {
 	hz = sanitizeLiveHUDRate(hz)
-	c.rateBits.Store(math.Float64bits(hz))
 
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
 		return
 	}
+	c.rateBits.Store(math.Float64bits(hz))
 	if hz <= 0 {
 		if !c.running {
 			c.mu.Unlock()

@@ -161,7 +161,7 @@ func (p Params) Sanitize(sz image.Point) Params {
 
 // Uniforms is the 16-byte-aligned std140/MSL/HLSL constant buffer layout
 // shared identically across Vulkan GLSL 450, GLSL 300 es, Metal MSL, and D3D11 HLSL.
-// Total size: 64 bytes (4 x vec4).
+// Total size: 80 bytes (5 x vec4).
 type Uniforms struct {
 	// RectOriginAndSize: (originX, originY, width, height) in physical pixels.
 	RectOriginAndSize [4]float32

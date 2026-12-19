@@ -4,7 +4,7 @@
 
 package liquidglass
 
-const useAVX2 = false
+var useAVX2 = false
 
 func upsample2xEvenAVX2(dst, r0 *byte, nHalf int)                    {}
 func upsample2xOddAVX2(dst, r0, r1 *byte, nHalf int)                 {}
