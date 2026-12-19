@@ -3,12 +3,15 @@
 package clip
 
 import (
+	"encoding/binary"
+	"hash/maphash"
 	"image"
 	"math"
 
 	"github.com/NullPunktsystems/santokki/f32"
 	f32internal "github.com/NullPunktsystems/santokki/internal/f32"
 	"github.com/NullPunktsystems/santokki/internal/ops"
+	"github.com/NullPunktsystems/santokki/internal/scene"
 	"github.com/NullPunktsystems/santokki/op"
 )
 
@@ -24,8 +27,18 @@ func (r Rect) Op() Op {
 }
 
 // Push the clip operation on the clip stack.
-func (r Rect) Push(ops *op.Ops) Stack {
-	return r.Op().Push(ops)
+func (r Rect) Push(o *op.Ops) Stack {
+	id, macroID := ops.PushOp(&o.Internal, ops.ClipStack)
+	data := ops.WriteRaw(&o.Internal, ops.TypeClipLen)
+	bo := binary.LittleEndian
+	data[0] = byte(ops.TypeClip)
+	bo.PutUint32(data[1:], uint32(r.Min.X))
+	bo.PutUint32(data[5:], uint32(r.Min.Y))
+	bo.PutUint32(data[9:], uint32(r.Max.X))
+	bo.PutUint32(data[13:], uint32(r.Max.Y))
+	data[17] = 1
+	data[18] = byte(ops.Rect)
+	return Stack{ops: &o.Internal, id: id, macroID: macroID}
 }
 
 // Path returns the PathSpec for the rectangle.
@@ -81,18 +94,30 @@ func (rr RRect) Op(ops *op.Ops) Op {
 }
 
 // Push the rectangle clip on the clip stack.
-func (rr RRect) Push(ops *op.Ops) Stack {
-	return rr.Op(ops).Push(ops)
+func (rr RRect) Push(o *op.Ops) Stack {
+	if rr.SE <= 0 && rr.SW <= 0 && rr.NW <= 0 && rr.NE <= 0 {
+		return Rect(rr.Rect).Push(o)
+	}
+	return rr.Op(o).Push(o)
 }
 
 // Path returns the PathSpec for the rounded rectangle.
-func (rr RRect) Path(ops *op.Ops) PathSpec {
-	var p Path
-	p.Begin(ops)
-
+func (rr RRect) Path(o *op.Ops) PathSpec {
 	// https://pomax.github.io/bezierinfo/#circles_cubic.
 	const q = 4 * (math.Sqrt2 - 1) / 3
 	const iq = 1 - q
+
+	dx := rr.Rect.Max.X - rr.Rect.Min.X
+	dy := rr.Rect.Max.Y - rr.Rect.Min.Y
+	if dx >= 0 && dy >= 0 &&
+		rr.SE >= 0 && rr.SW >= 0 && rr.NW >= 0 && rr.NE >= 0 &&
+		rr.NW+rr.NE <= dx && rr.SW+rr.SE <= dx &&
+		rr.NW+rr.SW <= dy && rr.NE+rr.SE <= dy {
+		return rr.pathFast(o, iq)
+	}
+
+	var p Path
+	p.Begin(o)
 
 	se, sw, nw, ne := float32(rr.SE), float32(rr.SW), float32(rr.NW), float32(rr.NE)
 	rrf := f32internal.FRect(rr.Rect)
@@ -121,6 +146,136 @@ func (rr RRect) Path(ops *op.Ops) PathSpec {
 		f32.Point{X: w + nw, Y: n})
 
 	return p.End()
+}
+
+func (rr RRect) pathFast(o *op.Ops, iq float32) PathSpec {
+	se, sw, nw, ne := float32(rr.SE), float32(rr.SW), float32(rr.NW), float32(rr.NE)
+	w, n, e, s := float32(rr.Rect.Min.X), float32(rr.Rect.Min.Y), float32(rr.Rect.Max.X), float32(rr.Rect.Max.Y)
+
+	// Count emitted segments up front so we do one contiguous WriteMultiRaw.
+	hasN := w+nw != e-ne
+	hasNE := ne > 0
+	hasE := n+ne != s-se
+	hasSE := se > 0
+	hasS := e-se != w+sw
+	hasSW := sw > 0
+	hasW := s-sw != n+nw
+	hasNW := nw > 0
+
+	segCount := 0
+	if hasN {
+		segCount++
+	}
+	if hasNE {
+		segCount++
+	}
+	if hasE {
+		segCount++
+	}
+	if hasSE {
+		segCount++
+	}
+	if hasS {
+		segCount++
+	}
+	if hasSW {
+		segCount++
+	}
+	if hasW {
+		segCount++
+	}
+	if hasNW {
+		segCount++
+	}
+
+	const elemSize = scene.CommandSize + 4
+	macro := op.Record(o)
+	ops.BeginMulti(&o.Internal)
+	data := ops.WriteMultiRaw(&o.Internal, ops.TypeAuxLen+segCount*elemSize)
+	data[0] = byte(ops.TypeAux)
+
+	if segCount == 0 {
+		c := macro.Stop()
+		ops.EndMulti(&o.Internal)
+		return PathSpec{
+			spec: c,
+			hash: maphash.Bytes(pathSeed, nil),
+		}
+	}
+
+	const contour uint32 = 2
+	bo := binary.LittleEndian
+	off := ops.TypeAuxLen
+
+	if hasN {
+		bo.PutUint32(data[off:], contour)
+		ops.EncodeCommand(data[off+4:], scene.Line(f32.Pt(w+nw, n), f32.Pt(e-ne, n)))
+		off += elemSize
+	}
+	if hasNE {
+		bo.PutUint32(data[off:], contour)
+		ops.EncodeCommand(data[off+4:], scene.Cubic(
+			f32.Pt(e-ne, n),
+			f32.Pt(e-ne*iq, n),
+			f32.Pt(e, n+ne*iq),
+			f32.Pt(e, n+ne),
+		))
+		off += elemSize
+	}
+	if hasE {
+		bo.PutUint32(data[off:], contour)
+		ops.EncodeCommand(data[off+4:], scene.Line(f32.Pt(e, n+ne), f32.Pt(e, s-se)))
+		off += elemSize
+	}
+	if hasSE {
+		bo.PutUint32(data[off:], contour)
+		ops.EncodeCommand(data[off+4:], scene.Cubic(
+			f32.Pt(e, s-se),
+			f32.Pt(e, s-se*iq),
+			f32.Pt(e-se*iq, s),
+			f32.Pt(e-se, s),
+		))
+		off += elemSize
+	}
+	if hasS {
+		bo.PutUint32(data[off:], contour)
+		ops.EncodeCommand(data[off+4:], scene.Line(f32.Pt(e-se, s), f32.Pt(w+sw, s)))
+		off += elemSize
+	}
+	if hasSW {
+		bo.PutUint32(data[off:], contour)
+		ops.EncodeCommand(data[off+4:], scene.Cubic(
+			f32.Pt(w+sw, s),
+			f32.Pt(w+sw*iq, s),
+			f32.Pt(w, s-sw*iq),
+			f32.Pt(w, s-sw),
+		))
+		off += elemSize
+	}
+	if hasW {
+		bo.PutUint32(data[off:], contour)
+		ops.EncodeCommand(data[off+4:], scene.Line(f32.Pt(w, s-sw), f32.Pt(w, n+nw)))
+		off += elemSize
+	}
+	if hasNW {
+		bo.PutUint32(data[off:], contour)
+		ops.EncodeCommand(data[off+4:], scene.Cubic(
+			f32.Pt(w, n+nw),
+			f32.Pt(w, n+nw*iq),
+			f32.Pt(w+nw*iq, n),
+			f32.Pt(w+nw, n),
+		))
+	}
+
+	hash := maphash.Bytes(pathSeed, data[ops.TypeAuxLen:])
+	c := macro.Stop()
+	ops.EndMulti(&o.Internal)
+	return PathSpec{
+		spec:        c,
+		hasSegments: true,
+		bounds:      rr.Rect,
+		hash:        hash,
+	}
 }
 
 // Ellipse represents the largest axis-aligned ellipse that

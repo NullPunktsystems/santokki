@@ -269,6 +269,15 @@ func WriteMulti(o *Ops, n int) []byte {
 	return growData(o, n)
 }
 
+// WriteMultiRaw reserves n bytes inside a multi-op without zero-clearing them.
+// Callers MUST overwrite every byte in the returned slice.
+func WriteMultiRaw(o *Ops, n int) []byte {
+	if !o.multipOp {
+		panic("cannot use multi ops in single ops")
+	}
+	return growDataRaw(o, n)
+}
+
 func PushMacro(o *Ops) StackID {
 	return o.macroStack.push()
 }

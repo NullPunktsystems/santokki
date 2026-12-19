@@ -71,7 +71,7 @@ func (p Op) add(o *op.Ops) {
 	}
 	bo := binary.LittleEndian
 	if hasSegments {
-		data := ops.Write(&o.Internal, ops.TypePathLen)
+		data := ops.WriteRaw(&o.Internal, ops.TypePathLen)
 		data[0] = byte(ops.TypePath)
 		bo.PutUint64(data[1:], path.hash)
 		path.spec.Add(o)
@@ -85,9 +85,8 @@ func (p Op) add(o *op.Ops) {
 		bounds.Min.Y -= half
 		bounds.Max.X += half
 		bounds.Max.Y += half
-		data := ops.Write(&o.Internal, ops.TypeStrokeLen)
+		data := ops.WriteRaw(&o.Internal, ops.TypeStrokeLen)
 		data[0] = byte(ops.TypeStroke)
-		bo := binary.LittleEndian
 		bo.PutUint32(data[1:], math.Float32bits(p.width))
 	}
 
@@ -153,7 +152,7 @@ func (p *Path) Begin(o *op.Ops) {
 	}
 	p.hash.SetSeed(pathSeed)
 	ops.BeginMulti(p.ops)
-	data := ops.WriteMulti(p.ops, ops.TypeAuxLen)
+	data := ops.WriteMultiRaw(p.ops, ops.TypeAuxLen)
 	data[0] = byte(ops.TypeAux)
 }
 
@@ -191,7 +190,7 @@ func (p *Path) gap() {
 	if p.pen != p.start {
 		// A closed contour starts and ends in the same point.
 		// This move creates a gap in the contour, register it.
-		data := ops.WriteMulti(p.ops, scene.CommandSize+4)
+		data := ops.WriteMultiRaw(p.ops, scene.CommandSize+4)
 		bo := binary.LittleEndian
 		bo.PutUint32(data[0:], uint32(p.contour))
 		p.cmd(data[4:], scene.Gap(p.pen, p.start))
@@ -214,7 +213,7 @@ func (p *Path) LineTo(to f32.Point) {
 	if to == p.pen {
 		return
 	}
-	data := ops.WriteMulti(p.ops, scene.CommandSize+4)
+	data := ops.WriteMultiRaw(p.ops, scene.CommandSize+4)
 	bo := binary.LittleEndian
 	bo.PutUint32(data[0:], uint32(p.contour))
 	p.cmd(data[4:], scene.Line(p.pen, to))
@@ -264,7 +263,7 @@ func (p *Path) QuadTo(ctrl, to f32.Point) {
 	if ctrl == p.pen && to == p.pen {
 		return
 	}
-	data := ops.WriteMulti(p.ops, scene.CommandSize+4)
+	data := ops.WriteMultiRaw(p.ops, scene.CommandSize+4)
 	bo := binary.LittleEndian
 	bo.PutUint32(data[0:], uint32(p.contour))
 	p.cmd(data[4:], scene.Quad(p.pen, ctrl, to))
@@ -309,7 +308,7 @@ func (p *Path) CubeTo(ctrl0, ctrl1, to f32.Point) {
 	if ctrl0 == p.pen && ctrl1 == p.pen && to == p.pen {
 		return
 	}
-	data := ops.WriteMulti(p.ops, scene.CommandSize+4)
+	data := ops.WriteMultiRaw(p.ops, scene.CommandSize+4)
 	bo := binary.LittleEndian
 	bo.PutUint32(data[0:], uint32(p.contour))
 	p.cmd(data[4:], scene.Cubic(p.pen, ctrl0, ctrl1, to))

@@ -12,10 +12,41 @@ import (
 )
 
 const (
-	fastMaxBytes = 128
-	fastDegree   = 128 // slot for UTF-8 degree sign '°' (U+00B0)
-	fastTableLen = 129
+	fastMaxBytes  = 128
+	fastDegree    = 128 // slot for UTF-8 degree sign '°' (U+00B0, 0xC2 0xB0)
+	fastPlusMinus = 129 // slot for UTF-8 plus-minus sign '±' (U+00B1, 0xC2 0xB1)
+	fastMicro     = 130 // slot for UTF-8 micro sign 'µ' (U+00B5, 0xC2 0xB5)
+	fastGreekMu   = 131 // slot for UTF-8 Greek small letter mu 'μ' (U+03BC, 0xCE 0xBC)
+	fastOmega     = 132 // slot for UTF-8 Greek capital letter omega 'Ω' (U+03A9, 0xCE 0xA9)
+	fastMinus     = 133 // slot for UTF-8 minus sign '−' (U+2212, 0xE2 0x88 0x92)
+	fastTableLen  = 134
 )
+
+// decodeFastNonASCII decodes supported multi-byte UTF-8 engineering symbols
+// (±, µ, μ, °, Ω, −) into a fast-table slot without allocating.
+func decodeFastNonASCII(s string, i int) (slot int, r rune, size int) {
+	b := s[i]
+	if b == 0xC2 && i+1 < len(s) {
+		switch s[i+1] {
+		case 0xB0:
+			return fastDegree, '°', 2
+		case 0xB1:
+			return fastPlusMinus, '±', 2
+		case 0xB5:
+			return fastMicro, 'µ', 2
+		}
+	} else if b == 0xCE && i+1 < len(s) {
+		switch s[i+1] {
+		case 0xA9:
+			return fastOmega, 'Ω', 2
+		case 0xBC:
+			return fastGreekMu, 'μ', 2
+		}
+	} else if b == 0xE2 && i+2 < len(s) && s[i+1] == 0x88 && s[i+2] == 0x92 {
+		return fastMinus, '−', 3
+	}
+	return 0, 0, 0
+}
 
 // fastTelemetryAllowed marks ASCII bytes eligible for the zero-alloc tabular
 // telemetry/numeric shaping fast path (digits, separators, units, coordinates).
@@ -81,12 +112,12 @@ func isFastTelemetryString(s string) bool {
 			}
 			continue
 		}
-		// Allow UTF-8 degree sign '°' (0xC2 0xB0).
-		if b == 0xC2 && i+1 < n && s[i+1] == 0xB0 {
-			i++
-			continue
+		// Allow supported engineering symbols (±, µ, μ, °, Ω, −).
+		_, _, sz := decodeFastNonASCII(s, i)
+		if sz == 0 {
+			return false
 		}
-		return false
+		i += sz - 1
 	}
 	return true
 }
@@ -191,10 +222,13 @@ func (l *Shaper) tryFastTelemetryLayout(params Parameters, str string) bool {
 		b := str[i]
 		slot := int(b)
 		r := rune(b)
-		if b == 0xC2 && i+1 < len(str) && str[i+1] == 0xB0 {
-			slot = fastDegree
-			r = '°'
-			i++
+		if b >= utf8.RuneSelf {
+			var sz int
+			slot, r, sz = decodeFastNonASCII(str, i)
+			if sz == 0 {
+				return false
+			}
+			i += sz - 1
 		}
 		if !tbl.populated[slot] {
 			if !l.populateFastSlot(tbl, params, slot, r) {
