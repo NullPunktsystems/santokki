@@ -8,15 +8,15 @@ import (
 	"math"
 	"testing"
 
-	"gioui.org/f32"
-	"gioui.org/font/gofont"
-	"gioui.org/gpu/headless"
-	"gioui.org/layout"
-	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
-	"gioui.org/text"
-	"gioui.org/widget/material"
+	"github.com/NullPunktsystems/santokki/f32"
+	"github.com/NullPunktsystems/santokki/font/gofont"
+	"github.com/NullPunktsystems/santokki/gpu/headless"
+	"github.com/NullPunktsystems/santokki/layout"
+	"github.com/NullPunktsystems/santokki/op"
+	"github.com/NullPunktsystems/santokki/op/clip"
+	"github.com/NullPunktsystems/santokki/op/paint"
+	"github.com/NullPunktsystems/santokki/text"
+	"github.com/NullPunktsystems/santokki/widget/material"
 )
 
 // use some global variables for benchmarking so as to not pollute

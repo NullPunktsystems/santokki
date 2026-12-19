@@ -1,4 +1,4 @@
-module gioui.org
+module github.com/NullPunktsystems/santokki
 
 go 1.24.0
 

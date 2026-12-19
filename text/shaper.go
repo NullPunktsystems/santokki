@@ -9,10 +9,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	giofont "gioui.org/font"
-	"gioui.org/io/system"
-	"gioui.org/op"
-	"gioui.org/op/clip"
+	giofont "github.com/NullPunktsystems/santokki/font"
+	"github.com/NullPunktsystems/santokki/io/system"
+	"github.com/NullPunktsystems/santokki/op"
+	"github.com/NullPunktsystems/santokki/op/clip"
 	"github.com/go-text/typesetting/font"
 	"golang.org/x/image/math/fixed"
 )
@@ -224,6 +224,12 @@ type Shaper struct {
 	pathCache        pathCache
 	bitmapShapeCache bitmapShapeCache
 	layoutCache      layoutCache
+	hotLayout        [4]struct {
+		valid bool
+		key   layoutKey
+		doc   document
+	}
+	hotNext int
 
 	reader     *bufio.Reader
 	paragraph  []byte
@@ -403,6 +409,14 @@ func (l *Shaper) layoutText(params Parameters, str string, txt io.Reader) {
 	// iterator implementation dynamic, Go fails to inline the whole loop and we add tons of
 	// unnecessary allocs.
 	if txt == nil {
+		// Fast-path single-line strings (HUD counters, labels, toolbar items)
+		// without allocating or invoking the paragraph iterator closure.
+		if strings.IndexByte(str, '\n') == -1 {
+			params.forceTruncate = false
+			lines := l.layoutParagraph(params, str)
+			l.txt.append(lines)
+			return
+		}
 		for paragraph, isLast := range l.iterateParagraphByString(str) {
 			params.forceTruncate = truncating && !isLast
 			lines := l.layoutParagraph(params, paragraph)
@@ -452,11 +466,28 @@ func (l *Shaper) layoutParagraph(params Parameters, asStr string) document {
 		lineHeight:      params.LineHeight,
 		lineHeightScale: params.LineHeightScale,
 	}
-	if l, ok := l.layoutCache.Get(lk); ok {
-		return l
+	for i := range l.hotLayout {
+		if l.hotLayout[i].valid && l.hotLayout[i].key == lk {
+			return l.hotLayout[i].doc
+		}
+	}
+	if doc, ok := l.layoutCache.Get(lk); ok {
+		l.hotLayout[l.hotNext&3] = struct {
+			valid bool
+			key   layoutKey
+			doc   document
+		}{valid: true, key: lk, doc: doc}
+		l.hotNext++
+		return doc
 	}
 	lines := l.shaper.LayoutRunes(params, []rune(asStr))
 	l.layoutCache.Put(lk, lines)
+	l.hotLayout[l.hotNext&3] = struct {
+		valid bool
+		key   layoutKey
+		doc   document
+	}{valid: true, key: lk, doc: lines}
+	l.hotNext++
 	return lines
 }
 

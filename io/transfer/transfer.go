@@ -20,7 +20,7 @@ package transfer
 import (
 	"io"
 
-	"gioui.org/io/event"
+	"github.com/NullPunktsystems/santokki/io/event"
 )
 
 // OfferCmd is used by data sources as a response to a RequestEvent.

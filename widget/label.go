@@ -5,15 +5,15 @@ package widget
 import (
 	"image"
 
-	"gioui.org/f32"
-	"gioui.org/font"
-	"gioui.org/io/semantic"
-	"gioui.org/layout"
-	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
-	"gioui.org/text"
-	"gioui.org/unit"
+	"github.com/NullPunktsystems/santokki/f32"
+	"github.com/NullPunktsystems/santokki/font"
+	"github.com/NullPunktsystems/santokki/io/semantic"
+	"github.com/NullPunktsystems/santokki/layout"
+	"github.com/NullPunktsystems/santokki/op"
+	"github.com/NullPunktsystems/santokki/op/clip"
+	"github.com/NullPunktsystems/santokki/op/paint"
+	"github.com/NullPunktsystems/santokki/text"
+	"github.com/NullPunktsystems/santokki/unit"
 
 	"golang.org/x/image/math/fixed"
 )

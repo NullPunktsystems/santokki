@@ -88,17 +88,27 @@ func (A Affine2D) Mul(B Affine2D) (r Affine2D) {
 	return r
 }
 
-// Invert the transformation. Note that if the matrix is close to singular
-// numerical errors may become large or infinity.
+// Invert the transformation. If the matrix is singular or non-finite,
+// Invert returns the identity transform instead of propagating NaN/Inf.
 func (a Affine2D) Invert() Affine2D {
 	if a.a == 0 && a.b == 0 && a.d == 0 && a.e == 0 {
+		if math.IsNaN(float64(a.c)) || math.IsInf(float64(a.c), 0) || math.IsNaN(float64(a.f)) || math.IsInf(float64(a.f), 0) {
+			return Affine2D{}
+		}
 		return Affine2D{a: 0, b: 0, c: -a.c, d: 0, e: 0, f: -a.f}
 	}
 	a.a += 1
 	a.e += 1
 	det := a.a*a.e - a.b*a.d
-	a.a, a.e = a.e/det, a.a/det
-	a.b, a.d = -a.b/det, -a.d/det
+	if det == 0 || math.IsNaN(float64(det)) || math.IsInf(float64(det), 0) {
+		return Affine2D{}
+	}
+	invDet := 1 / det
+	if math.IsNaN(float64(invDet)) || math.IsInf(float64(invDet), 0) {
+		return Affine2D{}
+	}
+	a.a, a.e = a.e*invDet, a.a*invDet
+	a.b, a.d = -a.b*invDet, -a.d*invDet
 	temp := a.c
 	a.c = -a.a*a.c - a.b*a.f
 	a.f = -a.d*temp - a.e*a.f
@@ -151,7 +161,7 @@ func (a Affine2D) shear(radiansX, radiansY float32) Affine2D {
 	ty := float32(math.Tan(float64(radiansY)))
 	return Affine2D{
 		(a.a + 1) + a.d*tx - 1, a.b + (a.e+1)*tx, a.c + a.f*tx,
-		(a.a+1)*ty + a.d, a.b*ty + (a.e + 1) - 1, a.f*ty + a.f,
+		(a.a+1)*ty + a.d, a.b*ty + (a.e + 1) - 1, a.c*ty + a.f,
 	}
 }
 

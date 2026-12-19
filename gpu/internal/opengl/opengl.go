@@ -13,8 +13,8 @@ import (
 	"time"
 	"unsafe"
 
-	"gioui.org/gpu/internal/driver"
-	"gioui.org/internal/gl"
+	"github.com/NullPunktsystems/santokki/gpu/internal/driver"
+	"github.com/NullPunktsystems/santokki/internal/gl"
 	"gioui.org/shader"
 )
 

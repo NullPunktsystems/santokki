@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"time"
 
-	"gioui.org/unit"
+	"github.com/NullPunktsystems/santokki/unit"
 )
 
 type Animation struct {

@@ -4,8 +4,8 @@ import (
 	"encoding/binary"
 	"math"
 
-	"gioui.org/internal/f32"
-	"gioui.org/internal/stroke"
+	"github.com/NullPunktsystems/santokki/internal/f32"
+	"github.com/NullPunktsystems/santokki/internal/stroke"
 )
 
 type quadSplitter struct {

@@ -24,8 +24,8 @@ import (
 	"golang.org/x/image/font/gofont/gosmallcaps"
 	"golang.org/x/image/font/gofont/gosmallcapsitalic"
 
-	"gioui.org/font"
-	"gioui.org/font/opentype"
+	"github.com/NullPunktsystems/santokki/font"
+	"github.com/NullPunktsystems/santokki/font/opentype"
 )
 
 var (

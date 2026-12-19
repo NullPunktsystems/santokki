@@ -7,16 +7,16 @@ import (
 	"image/color"
 	"math"
 
-	"gioui.org/font"
-	"gioui.org/internal/f32color"
-	"gioui.org/io/semantic"
-	"gioui.org/layout"
-	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
-	"gioui.org/text"
-	"gioui.org/unit"
-	"gioui.org/widget"
+	"github.com/NullPunktsystems/santokki/font"
+	"github.com/NullPunktsystems/santokki/internal/f32color"
+	"github.com/NullPunktsystems/santokki/io/semantic"
+	"github.com/NullPunktsystems/santokki/layout"
+	"github.com/NullPunktsystems/santokki/op"
+	"github.com/NullPunktsystems/santokki/op/clip"
+	"github.com/NullPunktsystems/santokki/op/paint"
+	"github.com/NullPunktsystems/santokki/text"
+	"github.com/NullPunktsystems/santokki/unit"
+	"github.com/NullPunktsystems/santokki/widget"
 )
 
 type ButtonStyle struct {
@@ -51,15 +51,19 @@ type IconButtonStyle struct {
 }
 
 func Button(th *Theme, button *widget.Clickable, txt string) ButtonStyle {
+	sz := th.TextSize
+	if sz < 12 {
+		sz = 12
+	}
 	b := ButtonStyle{
 		Text:         txt,
 		Color:        th.Palette.ContrastFg,
-		CornerRadius: 4,
+		CornerRadius: 2,
 		Background:   th.Palette.ContrastBg,
-		TextSize:     th.TextSize * 14.0 / 16.0,
+		TextSize:     sz,
 		Inset: layout.Inset{
-			Top: 10, Bottom: 10,
-			Left: 12, Right: 12,
+			Top: 6, Bottom: 6,
+			Left: 10, Right: 10,
 		},
 		Button: button,
 		shaper: th.Shaper,
@@ -72,7 +76,7 @@ func ButtonLayout(th *Theme, button *widget.Clickable) ButtonLayoutStyle {
 	return ButtonLayoutStyle{
 		Button:       button,
 		Background:   th.Palette.ContrastBg,
-		CornerRadius: 4,
+		CornerRadius: 2,
 	}
 }
 

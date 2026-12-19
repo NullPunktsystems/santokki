@@ -14,9 +14,9 @@ to a ui/app.Window's Update method.
 
 Drawing a colored square:
 
-	import "gioui.org/unit"
-	import "gioui.org/app"
-	import "gioui.org/op/paint"
+	import "github.com/NullPunktsystems/santokki/unit"
+	import "github.com/NullPunktsystems/santokki/app"
+	import "github.com/NullPunktsystems/santokki/op/paint"
 
 	var w app.Window
 	var e system.FrameEvent
@@ -68,8 +68,8 @@ import (
 	"math"
 	"time"
 
-	"gioui.org/f32"
-	"gioui.org/internal/ops"
+	"github.com/NullPunktsystems/santokki/f32"
+	"github.com/NullPunktsystems/santokki/internal/ops"
 )
 
 // Ops holds a list of operations. Operations are stored in
@@ -99,6 +99,13 @@ type CallOp struct {
 // the zero value to request an immediate redraw.
 type InvalidateCmd struct {
 	At time.Time
+}
+
+// LiveHUDCmd configures a coalesced periodic invalidation rate (in Hz) for
+// always-updating HUD/telemetry overlays (such as FPS counters and live plots).
+// Set Hz <= 0 to disable periodic invalidation with zero idle CPU usage.
+type LiveHUDCmd struct {
+	Hz float64
 }
 
 // TransformOp represents a transformation that can be pushed on the
@@ -142,6 +149,12 @@ func Defer(o *Ops, c CallOp) {
 // any recorded macros.
 func (o *Ops) Reset() {
 	ops.Reset(&o.Internal)
+}
+
+// Reserve pre-allocates backing capacity for dataBytes and refs so frame
+// recording can run with zero slice-growth allocations.
+func (o *Ops) Reserve(dataBytes, refs int) {
+	ops.Reserve(&o.Internal, dataBytes, refs)
 }
 
 // Record a macro of operations.
@@ -228,3 +241,4 @@ func (t TransformStack) Pop() {
 }
 
 func (InvalidateCmd) ImplementsCommand() {}
+func (LiveHUDCmd) ImplementsCommand()    {}

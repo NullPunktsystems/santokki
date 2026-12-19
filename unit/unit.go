@@ -41,13 +41,23 @@ type (
 )
 
 // Dp converts v to pixels, rounded to the nearest integer value.
+// Non-finite values map safely to 0.
 func (c Metric) Dp(v Dp) int {
-	return int(math.Round(float64(nonZero(c.PxPerDp)) * float64(v)))
+	f := float64(nonZero(c.PxPerDp)) * float64(v)
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0
+	}
+	return int(math.Round(f))
 }
 
 // Sp converts v to pixels, rounded to the nearest integer value.
+// Non-finite values map safely to 0.
 func (c Metric) Sp(v Sp) int {
-	return int(math.Round(float64(nonZero(c.PxPerSp)) * float64(v)))
+	f := float64(nonZero(c.PxPerSp)) * float64(v)
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0
+	}
+	return int(math.Round(f))
 }
 
 // DpToSp converts v dp to sp.
@@ -71,7 +81,7 @@ func (c Metric) PxToDp(v int) Dp {
 }
 
 func nonZero(v float32) float32 {
-	if v == 0. {
+	if v == 0. || math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
 		return 1
 	}
 	return v

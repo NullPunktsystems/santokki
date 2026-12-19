@@ -8,7 +8,7 @@ import (
 	"image"
 	"unsafe"
 
-	"gioui.org/gpu/internal/driver"
+	"github.com/NullPunktsystems/santokki/gpu/internal/driver"
 	"gioui.org/shader"
 )
 

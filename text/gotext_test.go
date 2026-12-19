@@ -13,9 +13,9 @@ import (
 	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/math/fixed"
 
-	giofont "gioui.org/font"
-	"gioui.org/font/opentype"
-	"gioui.org/io/system"
+	giofont "github.com/NullPunktsystems/santokki/font"
+	"github.com/NullPunktsystems/santokki/font/opentype"
+	"github.com/NullPunktsystems/santokki/io/system"
 )
 
 var english = system.Locale{

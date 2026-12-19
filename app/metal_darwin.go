@@ -7,7 +7,7 @@ package app
 import (
 	"errors"
 
-	"gioui.org/gpu"
+	"github.com/NullPunktsystems/santokki/gpu"
 )
 
 /*

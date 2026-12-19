@@ -3,7 +3,7 @@
 package app
 
 import (
-	"gioui.org/io/event"
+	"github.com/NullPunktsystems/santokki/io/event"
 	"golang.org/x/net/idna"
 	"image"
 	"net/url"
@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"gioui.org/io/input"
-	"gioui.org/layout"
-	"gioui.org/op"
-	"gioui.org/unit"
+	"github.com/NullPunktsystems/santokki/io/input"
+	"github.com/NullPunktsystems/santokki/layout"
+	"github.com/NullPunktsystems/santokki/op"
+	"github.com/NullPunktsystems/santokki/unit"
 )
 
 // extraArgs contains extra arguments to append to

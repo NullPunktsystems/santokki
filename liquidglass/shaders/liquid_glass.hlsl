@@ -1,0 +1,101 @@
+// Santokki Physically-Inspired Liquid Glass Pixel Shader (Direct3D 11 HLSL SM 5.0)
+
+Texture2D uBackdrop : register(t0);
+SamplerState uLinearSampler : register(s0);
+
+cbuffer LiquidGlassCB : register(b0) {
+    float4 uRectOriginAndSize; // (originX, originY, width, height)
+    float4 uBackdropAndShape;  // (backdropW, backdropH, cornerRadius, squircleN)
+    float4 uOptics;            // (bevelWidth, thickness, ior, dispersion)
+    float4 uTintRGBA;          // (r, g, b, a)
+    float4 uLighting;          // (fresnelF0, specularStrength, causticStrength, vibrancy)
+};
+
+struct PSInput {
+    float4 position : SV_POSITION;
+    float2 localPx  : TEXCOORD0;
+};
+
+void evalSDF(float2 localPx, float2 size, float radius, float squircleN, out float sd, out float2 grad) {
+    float2 halfSize = size * 0.5;
+    float2 p = localPx + float2(0.5, 0.5) - halfSize;
+    float2 s = float2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
+    float2 q = abs(p) - (halfSize - float2(radius, radius));
+    if (q.x > 0.0 && q.y > 0.0) {
+        if (squircleN <= 2.01) {
+            float d = length(q);
+            sd = d - radius;
+            grad = d > 1e-6 ? (s * q / d) : float2(0.0, 0.0);
+            return;
+        }
+        float d = pow(pow(q.x, squircleN) + pow(q.y, squircleN), 1.0 / squircleN);
+        sd = d - radius;
+        float2 g = float2(pow(q.x, squircleN - 1.0), pow(q.y, squircleN - 1.0));
+        float gl = length(g);
+        grad = gl > 1e-6 ? (s * g / gl) : float2(0.0, 0.0);
+        return;
+    }
+    if (q.x > q.y) {
+        sd = q.x - radius;
+        grad = float2(s.x, 0.0);
+    } else {
+        sd = q.y - radius;
+        grad = float2(0.0, s.y);
+    }
+}
+
+float2 evalSnellOffset(float3 N, float ior, float thickness) {
+    if (ior <= 1.0001 || thickness <= 0.0) {
+        return float2(0.0, 0.0);
+    }
+    float eta = 1.0 / ior;
+    float3 T = refract(float3(0.0, 0.0, -1.0), N, eta);
+    return (T.xy / max(-T.z, 0.25)) * thickness;
+}
+
+float4 PSMain(PSInput input) : SV_TARGET {
+    float sd;
+    float2 grad;
+    evalSDF(input.localPx, uRectOriginAndSize.zw, uBackdropAndShape.z, uBackdropAndShape.w, sd, grad);
+
+    float cov = saturate(0.5 - sd);
+    if (cov <= 0.0) {
+        discard;
+    }
+
+    float edgeDist = max(-sd, 0.0);
+    float uBevel = saturate(1.0 - edgeDist / max(uOptics.x, 1.0));
+    float smoothU = uBevel * uBevel * (3.0 - 2.0 * uBevel);
+    float sinT = smoothU * 0.72;
+    float cosT = sqrt(max(0.0, 1.0 - sinT * sinT));
+    float3 N = float3(grad * sinT, cosT);
+
+    float2 invBackdrop = 1.0 / max(uBackdropAndShape.xy, float2(1.0, 1.0));
+    float2 basePx = uRectOriginAndSize.xy + input.localPx;
+
+    float3 bg;
+    if (uOptics.w > 1e-4 && uBevel > 1e-4) {
+        float2 offR = evalSnellOffset(N, max(1.0, uOptics.z - uOptics.w), uOptics.y);
+        float2 offG = evalSnellOffset(N, uOptics.z, uOptics.y);
+        float2 offB = evalSnellOffset(N, uOptics.z + uOptics.w, uOptics.y);
+        bg.r = uBackdrop.Sample(uLinearSampler, saturate((basePx + offR) * invBackdrop)).r;
+        bg.g = uBackdrop.Sample(uLinearSampler, saturate((basePx + offG) * invBackdrop)).g;
+        bg.b = uBackdrop.Sample(uLinearSampler, saturate((basePx + offB) * invBackdrop)).b;
+    } else {
+        float2 offG = evalSnellOffset(N, uOptics.z, uOptics.y);
+        bg = uBackdrop.Sample(uLinearSampler, saturate((basePx + offG) * invBackdrop)).rgb;
+    }
+
+    float luma = dot(bg, float3(0.2126, 0.7152, 0.0722));
+    bg = saturate(lerp(float3(luma, luma, luma), bg, uLighting.w));
+    float3 tinted = lerp(bg, uTintRGBA.rgb, uTintRGBA.a);
+
+    float om = 1.0 - cosT;
+    float om2 = om * om;
+    float fresnel = uLighting.x + (1.0 - uLighting.x) * (om2 * om2 * om);
+    float spec = pow(max(dot(N, float3(-0.3194, -0.3949, 0.8613)), 0.0), 28.0) * uLighting.y * uBevel;
+    float caustic = uLighting.z * (4.0 * uBevel * (1.0 - uBevel)) * (0.5 - 0.5 * dot(grad, float2(-0.55, -0.68)));
+
+    float3 col = saturate(tinted * (1.0 - caustic) + float3(fresnel * 0.55 + spec, fresnel * 0.55 + spec, fresnel * 0.55 + spec));
+    return float4(col * cov, cov);
+}

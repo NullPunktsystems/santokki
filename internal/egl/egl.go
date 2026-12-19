@@ -7,11 +7,12 @@ package egl
 import (
 	"errors"
 	"fmt"
+	"image"
 	"runtime"
 	"slices"
 	"strings"
 
-	"gioui.org/gpu"
+	"github.com/NullPunktsystems/santokki/gpu"
 )
 
 type Context struct {
@@ -68,6 +69,41 @@ func (c *Context) Release() {
 func (c *Context) Present() error {
 	if !eglSwapBuffers(c.disp, c.eglSurf) {
 		return fmt.Errorf("eglSwapBuffers failed (%x)", eglGetError())
+	}
+	return nil
+}
+
+// PresentWithDamage submits rects (in top-left pixel coordinates) via
+// eglSwapBuffersWithDamageKHR/EXT when supported, falling back to full
+// eglSwapBuffers otherwise.
+func (c *Context) PresentWithDamage(rects []image.Rectangle, surfaceHeight int) error {
+	if len(rects) == 0 || surfaceHeight <= 0 {
+		return c.Present()
+	}
+	var eglRects [32]_EGLint
+	coords := eglRects[:0]
+	for _, r := range rects {
+		r = r.Canon()
+		if r.Empty() {
+			continue
+		}
+		// EGL damage rects use bottom-left origin.
+		y := surfaceHeight - r.Max.Y
+		if y < 0 {
+			y = 0
+		}
+		coords = append(coords,
+			_EGLint(r.Min.X),
+			_EGLint(y),
+			_EGLint(r.Dx()),
+			_EGLint(r.Dy()),
+		)
+	}
+	if len(coords) == 0 {
+		return c.Present()
+	}
+	if !eglSwapBuffersWithDamage(c.disp, c.eglSurf, coords) {
+		return fmt.Errorf("eglSwapBuffersWithDamage failed (%x)", eglGetError())
 	}
 	return nil
 }

@@ -6,10 +6,10 @@ import (
 	"image"
 	"math"
 
-	"gioui.org/f32"
-	f32internal "gioui.org/internal/f32"
-	"gioui.org/internal/ops"
-	"gioui.org/op"
+	"github.com/NullPunktsystems/santokki/f32"
+	f32internal "github.com/NullPunktsystems/santokki/internal/f32"
+	"github.com/NullPunktsystems/santokki/internal/ops"
+	"github.com/NullPunktsystems/santokki/op"
 )
 
 // Rect represents the clip area of a pixel-aligned rectangle.
@@ -60,9 +60,22 @@ type RRect struct {
 }
 
 // Op returns the op for the rounded rectangle.
+// Non-positive radii are clamped to 0 and use the fast Rect path.
 func (rr RRect) Op(ops *op.Ops) Op {
-	if rr.SE == 0 && rr.SW == 0 && rr.NW == 0 && rr.NE == 0 {
+	if rr.SE <= 0 && rr.SW <= 0 && rr.NW <= 0 && rr.NE <= 0 {
 		return Rect(rr.Rect).Op()
+	}
+	if rr.SE < 0 {
+		rr.SE = 0
+	}
+	if rr.SW < 0 {
+		rr.SW = 0
+	}
+	if rr.NW < 0 {
+		rr.NW = 0
+	}
+	if rr.NE < 0 {
+		rr.NE = 0
 	}
 	return Outline{Path: rr.Path(ops)}.Op()
 }

@@ -136,19 +136,19 @@ import (
 	"unicode/utf16"
 	"unsafe"
 
-	"gioui.org/io/transfer"
+	"github.com/NullPunktsystems/santokki/io/transfer"
 
-	"gioui.org/internal/f32color"
-	"gioui.org/op"
+	"github.com/NullPunktsystems/santokki/internal/f32color"
+	"github.com/NullPunktsystems/santokki/op"
 
-	"gioui.org/f32"
-	"gioui.org/io/event"
-	"gioui.org/io/input"
-	"gioui.org/io/key"
-	"gioui.org/io/pointer"
-	"gioui.org/io/semantic"
-	"gioui.org/io/system"
-	"gioui.org/unit"
+	"github.com/NullPunktsystems/santokki/f32"
+	"github.com/NullPunktsystems/santokki/io/event"
+	"github.com/NullPunktsystems/santokki/io/input"
+	"github.com/NullPunktsystems/santokki/io/key"
+	"github.com/NullPunktsystems/santokki/io/pointer"
+	"github.com/NullPunktsystems/santokki/io/semantic"
+	"github.com/NullPunktsystems/santokki/io/system"
+	"github.com/NullPunktsystems/santokki/unit"
 )
 
 type window struct {

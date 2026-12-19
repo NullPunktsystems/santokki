@@ -9,8 +9,8 @@ import (
 	"runtime"
 	"strings"
 
-	"gioui.org/internal/byteslice"
-	"gioui.org/internal/gl"
+	"github.com/NullPunktsystems/santokki/internal/byteslice"
+	"github.com/NullPunktsystems/santokki/internal/gl"
 )
 
 // SRGBFBO implements an intermediate sRGB FBO

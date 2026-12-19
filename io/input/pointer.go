@@ -7,19 +7,20 @@ import (
 	"io"
 	"slices"
 
-	"gioui.org/f32"
-	f32internal "gioui.org/internal/f32"
-	"gioui.org/internal/ops"
-	"gioui.org/io/event"
-	"gioui.org/io/pointer"
-	"gioui.org/io/semantic"
-	"gioui.org/io/system"
-	"gioui.org/io/transfer"
+	"github.com/NullPunktsystems/santokki/f32"
+	f32internal "github.com/NullPunktsystems/santokki/internal/f32"
+	"github.com/NullPunktsystems/santokki/internal/ops"
+	"github.com/NullPunktsystems/santokki/io/event"
+	"github.com/NullPunktsystems/santokki/io/pointer"
+	"github.com/NullPunktsystems/santokki/io/semantic"
+	"github.com/NullPunktsystems/santokki/io/system"
+	"github.com/NullPunktsystems/santokki/io/transfer"
 )
 
 type pointerQueue struct {
-	hitTree []hitNode
-	areas   []areaNode
+	hitTree     []hitNode
+	areas       []areaNode
+	scratchHits []event.Tag
 
 	semantic struct {
 		idsAssigned bool
@@ -85,8 +86,9 @@ type areaOp struct {
 }
 
 type areaNode struct {
-	trans f32.Affine2D
-	area  areaOp
+	trans    f32.Affine2D
+	invTrans f32.Affine2D
+	area     areaOp
 
 	cursor pointer.Cursor
 
@@ -182,6 +184,7 @@ func (c *pointerCollector) pushArea(kind areaKind, bounds image.Rectangle) {
 	}
 	an := areaNode{
 		trans:      c.state.t,
+		invTrans:   c.state.t.Invert(),
 		area:       areaOp,
 		parent:     parentID,
 		sibling:    -1,
@@ -579,7 +582,7 @@ func (q *pointerQueue) invTransform(areaIdx int, p f32.Point) f32.Point {
 	if areaIdx == -1 {
 		return p
 	}
-	return q.areas[areaIdx].trans.Invert().Transform(p)
+	return q.areas[areaIdx].invTrans.Transform(p)
 }
 
 func (q *pointerQueue) hit(areaIdx int, p f32.Point) (bool, pointer.Cursor) {
@@ -589,7 +592,7 @@ func (q *pointerQueue) hit(areaIdx int, p f32.Point) (bool, pointer.Cursor) {
 		if c == pointer.CursorDefault {
 			c = a.cursor
 		}
-		p := a.trans.Invert().Transform(p)
+		p := a.invTrans.Transform(p)
 		if !a.area.Hit(p) {
 			return false, c
 		}
@@ -785,13 +788,14 @@ func (q *pointerQueue) Push(handlers map[event.Tag]*handler, state pointerState,
 
 // deliverScrollEvent delivers scroll events to the handlers hit by the event coordinate.
 func (q *pointerQueue) deliverScrollEvent(handlers map[event.Tag]*handler, evts []taggedEvent, e pointer.Event) []taggedEvent {
-	var hits []event.Tag
+	hits := q.scratchHits[:0]
 	q.hitTest(e.Position, func(n *hitNode) bool {
 		if _, ok := handlers[n.tag]; ok {
 			hits = addHandler(hits, n.tag)
 		}
 		return true
 	})
+	q.scratchHits = hits
 	return q.deliverEvent(handlers, pointerInfo{handlers: hits}, evts, e)
 }
 
@@ -824,7 +828,7 @@ func (q *pointerQueue) deliverEvent(handlers map[event.Tag]*handler, p pointerIn
 
 func (q *pointerQueue) deliverEnterLeaveEvents(handlers map[event.Tag]*handler, cursor pointer.Cursor, p pointerInfo, evts []taggedEvent, e pointer.Event) (pointerInfo, []taggedEvent, pointer.Cursor, bool) {
 	changed := false
-	var hits []event.Tag
+	hits := q.scratchHits[:0]
 	if e.Kind == pointer.Leave || e.Source != pointer.Mouse && !p.pressed && e.Kind != pointer.Press {
 		// Consider non-mouse pointers leaving when they're released.
 	} else {
@@ -856,10 +860,24 @@ func (q *pointerQueue) deliverEnterLeaveEvents(handlers map[event.Tag]*handler, 
 			}
 			return true
 		})
-		if !p.pressed {
+	}
+	q.scratchHits = hits
+	// Reuse existing slices when the hit set is unchanged to avoid per-frame allocations.
+	sameEntered := slices.Equal(hits, p.entered)
+	if !p.pressed {
+		if !slices.Equal(hits, p.handlers) {
 			changed = true
-			p.handlers = hits
+			if len(hits) == 0 {
+				p.handlers = nil
+			} else if sameEntered {
+				p.handlers = p.entered
+			} else {
+				p.handlers = slices.Clone(hits)
+			}
 		}
+	}
+	if sameEntered {
+		return p, evts, cursor, changed
 	}
 	// Deliver Leave events.
 	for _, k := range p.entered {
@@ -897,7 +915,13 @@ func (q *pointerQueue) deliverEnterLeaveEvents(handlers map[event.Tag]*handler, 
 			evts = append(evts, taggedEvent{tag: k, event: e})
 		}
 	}
-	p.entered = hits
+	if len(hits) == 0 {
+		p.entered = nil
+	} else if !p.pressed && slices.Equal(hits, p.handlers) {
+		p.entered = p.handlers
+	} else {
+		p.entered = slices.Clone(hits)
+	}
 	return p, evts, cursor, changed
 }
 

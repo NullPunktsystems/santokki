@@ -7,8 +7,8 @@ package app
 import (
 	"unsafe"
 
-	"gioui.org/gpu"
-	"gioui.org/internal/vk"
+	"github.com/NullPunktsystems/santokki/gpu"
+	"github.com/NullPunktsystems/santokki/internal/vk"
 )
 
 type x11VkContext struct {
@@ -64,6 +64,11 @@ func (c *x11VkContext) Release() {
 
 func (c *x11VkContext) Present() error {
 	return c.ctx.present()
+}
+
+func (c *x11VkContext) SetPresentMode(mode PresentMode) error {
+	c.ctx.setPresentMode(mode)
+	return nil
 }
 
 func (c *x11VkContext) Lock() error {

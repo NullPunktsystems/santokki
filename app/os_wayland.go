@@ -21,16 +21,16 @@ import (
 
 	syscall "golang.org/x/sys/unix"
 
-	"gioui.org/app/internal/xkb"
-	"gioui.org/f32"
-	"gioui.org/internal/fling"
-	"gioui.org/io/event"
-	"gioui.org/io/key"
-	"gioui.org/io/pointer"
-	"gioui.org/io/system"
-	"gioui.org/io/transfer"
-	"gioui.org/op"
-	"gioui.org/unit"
+	"github.com/NullPunktsystems/santokki/app/internal/xkb"
+	"github.com/NullPunktsystems/santokki/f32"
+	"github.com/NullPunktsystems/santokki/internal/fling"
+	"github.com/NullPunktsystems/santokki/io/event"
+	"github.com/NullPunktsystems/santokki/io/key"
+	"github.com/NullPunktsystems/santokki/io/pointer"
+	"github.com/NullPunktsystems/santokki/io/system"
+	"github.com/NullPunktsystems/santokki/io/transfer"
+	"github.com/NullPunktsystems/santokki/op"
+	"github.com/NullPunktsystems/santokki/unit"
 )
 
 // Use wayland-scanner to generate glue code for the xdg-shell and xdg-decoration extensions.
@@ -1998,6 +1998,19 @@ func (w *window) display() *C.struct_wl_display {
 func (w *window) surface() (*C.struct_wl_surface, int, int) {
 	sz, _ := w.getConfig()
 	return w.surf, sz.X, sz.Y
+}
+
+func (w *window) damageBuffer(rects []image.Rectangle) {
+	if w.surf == nil || len(rects) == 0 {
+		return
+	}
+	for _, r := range rects {
+		r = r.Canon()
+		if r.Empty() {
+			continue
+		}
+		C.wl_surface_damage_buffer(w.surf, C.int32_t(r.Min.X), C.int32_t(r.Min.Y), C.int32_t(r.Dx()), C.int32_t(r.Dy()))
+	}
 }
 
 func (w *window) ShowTextInput(show bool) {

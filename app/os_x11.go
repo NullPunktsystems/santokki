@@ -38,19 +38,19 @@ import (
 	"unicode/utf8"
 	"unsafe"
 
-	"gioui.org/f32"
-	"gioui.org/io/event"
-	"gioui.org/io/key"
-	"gioui.org/io/pointer"
-	"gioui.org/io/system"
-	"gioui.org/io/transfer"
-	"gioui.org/op"
-	"gioui.org/unit"
+	"github.com/NullPunktsystems/santokki/f32"
+	"github.com/NullPunktsystems/santokki/io/event"
+	"github.com/NullPunktsystems/santokki/io/key"
+	"github.com/NullPunktsystems/santokki/io/pointer"
+	"github.com/NullPunktsystems/santokki/io/system"
+	"github.com/NullPunktsystems/santokki/io/transfer"
+	"github.com/NullPunktsystems/santokki/op"
+	"github.com/NullPunktsystems/santokki/unit"
 
 	syscall "golang.org/x/sys/unix"
 
-	"gioui.org/app/internal/ibus"
-	"gioui.org/app/internal/xkb"
+	"github.com/NullPunktsystems/santokki/app/internal/ibus"
+	"github.com/NullPunktsystems/santokki/app/internal/xkb"
 )
 
 const (

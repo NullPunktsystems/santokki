@@ -5,12 +5,14 @@ package gpu
 import (
 	"fmt"
 
-	"gioui.org/internal/f32"
+	"github.com/NullPunktsystems/santokki/internal/f32"
 )
 
 type textureCacheKey struct {
-	filter byte
-	handle any
+	filter     byte
+	external   bool
+	handle     uint64
+	generation uint64
 }
 
 type textureCache struct {

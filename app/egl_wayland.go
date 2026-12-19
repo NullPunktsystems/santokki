@@ -6,9 +6,10 @@ package app
 
 import (
 	"errors"
+	"image"
 	"unsafe"
 
-	"gioui.org/internal/egl"
+	"github.com/NullPunktsystems/santokki/internal/egl"
 )
 
 /*
@@ -82,4 +83,20 @@ func (c *wlContext) Lock() error {
 
 func (c *wlContext) Unlock() {
 	c.Context.ReleaseCurrent()
+}
+
+func (c *wlContext) SetPresentMode(mode PresentMode) error {
+	switch mode {
+	case PresentFIFO:
+		c.Context.EnableVSync(true)
+	case PresentMailbox:
+		c.Context.EnableVSync(false)
+	}
+	return nil
+}
+
+func (c *wlContext) PresentWithDamage(rects []image.Rectangle) error {
+	c.win.damageBuffer(rects)
+	_, _, height := c.win.surface()
+	return c.Context.PresentWithDamage(rects, height)
 }

@@ -7,10 +7,10 @@ import (
 
 	"golang.org/x/exp/shiny/materialdesign/icons"
 
-	"gioui.org/font"
-	"gioui.org/text"
-	"gioui.org/unit"
-	"gioui.org/widget"
+	"github.com/NullPunktsystems/santokki/font"
+	"github.com/NullPunktsystems/santokki/text"
+	"github.com/NullPunktsystems/santokki/unit"
+	"github.com/NullPunktsystems/santokki/widget"
 )
 
 // Palette contains the minimal set of colors that a widget may need to
@@ -52,24 +52,39 @@ type Theme struct {
 	FingerSize unit.Dp
 }
 
-// NewTheme constructs a theme (and underlying text shaper).
+// PrecisionDarkPalette returns Santokki's built-in Precision Dark industrial CAD palette.
+func PrecisionDarkPalette() Palette {
+	return Palette{
+		Fg:         rgb(0xF2F4F7),
+		Bg:         rgb(0x1A1C1E),
+		ContrastBg: rgb(0xE86F3A),
+		ContrastFg: rgb(0x111213),
+	}
+}
+
+// TechnicalDaylightPalette returns Santokki's built-in Technical Daylight industrial CAD palette.
+func TechnicalDaylightPalette() Palette {
+	return Palette{
+		Fg:         rgb(0x111315),
+		Bg:         rgb(0xFFFFFF),
+		ContrastBg: rgb(0xB84316),
+		ContrastFg: rgb(0xFFFFFF),
+	}
+}
+
+// NewTheme constructs a theme (and underlying text shaper) defaulting to
+// Santokki's Precision Dark industrial CAD palette and 12sp typography floor.
 func NewTheme() *Theme {
 	t := &Theme{Shaper: &text.Shaper{}}
-	t.Palette = Palette{
-		Fg:         rgb(0x000000),
-		Bg:         rgb(0xffffff),
-		ContrastBg: rgb(0x3f51b5),
-		ContrastFg: rgb(0xffffff),
-	}
-	t.TextSize = 16
+	t.Palette = PrecisionDarkPalette()
+	t.TextSize = 12
 
 	t.Icon.CheckBoxChecked = mustIcon(widget.NewIcon(icons.ToggleCheckBox))
 	t.Icon.CheckBoxUnchecked = mustIcon(widget.NewIcon(icons.ToggleCheckBoxOutlineBlank))
 	t.Icon.RadioChecked = mustIcon(widget.NewIcon(icons.ToggleRadioButtonChecked))
 	t.Icon.RadioUnchecked = mustIcon(widget.NewIcon(icons.ToggleRadioButtonUnchecked))
 
-	// 38dp is on the lower end of possible finger size.
-	t.FingerSize = 38
+	t.FingerSize = 28
 
 	return t
 }
