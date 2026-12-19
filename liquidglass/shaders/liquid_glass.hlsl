@@ -63,9 +63,27 @@ float2 evalSnellOffset(float3 N, float ior, float thickness) {
 }
 
 float4 PSMain(PSInput input) : SV_TARGET {
+    float2 size = uRectOriginAndSize.zw;
+    float2 halfSize = size * 0.5;
+    float radius = uBackdropAndShape.z;
+    float bevelW = max(uOptics.x, 1.0);
+    float2 invBackdrop = 1.0 / max(uBackdropAndShape.xy, float2(1.0, 1.0));
+    float2 basePx = uRectOriginAndSize.xy + input.localPx;
+
+    float2 ap = abs(input.localPx + float2(0.5, 0.5) - halfSize);
+    float2 dEdge = halfSize - ap;
+    float2 qCorner = ap - (halfSize - float2(radius, radius));
+    if (min(dEdge.x, dEdge.y) >= bevelW && min(qCorner.x, qCorner.y) <= 0.0) {
+        float3 bg = uBackdrop.SampleLevel(uLinearSampler, saturate(basePx * invBackdrop), 0.0).rgb;
+        float luma = dot(bg, float3(0.2126, 0.7152, 0.0722));
+        float vib = uLighting.w;
+        bg = saturate(bg * vib + luma * (1.0 - vib));
+        return float4(lerp(bg, uTintRGBA.rgb, uTintRGBA.a), 1.0);
+    }
+
     float sd;
     float2 grad;
-    evalSDF(input.localPx, uRectOriginAndSize.zw, uBackdropAndShape.z, uBackdropAndShape.w, sd, grad);
+    evalSDF(input.localPx, size, radius, uBackdropAndShape.w, sd, grad);
 
     float cov = saturate(0.5 - sd);
     if (cov <= 0.0) {
@@ -73,23 +91,13 @@ float4 PSMain(PSInput input) : SV_TARGET {
     }
 
     float edgeDist = max(-sd, 0.0);
-    float2 invBackdrop = 1.0 / max(uBackdropAndShape.xy, float2(1.0, 1.0));
-    float2 basePx = uRectOriginAndSize.xy + input.localPx;
-
-    if (edgeDist >= max(uOptics.x, 1.0) && cov >= 0.999) {
-        float3 bg = uBackdrop.Sample(uLinearSampler, saturate(basePx * invBackdrop)).rgb;
-        float luma = dot(bg, float3(0.2126, 0.7152, 0.0722));
-        bg = saturate(lerp(float3(luma, luma, luma), bg, uLighting.w));
-        return float4(lerp(bg, uTintRGBA.rgb, uTintRGBA.a), 1.0);
-    }
-
-    float uBevel = saturate(1.0 - edgeDist / max(uOptics.x, 1.0));
+    float uBevel = saturate(1.0 - edgeDist * (1.0 / bevelW));
     float circleU = 1.0 - sqrt(max(0.0, 1.0 - uBevel * uBevel));
-    float gradR = min(uBackdropAndShape.z * 1.5, min(uRectOriginAndSize.z, uRectOriginAndSize.w) * 0.5);
+    float gradR = min(radius * 1.5, min(size.x, size.y) * 0.5);
     float2 smGrad = grad;
-    if (abs(gradR - uBackdropAndShape.z) > 0.5) {
+    if (abs(gradR - radius) > 0.5) {
         float tmpSD;
-        evalSDF(input.localPx, uRectOriginAndSize.zw, gradR, uBackdropAndShape.w, tmpSD, smGrad);
+        evalSDF(input.localPx, size, gradR, uBackdropAndShape.w, tmpSD, smGrad);
     }
     float sinT = circleU * 0.88;
     float cosT = sqrt(max(0.0, 1.0 - sinT * sinT));
@@ -100,12 +108,12 @@ float4 PSMain(PSInput input) : SV_TARGET {
         float2 offR = evalSnellOffset(N, max(1.0, uOptics.z - uOptics.w), uOptics.y);
         float2 offG = evalSnellOffset(N, uOptics.z, uOptics.y);
         float2 offB = evalSnellOffset(N, uOptics.z + uOptics.w, uOptics.y);
-        bg.r = uBackdrop.Sample(uLinearSampler, saturate((basePx + offR) * invBackdrop)).r;
-        bg.g = uBackdrop.Sample(uLinearSampler, saturate((basePx + offG) * invBackdrop)).g;
-        bg.b = uBackdrop.Sample(uLinearSampler, saturate((basePx + offB) * invBackdrop)).b;
+        bg.r = uBackdrop.SampleLevel(uLinearSampler, saturate((basePx + offR) * invBackdrop), 0.0).r;
+        bg.g = uBackdrop.SampleLevel(uLinearSampler, saturate((basePx + offG) * invBackdrop), 0.0).g;
+        bg.b = uBackdrop.SampleLevel(uLinearSampler, saturate((basePx + offB) * invBackdrop), 0.0).b;
     } else {
         float2 offG = evalSnellOffset(N, uOptics.z, uOptics.y);
-        bg = uBackdrop.Sample(uLinearSampler, saturate((basePx + offG) * invBackdrop)).rgb;
+        bg = uBackdrop.SampleLevel(uLinearSampler, saturate((basePx + offG) * invBackdrop), 0.0).rgb;
     }
 
     float rawLuma = dot(bg, float3(0.2126, 0.7152, 0.0722));

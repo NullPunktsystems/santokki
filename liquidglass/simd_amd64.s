@@ -385,3 +385,199 @@ up4_horiz:
 done_up4:
 	VZEROUPPER
 	RET
+
+// func downsampleQuarterAVX2(dst, r0, r2 *byte, nQuarter int)
+// Direct 4x4 fused AVX2 downsample using 2-row strided vertical average (r0, r2)
+// and 4-pixel horizontal box average, cutting 4K/8K input DRAM bandwidth in half
+// while preserving exact AVX2 / scalar bit parity (caller ensures nQuarter >= 8).
+TEXT ·downsampleQuarterAVX2(SB), NOSPLIT, $0-32
+	MOVQ dst+0(FP), DI
+	MOVQ r0+8(FP), SI
+	MOVQ r2+16(FP), DX
+	MOVQ nQuarter+24(FP), CX
+
+	MOVL $0xFF000000, AX
+	VMOVD AX, X7
+	VPBROADCASTD X7, Y7
+
+	SHRQ $3, CX
+	JZ done_ds4
+
+loop_ds4:
+	// Columns 0..7 -> vertical 2-row strided avg in Y0.
+	VMOVDQU (SI), Y0
+	VPAVGB (DX), Y0, Y0
+
+	// Columns 8..15 -> vertical 2-row strided avg in Y2.
+	VMOVDQU 32(SI), Y2
+	VPAVGB 32(DX), Y2, Y2
+
+	// Horizontal 2x reduce (0..15 -> 8 half-pixels in Y4).
+	VSHUFPS $0x88, Y2, Y0, Y4
+	VSHUFPS $0xDD, Y2, Y0, Y5
+	VPAVGB Y5, Y4, Y4
+	VPERMQ $0xD8, Y4, Y4
+
+	// Columns 16..23 -> vertical 2-row strided avg in Y0.
+	VMOVDQU 64(SI), Y0
+	VPAVGB 64(DX), Y0, Y0
+
+	// Columns 24..31 -> vertical 2-row strided avg in Y2.
+	VMOVDQU 96(SI), Y2
+	VPAVGB 96(DX), Y2, Y2
+
+	// Horizontal 2x reduce (16..31 -> 8 half-pixels in Y6).
+	VSHUFPS $0x88, Y2, Y0, Y6
+	VSHUFPS $0xDD, Y2, Y0, Y5
+	VPAVGB Y5, Y6, Y6
+	VPERMQ $0xD8, Y6, Y6
+
+	// Horizontal 2x reduce (16 half-pixels -> 8 quarter-pixels in Y0).
+	VSHUFPS $0x88, Y6, Y4, Y0
+	VSHUFPS $0xDD, Y6, Y4, Y1
+	VPAVGB Y1, Y0, Y0
+	VPERMQ $0xD8, Y0, Y0
+	VPOR Y7, Y0, Y0
+	VMOVDQU Y0, (DI)
+
+	ADDQ $128, SI
+	ADDQ $128, DX
+	ADDQ $32, DI
+	DECQ CX
+	JNZ loop_ds4
+
+done_ds4:
+	VZEROUPPER
+	RET
+
+#define EMIT_4X_ROW(STORE_OP, DST_REG) \
+	VPAVGB Y1, Y0, Y2; \
+	VPAVGB Y2, Y0, Y3; \
+	VPAVGB Y1, Y2, Y4; \
+	VPOR Y15, Y0, Y0; \
+	VPOR Y15, Y3, Y3; \
+	VPOR Y15, Y2, Y2; \
+	VPOR Y15, Y4, Y4; \
+	VPUNPCKLDQ Y3, Y0, Y5; \
+	VPUNPCKLDQ Y4, Y2, Y6; \
+	VPUNPCKLQDQ Y6, Y5, Y7; \
+	VPUNPCKHQDQ Y6, Y5, Y5; \
+	VPERM2I128 $0x20, Y5, Y7, Y6; \
+	VPERM2I128 $0x31, Y5, Y7, Y14; \
+	STORE_OP Y6, (DST_REG); \
+	VPUNPCKHDQ Y3, Y0, Y5; \
+	VPUNPCKHDQ Y4, Y2, Y6; \
+	VPUNPCKLQDQ Y6, Y5, Y7; \
+	VPUNPCKHQDQ Y6, Y5, Y5; \
+	VPERM2I128 $0x20, Y5, Y7, Y6; \
+	STORE_OP Y6, 32(DST_REG); \
+	STORE_OP Y14, 64(DST_REG); \
+	VPERM2I128 $0x31, Y5, Y7, Y6; \
+	STORE_OP Y6, 96(DST_REG)
+
+// func upsample4xQuadAVX2(d0, d1, d2, d3, r0, r1 *byte, nQuarter, stream int)
+// Fused 4-row 4x upsample: loads quarter-res rows r0, r1 ONCE and emits 4
+// consecutive full-res rows (yMod=0,1,2,3) in one pass. When stream != 0
+// (caller guarantees d0..d3 are 32-byte aligned), uses non-temporal VMOVNTDQ
+// streaming stores + SFENCE to eliminate Read-For-Ownership DRAM traffic on 4K/8K.
+TEXT ·upsample4xQuadAVX2(SB), NOSPLIT, $0-64
+	MOVQ d0+0(FP), R8
+	MOVQ d1+8(FP), R9
+	MOVQ d2+16(FP), R10
+	MOVQ d3+24(FP), R11
+	MOVQ r0+32(FP), SI
+	MOVQ r1+40(FP), DX
+	MOVQ nQuarter+48(FP), CX
+	MOVQ stream+56(FP), DI
+
+	MOVL $0xFF000000, AX
+	VMOVD AX, X15
+	VPBROADCASTD X15, Y15
+
+	SHRQ $3, CX
+	JZ done_q4
+
+	TESTQ DI, DI
+	JNZ loop_q4_stream
+
+loop_q4_cached:
+	VMOVDQU (SI), Y8
+	VMOVDQU 4(SI), Y9
+	VMOVDQU (DX), Y10
+	VMOVDQU 4(DX), Y11
+	VPAVGB Y10, Y8, Y12
+	VPAVGB Y11, Y9, Y13
+
+	// Row 0 (yMod = 0): r0
+	VMOVDQA Y8, Y0
+	VMOVDQA Y9, Y1
+	EMIT_4X_ROW(VMOVDQU, R8)
+
+	// Row 1 (yMod = 1): avg(r0, mid)
+	VPAVGB Y12, Y8, Y0
+	VPAVGB Y13, Y9, Y1
+	EMIT_4X_ROW(VMOVDQU, R9)
+
+	// Row 2 (yMod = 2): mid
+	VMOVDQA Y12, Y0
+	VMOVDQA Y13, Y1
+	EMIT_4X_ROW(VMOVDQU, R10)
+
+	// Row 3 (yMod = 3): avg(mid, r1)
+	VPAVGB Y10, Y12, Y0
+	VPAVGB Y11, Y13, Y1
+	EMIT_4X_ROW(VMOVDQU, R11)
+
+	ADDQ $32, SI
+	ADDQ $32, DX
+	ADDQ $128, R8
+	ADDQ $128, R9
+	ADDQ $128, R10
+	ADDQ $128, R11
+	DECQ CX
+	JNZ loop_q4_cached
+
+	VZEROUPPER
+	RET
+
+loop_q4_stream:
+	VMOVDQU (SI), Y8
+	VMOVDQU 4(SI), Y9
+	VMOVDQU (DX), Y10
+	VMOVDQU 4(DX), Y11
+	VPAVGB Y10, Y8, Y12
+	VPAVGB Y11, Y9, Y13
+
+	// Row 0 (yMod = 0): r0
+	VMOVDQA Y8, Y0
+	VMOVDQA Y9, Y1
+	EMIT_4X_ROW(VMOVNTDQ, R8)
+
+	// Row 1 (yMod = 1): avg(r0, mid)
+	VPAVGB Y12, Y8, Y0
+	VPAVGB Y13, Y9, Y1
+	EMIT_4X_ROW(VMOVNTDQ, R9)
+
+	// Row 2 (yMod = 2): mid
+	VMOVDQA Y12, Y0
+	VMOVDQA Y13, Y1
+	EMIT_4X_ROW(VMOVNTDQ, R10)
+
+	// Row 3 (yMod = 3): avg(mid, r1)
+	VPAVGB Y10, Y12, Y0
+	VPAVGB Y11, Y13, Y1
+	EMIT_4X_ROW(VMOVNTDQ, R11)
+
+	ADDQ $32, SI
+	ADDQ $32, DX
+	ADDQ $128, R8
+	ADDQ $128, R9
+	ADDQ $128, R10
+	ADDQ $128, R11
+	DECQ CX
+	JNZ loop_q4_stream
+
+	SFENCE
+done_q4:
+	VZEROUPPER
+	RET

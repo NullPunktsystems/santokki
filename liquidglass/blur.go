@@ -111,7 +111,7 @@ func (b *DualKawaseBlur) BlurRegionQuarter(src *image.RGBA, rect image.Rectangle
 	if rx0 >= rx1 || ry0 >= ry1 {
 		return src, image.Point{}
 	}
-	// Align origin to multiple of 4 so 2x2 -> 4x4 downsampling maps cleanly.
+	// Align origin to multiple of 4 so fused 4x4 downsampling maps cleanly.
 	rx0 &^= 3
 	ry0 &^= 3
 	hw := max(1, (rx1-rx0+1)/2)
@@ -119,95 +119,154 @@ func (b *DualKawaseBlur) BlurRegionQuarter(src *image.RGBA, rect image.Rectangle
 	qw := max(1, (hw+1)/2)
 	qh := max(1, (hh+1)/2)
 
-	b.bufHalf = ensureScratchRGBA(b.bufHalf, hw, hh)
-	b.bufA = ensureScratchRGBA(b.bufA, qw, qh)
-	b.bufB = ensureScratchRGBA(b.bufB, qw, qh)
-
-	// Stage 1: full -> 1/2
-	b.bcfg = blurRowCfg{
-		src: src,
-		dst: b.bufHalf,
-		sx0: sb.Min.X + rx0,
-		sy0: sb.Min.Y + ry0,
-		dw:  hw,
-		dh:  hh,
-	}
-	dispatchBlurRows(taskDownsample, &b.bcfg, hh, hw*hh >= 32768 && hh >= 32)
-
-	// For 4K/8K regions (>= 3840*2160 full-res pixels), run Kawase blur at 1/8
-	// resolution (3rd AVX2 downsample stage) and 2x-upsample back to 1/4 so
-	// 4K/8K throughput jumps ~3x while preserving 0-byte AVX2/scalar parity and
-	// 0 per-frame allocations.
-	if (rx1-rx0)*(ry1-ry0) >= 3840*2160 && qw >= 16 && qh >= 16 {
+	// For 1080p/4K/8K regions (>= 1920*1080 full-res pixels), downsample directly
+	// full -> 1/4 in a single fused AVX2 pass (zero intermediate 1/2 buffer!),
+	// then 1/4 -> 1/8, run Kawase at 1/8, and parallel AVX2 upsample 1/8 -> 1/4.
+	if (rx1-rx0)*(ry1-ry0) >= 1920*1080 && qw >= 16 && qh >= 16 {
 		ew := max(1, (qw+1)/2)
 		eh := max(1, (qh+1)/2)
 		b.bufQuarter = ensureScratchRGBA(b.bufQuarter, qw, qh)
 		b.bufA = ensureScratchRGBA(b.bufA, ew, eh)
 		b.bufB = ensureScratchRGBA(b.bufB, ew, eh)
 
-		// Stage 2: 1/2 -> 1/4 into bufQuarter
-		b.bcfg = blurRowCfg{src: b.bufHalf, dst: b.bufQuarter, dw: qw, dh: qh}
-		dispatchBlurRows(taskDownsample, &b.bcfg, qh, qw*qh >= 32768 && qh >= 32)
+		// Stage 1: direct fused full -> 1/4 into bufQuarter (eliminates bufHalf!).
+		b.bcfg = blurRowCfg{
+			src: src,
+			dst: b.bufQuarter,
+			sx0: sb.Min.X + rx0,
+			sy0: sb.Min.Y + ry0,
+			dw:  qw,
+			dh:  qh,
+		}
+		dispatchBlurRows(taskDownsampleQuarter, &b.bcfg, qh, qw*qh >= 8192 && qh >= 16)
 
-		// Stage 3: 1/4 -> 1/8 into bufA
+		// Stage 2: 1/4 -> 1/8 into bufA.
 		b.bcfg = blurRowCfg{src: b.bufQuarter, dst: b.bufA, dw: ew, dh: eh}
-		dispatchBlurRows(taskDownsample, &b.bcfg, eh, ew*eh >= 32768 && eh >= 32)
+		dispatchBlurRows(taskDownsample, &b.bcfg, eh, ew*eh >= 16384 && eh >= 16)
 
 		curSrc, curDst := b.bufA, b.bufB
 		for pass := 1; pass <= passes; pass++ {
 			b.bcfg.src = curSrc
 			b.bcfg.dst = curDst
 			b.bcfg.offset = pass
-			dispatchBlurRows(taskKawase, &b.bcfg, eh, ew*eh >= 32768 && eh >= 32)
+			dispatchBlurRows(taskKawase, &b.bcfg, eh, ew*eh >= 16384 && eh >= 16)
 			curSrc, curDst = curDst, curSrc
 		}
-		// Upsample 1/8 -> 1/4 into bufQuarter (matching 1/4 contract for render.go).
-		upsampleEighthToQuarter(curSrc, b.bufQuarter)
+		// Parallel AVX2 upsample 1/8 -> 1/4 into bufQuarter.
+		b.bcfg = blurRowCfg{src: curSrc, dst: b.bufQuarter, dw: qw, dh: qh}
+		dispatchBlurRows(taskUpsample2x, &b.bcfg, qh, qw*qh >= 16384 && qh >= 16)
 		return b.bufQuarter, image.Pt(rx0/4, ry0/4)
 	}
 
-	// Stage 2: 1/2 -> 1/4
+	b.bufA = ensureScratchRGBA(b.bufA, qw, qh)
+	b.bufB = ensureScratchRGBA(b.bufB, qw, qh)
+
+	// Single-pass fused full -> 1/4 AVX2 downsample (eliminates bufHalf!).
 	b.bcfg = blurRowCfg{
-		src: b.bufHalf,
+		src: src,
 		dst: b.bufA,
-		sx0: 0,
-		sy0: 0,
+		sx0: sb.Min.X + rx0,
+		sy0: sb.Min.Y + ry0,
 		dw:  qw,
 		dh:  qh,
 	}
-	dispatchBlurRows(taskDownsample, &b.bcfg, qh, qw*qh >= 32768 && qh >= 32)
+	dispatchBlurRows(taskDownsampleQuarter, &b.bcfg, qh, qw*qh >= 8192 && qh >= 16)
 
 	curSrc, curDst := b.bufA, b.bufB
 	for pass := 1; pass <= passes; pass++ {
 		b.bcfg.src = curSrc
 		b.bcfg.dst = curDst
 		b.bcfg.offset = pass
-		dispatchBlurRows(taskKawase, &b.bcfg, qh, qw*qh >= 32768 && qh >= 32)
+		dispatchBlurRows(taskKawase, &b.bcfg, qh, qw*qh >= 16384 && qh >= 16)
 		curSrc, curDst = curDst, curSrc
 	}
 	return curSrc, image.Pt(rx0/4, ry0/4)
 }
 
-// upsampleEighthToQuarter performs a fast SWAR 2x bilinear upsample from 1/8
-// resolution into 1/4 resolution with 0 allocations and exact AVX2/scalar parity.
-func upsampleEighthToQuarter(src, dst *image.RGBA) {
+// downsampleQuarterSubrectRows performs direct fused 4x4 downsampling (full -> 1/4)
+// across rows [dy0, dy1) with exact AVX2 / scalar bit parity.
+func downsampleQuarterSubrectRows(c *blurRowCfg, dy0, dy1 int) {
+	src, dst := c.src, c.dst
+	sx0, sy0, dw := c.sx0, c.sy0, c.dw
+	sb := src.Bounds()
+	maxX := sb.Max.X - 1
+	maxY := sb.Max.Y - 1
+	spix := src.Pix
+	dpix := dst.Pix
+	dstride := dst.Stride
+
+	fullQuads := min(dw, max(0, (sb.Max.X-sx0)/4))
+	for dy := dy0; dy < dy1; dy++ {
+		y0 := sy0 + dy*4
+		y2 := min(y0+2, maxY)
+		drow := dpix[dy*dstride : dy*dstride+dw*4]
+		d32 := unsafe.Slice((*uint32)(unsafe.Pointer(&drow[0])), dw)
+
+		dx := 0
+		if fullQuads > 0 {
+			p0 := unsafe.Pointer(&spix[src.PixOffset(sx0, y0)])
+			p2 := unsafe.Pointer(&spix[src.PixOffset(sx0, y2)])
+			if useAVX2 && fullQuads >= 8 {
+				nVec := fullQuads &^ 7
+				downsampleQuarterAVX2((*byte)(unsafe.Pointer(&d32[0])), (*byte)(p0), (*byte)(p2), nVec)
+				dx = nVec
+			}
+			for ; dx < fullQuads; dx++ {
+				off := uintptr(dx * 16)
+				v0 := avgSWARUp(*(*uint32)(unsafe.Add(p0, off)), *(*uint32)(unsafe.Add(p2, off)))
+				v1 := avgSWARUp(*(*uint32)(unsafe.Add(p0, off+4)), *(*uint32)(unsafe.Add(p2, off+4)))
+				v2 := avgSWARUp(*(*uint32)(unsafe.Add(p0, off+8)), *(*uint32)(unsafe.Add(p2, off+8)))
+				v3 := avgSWARUp(*(*uint32)(unsafe.Add(p0, off+12)), *(*uint32)(unsafe.Add(p2, off+12)))
+				d32[dx] = avgSWARUp(avgSWARUp(v0, v1), avgSWARUp(v2, v3))
+			}
+		}
+		for ; dx < dw; dx++ {
+			x0 := min(sx0+dx*4, maxX)
+			x1 := min(x0+1, maxX)
+			x2 := min(x0+2, maxX)
+			x3 := min(x0+3, maxX)
+			v0 := avgSWARUp(*(*uint32)(unsafe.Pointer(&spix[src.PixOffset(x0, y0)])), *(*uint32)(unsafe.Pointer(&spix[src.PixOffset(x0, y2)])))
+			v1 := avgSWARUp(*(*uint32)(unsafe.Pointer(&spix[src.PixOffset(x1, y0)])), *(*uint32)(unsafe.Pointer(&spix[src.PixOffset(x1, y2)])))
+			v2 := avgSWARUp(*(*uint32)(unsafe.Pointer(&spix[src.PixOffset(x2, y0)])), *(*uint32)(unsafe.Pointer(&spix[src.PixOffset(x2, y2)])))
+			v3 := avgSWARUp(*(*uint32)(unsafe.Pointer(&spix[src.PixOffset(x3, y0)])), *(*uint32)(unsafe.Pointer(&spix[src.PixOffset(x3, y2)])))
+			d32[dx] = avgSWARUp(avgSWARUp(v0, v1), avgSWARUp(v2, v3))
+		}
+	}
+}
+
+// upsample2xSubrectRows performs parallel AVX2 2x bilinear upsampling across
+// rows [dy0, dy1) with exact AVX2 / scalar bit parity.
+func upsample2xSubrectRows(c *blurRowCfg, dy0, dy1 int) {
+	src, dst := c.src, c.dst
 	sw, sh := src.Bounds().Dx(), src.Bounds().Dy()
-	dw, dh := dst.Bounds().Dx(), dst.Bounds().Dy()
-	if sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0 {
+	dw := c.dw
+	if sw <= 0 || sh <= 0 || dw <= 0 {
 		return
 	}
 	maxSX, maxSY := sw-1, sh-1
 	sBase := unsafe.Pointer(&src.Pix[0])
 	sStride := src.Stride
 	dStride := dst.Stride
-	for y := 0; y < dh; y++ {
+	// Maximum half-pixels where sx+1 < sw and 2*nHalf <= dw.
+	safeHalf := min(dw/2, max(0, sw-1))
+	nVecHalf := safeHalf &^ 7
+
+	for y := dy0; y < dy1; y++ {
 		sy0 := min(y>>1, maxSY)
 		sy1 := min(sy0+1, maxSY)
-		r0 := unsafe.Slice((*uint32)(unsafe.Add(sBase, uintptr(sy0*sStride))), sw)
-		r1 := unsafe.Slice((*uint32)(unsafe.Add(sBase, uintptr(sy1*sStride))), sw)
+		r0Ptr := unsafe.Add(sBase, uintptr(sy0*sStride))
+		r1Ptr := unsafe.Add(sBase, uintptr(sy1*sStride))
+		r0 := unsafe.Slice((*uint32)(r0Ptr), sw)
+		r1 := unsafe.Slice((*uint32)(r1Ptr), sw)
 		d32 := unsafe.Slice((*uint32)(unsafe.Pointer(&dst.Pix[y*dStride])), dw)
+
+		x := 0
 		if y&1 == 0 {
-			for x := 0; x < dw; x++ {
+			if useAVX2 && nVecHalf >= 8 {
+				upsample2xEvenAVX2((*byte)(unsafe.Pointer(&d32[0])), (*byte)(r0Ptr), nVecHalf)
+				x = nVecHalf * 2
+			}
+			for ; x < dw; x++ {
 				sx0 := min(x>>1, maxSX)
 				if x&1 == 0 {
 					d32[x] = r0[sx0] | 0xFF000000
@@ -217,7 +276,11 @@ func upsampleEighthToQuarter(src, dst *image.RGBA) {
 				}
 			}
 		} else {
-			for x := 0; x < dw; x++ {
+			if useAVX2 && nVecHalf >= 8 {
+				upsample2xOddAVX2((*byte)(unsafe.Pointer(&d32[0])), (*byte)(r0Ptr), (*byte)(r1Ptr), nVecHalf)
+				x = nVecHalf * 2
+			}
+			for ; x < dw; x++ {
 				sx0 := min(x>>1, maxSX)
 				c0 := avgSWARUp(r0[sx0], r1[sx0])
 				if x&1 == 0 {

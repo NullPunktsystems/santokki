@@ -68,9 +68,27 @@ fragment float4 liquidGlassFragment(
     sampler linearSampler [[sampler(0)]],
     constant LiquidGlassUniforms &u [[buffer(0)]]
 ) {
+    float2 size = u.rectOriginAndSize.zw;
+    float2 halfSize = size * 0.5;
+    float radius = u.backdropAndShape.z;
+    float bevelW = max(u.optics.x, 1.0);
+    float2 invBackdrop = 1.0 / max(u.backdropAndShape.xy, float2(1.0));
+    float2 basePx = u.rectOriginAndSize.xy + in.localPx;
+
+    float2 ap = abs(in.localPx + float2(0.5) - halfSize);
+    float2 dEdge = halfSize - ap;
+    float2 qCorner = ap - (halfSize - float2(radius));
+    if (min(dEdge.x, dEdge.y) >= bevelW && min(qCorner.x, qCorner.y) <= 0.0) {
+        half3 bg = half3(backdrop.sample(linearSampler, clamp(basePx * invBackdrop, 0.0, 1.0), level(0.0)).rgb);
+        half luma = dot(bg, half3(0.2126h, 0.7152h, 0.0722h));
+        half vib = half(u.lighting.w);
+        bg = clamp(bg * vib + luma * (1.0h - vib), 0.0h, 1.0h);
+        return float4(float3(mix(bg, half3(u.tintRGBA.rgb), half(u.tintRGBA.a))), 1.0);
+    }
+
     float sd;
     float2 grad;
-    evalSDF(in.localPx, u.rectOriginAndSize.zw, u.backdropAndShape.z, u.backdropAndShape.w, sd, grad);
+    evalSDF(in.localPx, size, radius, u.backdropAndShape.w, sd, grad);
 
     float cov = clamp(0.5 - sd, 0.0, 1.0);
     if (cov <= 0.0) {
@@ -78,23 +96,13 @@ fragment float4 liquidGlassFragment(
     }
 
     float edgeDist = max(-sd, 0.0);
-    float2 invBackdrop = 1.0 / max(u.backdropAndShape.xy, float2(1.0));
-    float2 basePx = u.rectOriginAndSize.xy + in.localPx;
-
-    if (edgeDist >= max(u.optics.x, 1.0) && cov >= 0.999) {
-        float3 bg = backdrop.sample(linearSampler, clamp(basePx * invBackdrop, 0.0, 1.0)).rgb;
-        float luma = dot(bg, float3(0.2126, 0.7152, 0.0722));
-        bg = clamp(mix(float3(luma), bg, u.lighting.w), 0.0, 1.0);
-        return float4(mix(bg, u.tintRGBA.rgb, u.tintRGBA.a), 1.0);
-    }
-
-    float uBevel = clamp(1.0 - edgeDist / max(u.optics.x, 1.0), 0.0, 1.0);
+    float uBevel = clamp(1.0 - edgeDist * (1.0 / bevelW), 0.0, 1.0);
     float circleU = 1.0 - sqrt(max(0.0, 1.0 - uBevel * uBevel));
-    float gradR = min(u.backdropAndShape.z * 1.5, min(u.rectOriginAndSize.z, u.rectOriginAndSize.w) * 0.5);
+    float gradR = min(radius * 1.5, min(size.x, size.y) * 0.5);
     float2 smGrad = grad;
-    if (abs(gradR - u.backdropAndShape.z) > 0.5) {
+    if (abs(gradR - radius) > 0.5) {
         float tmpSD;
-        evalSDF(in.localPx, u.rectOriginAndSize.zw, gradR, u.backdropAndShape.w, tmpSD, smGrad);
+        evalSDF(in.localPx, size, gradR, u.backdropAndShape.w, tmpSD, smGrad);
     }
     float sinT = circleU * 0.88;
     float cosT = sqrt(max(0.0, 1.0 - sinT * sinT));
@@ -105,12 +113,12 @@ fragment float4 liquidGlassFragment(
         float2 offR = evalSnellOffset(N, max(1.0, u.optics.z - u.optics.w), u.optics.y);
         float2 offG = evalSnellOffset(N, u.optics.z, u.optics.y);
         float2 offB = evalSnellOffset(N, u.optics.z + u.optics.w, u.optics.y);
-        bg.r = backdrop.sample(linearSampler, clamp((basePx + offR) * invBackdrop, 0.0, 1.0)).r;
-        bg.g = backdrop.sample(linearSampler, clamp((basePx + offG) * invBackdrop, 0.0, 1.0)).g;
-        bg.b = backdrop.sample(linearSampler, clamp((basePx + offB) * invBackdrop, 0.0, 1.0)).b;
+        bg.r = backdrop.sample(linearSampler, clamp((basePx + offR) * invBackdrop, 0.0, 1.0), level(0.0)).r;
+        bg.g = backdrop.sample(linearSampler, clamp((basePx + offG) * invBackdrop, 0.0, 1.0), level(0.0)).g;
+        bg.b = backdrop.sample(linearSampler, clamp((basePx + offB) * invBackdrop, 0.0, 1.0), level(0.0)).b;
     } else {
         float2 offG = evalSnellOffset(N, u.optics.z, u.optics.y);
-        bg = backdrop.sample(linearSampler, clamp((basePx + offG) * invBackdrop, 0.0, 1.0)).rgb;
+        bg = backdrop.sample(linearSampler, clamp((basePx + offG) * invBackdrop, 0.0, 1.0), level(0.0)).rgb;
     }
 
     float rawLuma = dot(bg, float3(0.2126, 0.7152, 0.0722));
