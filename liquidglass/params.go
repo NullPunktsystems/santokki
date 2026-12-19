@@ -164,19 +164,19 @@ func (p Params) Sanitize(sz image.Point) Params {
 	maxR := minDim * 0.5
 	p.CornerRadius = clamp32(finite32(p.CornerRadius, 0), 0, maxR)
 	p.SquircleN = clamp32(finite32(p.SquircleN, 2.0), 2.0, 6.0)
-	p.BevelWidth = clamp32(finite32(p.BevelWidth, 16.0), 1.0, max(1.0, minDim*0.28))
-	p.Thickness = clamp32(finite32(p.Thickness, 18.0), 0.0, 128.0)
+	p.BevelWidth = clamp32(finite32(p.BevelWidth, 16.0), 1.0, max(1.0, minDim*0.42))
+	p.Thickness = clamp32(finite32(p.Thickness, 18.0), 0.0, 180.0)
 	p.IOR = clamp32(finite32(p.IOR, 1.48), 1.0, 2.5)
-	p.Dispersion = clamp32(finite32(p.Dispersion, 0.0), 0.0, 0.25)
+	p.Dispersion = clamp32(finite32(p.Dispersion, 0.0), 0.0, 0.40)
 	if p.BlurPasses < 0 {
 		p.BlurPasses = 0
-	} else if p.BlurPasses > 4 {
-		p.BlurPasses = 4
+	} else if p.BlurPasses > 6 {
+		p.BlurPasses = 6
 	}
 	p.FresnelF0 = clamp32(finite32(p.FresnelF0, 0.04), 0.0, 0.5)
-	p.SpecularStrength = clamp32(finite32(p.SpecularStrength, 0.65), 0.0, 2.0)
+	p.SpecularStrength = clamp32(finite32(p.SpecularStrength, 0.65), 0.0, 2.2)
 	p.CausticStrength = clamp32(finite32(p.CausticStrength, 0.14), 0.0, 1.0)
-	p.Vibrancy = clamp32(finite32(p.Vibrancy, 1.0), 0.5, 1.6)
+	p.Vibrancy = clamp32(finite32(p.Vibrancy, 1.0), 0.5, 1.8)
 	return p
 }
 

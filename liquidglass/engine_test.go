@@ -243,6 +243,10 @@ func TestUniformsAlignmentAndEmbeddedShaders(t *testing.T) {
 		{"MetalMSL", ShaderMetalMSL, "liquidGlassFragment"},
 		{"D3D11HLSL", ShaderD3D11HLSL, "SV_TARGET"},
 		{"DualKawaseVK", ShaderDualKawaseVulkanGLSL, "#version 450"},
+		{"InteriorVK", ShaderInteriorVulkanGLSL, "#version 450"},
+		{"InteriorGLES", ShaderInteriorOpenGLESGLSL, "#version 300 es"},
+		{"InteriorMetal", ShaderInteriorMetalMSL, "liquidGlassInteriorFragment"},
+		{"InteriorHLSL", ShaderInteriorD3D11HLSL, "PSMainInterior"},
 	}
 	for _, tc := range checks {
 		if !strings.Contains(tc.src, tc.must) {

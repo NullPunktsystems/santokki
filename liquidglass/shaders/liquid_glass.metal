@@ -104,7 +104,7 @@ fragment float4 liquidGlassFragment(
         float tmpSD;
         evalSDF(in.localPx, size, gradR, u.backdropAndShape.w, tmpSD, smGrad);
     }
-    float sinT = circleU * 0.88;
+    float sinT = circleU * 0.92;
     float cosT = sqrt(max(0.0, 1.0 - sinT * sinT));
     float3 N = float3(smGrad * sinT, cosT);
 
@@ -123,17 +123,17 @@ fragment float4 liquidGlassFragment(
 
     float rawLuma = dot(bg, float3(0.2126, 0.7152, 0.0722));
     bg = clamp(mix(float3(rawLuma), bg, u.lighting.w), 0.0, 1.0);
-    float3 tinted = mix(bg, u.tintRGBA.rgb, u.tintRGBA.a * (1.0 - 0.65 * circleU));
+    float3 tinted = mix(bg, u.tintRGBA.rgb, u.tintRGBA.a * (1.0 - 0.82 * circleU));
 
     float om = 1.0 - cosT;
     float om2 = om * om;
     float fresnel = u.lighting.x + (1.0 - u.lighting.x) * (om2 * om2 * om);
-    float rimWire = exp2(-edgeDist * 1.254517);
+    float rimWire = exp2(-edgeDist * 0.93077);
     float align = dot(smGrad, float2(-0.70710678, -0.70710678));
     float diagCatch = align > 0.0 ? align * sqrt(align) : (-align) * sqrt(-align) * 0.85;
     float gate = smoothstep(0.03, 0.72, rawLuma);
-    float rimAmb = (0.10 + 0.24 * diagCatch) * rimWire * u.lighting.y;
-    float rimAdapt = ((0.68 + 0.55 * diagCatch) * u.lighting.y + fresnel * 0.28) * rimWire;
+    float rimAmb = (0.26 + 0.42 * diagCatch) * rimWire * u.lighting.y;
+    float rimAdapt = ((0.78 + 0.65 * diagCatch) * u.lighting.y + fresnel * 0.38) * rimWire;
     float rimTotal = rimAmb + rimAdapt * gate;
     float caustic = u.lighting.z * (4.0 * circleU * (1.0 - circleU)) * (0.5 - 0.5 * align);
 

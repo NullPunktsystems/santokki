@@ -20,4 +20,16 @@ var (
 
 	//go:embed shaders/dual_kawase_vk.frag
 	ShaderDualKawaseVulkanGLSL string
+
+	//go:embed shaders/liquid_glass_interior_vk.frag
+	ShaderInteriorVulkanGLSL string
+
+	//go:embed shaders/liquid_glass_interior_gles.frag
+	ShaderInteriorOpenGLESGLSL string
+
+	//go:embed shaders/liquid_glass_interior.metal
+	ShaderInteriorMetalMSL string
+
+	//go:embed shaders/liquid_glass_interior.hlsl
+	ShaderInteriorD3D11HLSL string
 )
