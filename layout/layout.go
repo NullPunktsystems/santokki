@@ -165,9 +165,14 @@ func (in Inset) Layout(gtx Context, w Widget) Dimensions {
 		mcs.Min.Y = mcs.Max.Y
 	}
 	gtx.Constraints = mcs
-	trans := op.Offset(image.Pt(left, top)).Push(gtx.Ops)
-	dims := w(gtx)
-	trans.Pop()
+	var dims Dimensions
+	if left != 0 || top != 0 {
+		trans := op.Offset(image.Pt(left, top)).Push(gtx.Ops)
+		dims = w(gtx)
+		trans.Pop()
+	} else {
+		dims = w(gtx)
+	}
 	return Dimensions{
 		Size:     dims.Size.Add(image.Point{X: right + left, Y: top + bottom}),
 		Baseline: dims.Baseline + bottom,
@@ -204,8 +209,13 @@ func (d Direction) Layout(gtx Context, w Widget) Dimensions {
 	}
 
 	p := d.Position(dims.Size, sz)
-	defer op.Offset(p).Push(gtx.Ops).Pop()
-	call.Add(gtx.Ops)
+	if p != (image.Point{}) {
+		trans := op.Offset(p).Push(gtx.Ops)
+		call.Add(gtx.Ops)
+		trans.Pop()
+	} else {
+		call.Add(gtx.Ops)
+	}
 
 	return Dimensions{
 		Size:     sz,

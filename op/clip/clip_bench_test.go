@@ -63,3 +63,16 @@ func BenchmarkClipRect256(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkRRectClip(b *testing.B) {
+	var o op.Ops
+	o.Reserve(16*1024, 64)
+	rect := image.Rect(0, 0, 240, 36)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		o.Reset()
+		st := clip.UniformRRect(rect, 8).Push(&o)
+		st.Pop()
+	}
+}

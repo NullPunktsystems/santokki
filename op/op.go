@@ -140,7 +140,7 @@ func Defer(o *Ops, c CallOp) {
 	c = m.Stop()
 	// A Defer is recorded as a TypeDefer followed by the
 	// wrapped macro.
-	data := ops.Write(&o.Internal, ops.TypeDeferLen)
+	data := ops.WriteRaw(&o.Internal, ops.TypeDeferLen)
 	data[0] = byte(ops.TypeDefer)
 	c.Add(o)
 }
@@ -165,8 +165,9 @@ func Record(o *Ops) MacroOp {
 		pc:  ops.PCFor(&o.Internal),
 	}
 	// Reserve room for a macro definition. Updated in Stop.
-	data := ops.Write(m.ops, ops.TypeMacroLen)
+	data := ops.WriteRaw(m.ops, ops.TypeMacroLen)
 	data[0] = byte(ops.TypeMacro)
+	binary.LittleEndian.PutUint64(data[1:], 0)
 	return m
 }
 
