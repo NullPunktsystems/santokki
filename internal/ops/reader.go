@@ -10,6 +10,7 @@ import (
 type Reader struct {
 	pc        PC
 	stack     []macro
+	stackBuf  [16]macro
 	ops       *Ops
 	deferOps  Ops
 	deferDone bool
@@ -68,8 +69,14 @@ func (r *Reader) Reset(ops *Ops) {
 
 // ResetAt is like Reset, except it starts reading from pc.
 func (r *Reader) ResetAt(ops *Ops, pc PC) {
-	r.stack = r.stack[:0]
-	Reset(&r.deferOps)
+	if r.stack == nil {
+		r.stack = r.stackBuf[:0]
+	} else {
+		r.stack = r.stack[:0]
+	}
+	if len(r.deferOps.data) > 0 || len(r.deferOps.refs) > 0 {
+		Reset(&r.deferOps)
+	}
 	r.deferDone = false
 	r.pc = pc
 	r.ops = ops
@@ -81,23 +88,24 @@ func (r *Reader) Decode() (EncodedOp, bool) {
 	}
 	deferring := false
 	for {
-		if len(r.stack) > 0 {
-			b := r.stack[len(r.stack)-1]
+		if nstack := len(r.stack); nstack > 0 {
+			b := r.stack[nstack-1]
 			if r.pc == b.endPC {
 				r.ops = b.ops
 				r.pc = b.retPC
-				r.stack = r.stack[:len(r.stack)-1]
+				r.stack = r.stack[:nstack-1]
 				continue
 			}
 		}
-		data := r.ops.data
-		data = data[r.pc.data:]
-		refs := r.ops.refs
+		data := r.ops.data[r.pc.data:]
 		if len(data) == 0 {
 			if r.deferDone {
 				return EncodedOp{}, false
 			}
 			r.deferDone = true
+			if len(r.deferOps.data) == 0 {
+				return EncodedOp{}, false
+			}
 			// Execute deferred macros.
 			r.ops = &r.deferOps
 			r.pc = PC{}
@@ -105,10 +113,14 @@ func (r *Reader) Decode() (EncodedOp, bool) {
 		}
 		key := Key{ops: r.ops, pc: r.pc.data, version: r.ops.version}
 		t := OpType(data[0])
-		n, nrefs := t.props()
+		p := opProps[t]
+		n := uint32(p.Size)
+		nrefs := uint32(p.NumRefs)
 		data = data[:n]
-		refs = refs[r.pc.refs:]
-		refs = refs[:nrefs]
+		var refs []any
+		if nrefs != 0 {
+			refs = r.ops.refs[r.pc.refs : r.pc.refs+nrefs]
+		}
 		switch t {
 		case TypeDefer:
 			deferring = true
@@ -128,7 +140,7 @@ func (r *Reader) Decode() (EncodedOp, bool) {
 				if nrefs != 1 {
 					panic("internal error: unexpected number of macro refs")
 				}
-				deferData := Write1(&r.deferOps, int(n), refs[0])
+				deferData := Write1Raw(&r.deferOps, int(n), refs[0])
 				copy(deferData, data)
 				r.pc.data += n
 				r.pc.refs += nrefs

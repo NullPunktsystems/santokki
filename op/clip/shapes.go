@@ -7,6 +7,7 @@ import (
 	"hash/maphash"
 	"image"
 	"math"
+	"sync/atomic"
 
 	"github.com/NullPunktsystems/santokki/f32"
 	f32internal "github.com/NullPunktsystems/santokki/internal/f32"
@@ -14,6 +15,29 @@ import (
 	"github.com/NullPunktsystems/santokki/internal/scene"
 	"github.com/NullPunktsystems/santokki/op"
 )
+
+type rrectCacheEntry struct {
+	key      RRect
+	raw      []byte // complete TypeAux payload (ops.TypeAux + encoded segments)
+	hash     uint64
+	segCount int
+}
+
+const rrectCacheMask = 255
+
+var rrectPathCache [rrectCacheMask + 1]atomic.Pointer[rrectCacheEntry]
+
+func rrectCacheSlot(rr RRect) uint32 {
+	// Fast multiplicative mix of RRect geometry fields.
+	h := uint64(uint32(rr.Rect.Min.X))
+	h = h*0x9e3779b97f4a7c15 ^ uint64(uint32(rr.Rect.Min.Y))
+	h = h*0x9e3779b97f4a7c15 ^ uint64(uint32(rr.Rect.Max.X))
+	h = h*0x9e3779b97f4a7c15 ^ uint64(uint32(rr.Rect.Max.Y))
+	h = h*0x9e3779b97f4a7c15 ^ (uint64(uint32(rr.SE))<<32 | uint64(uint32(rr.SW)))
+	h = h*0x9e3779b97f4a7c15 ^ (uint64(uint32(rr.NW))<<32 | uint64(uint32(rr.NE)))
+	h ^= h >> 33
+	return uint32(h) & rrectCacheMask
+}
 
 // Rect represents the clip area of a pixel-aligned rectangle.
 type Rect image.Rectangle
@@ -149,6 +173,28 @@ func (rr RRect) Path(o *op.Ops) PathSpec {
 }
 
 func (rr RRect) pathFast(o *op.Ops, iq float32) PathSpec {
+	slot := rrectCacheSlot(rr)
+	if entry := rrectPathCache[slot].Load(); entry != nil && entry.key == rr {
+		macro := op.Record(o)
+		ops.BeginMulti(&o.Internal)
+		data := ops.WriteMultiRaw(&o.Internal, len(entry.raw))
+		copy(data, entry.raw)
+		c := macro.Stop()
+		ops.EndMulti(&o.Internal)
+		if entry.segCount == 0 {
+			return PathSpec{
+				spec: c,
+				hash: entry.hash,
+			}
+		}
+		return PathSpec{
+			spec:        c,
+			hasSegments: true,
+			bounds:      rr.Rect,
+			hash:        entry.hash,
+		}
+	}
+
 	se, sw, nw, ne := float32(rr.SE), float32(rr.SW), float32(rr.NW), float32(rr.NE)
 	w, n, e, s := float32(rr.Rect.Min.X), float32(rr.Rect.Min.Y), float32(rr.Rect.Max.X), float32(rr.Rect.Max.Y)
 
@@ -195,11 +241,20 @@ func (rr RRect) pathFast(o *op.Ops, iq float32) PathSpec {
 	data[0] = byte(ops.TypeAux)
 
 	if segCount == 0 {
+		hash := maphash.Bytes(pathSeed, nil)
+		raw := make([]byte, len(data))
+		copy(raw, data)
+		rrectPathCache[slot].Store(&rrectCacheEntry{
+			key:      rr,
+			raw:      raw,
+			hash:     hash,
+			segCount: 0,
+		})
 		c := macro.Stop()
 		ops.EndMulti(&o.Internal)
 		return PathSpec{
 			spec: c,
-			hash: maphash.Bytes(pathSeed, nil),
+			hash: hash,
 		}
 	}
 
@@ -268,6 +323,14 @@ func (rr RRect) pathFast(o *op.Ops, iq float32) PathSpec {
 	}
 
 	hash := maphash.Bytes(pathSeed, data[ops.TypeAuxLen:])
+	raw := make([]byte, len(data))
+	copy(raw, data)
+	rrectPathCache[slot].Store(&rrectCacheEntry{
+		key:      rr,
+		raw:      raw,
+		hash:     hash,
+		segCount: segCount,
+	})
 	c := macro.Stop()
 	ops.EndMulti(&o.Internal)
 	return PathSpec{

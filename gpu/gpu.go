@@ -1562,6 +1562,14 @@ func (r *renderer) drawOps(isFBO bool, opOff, viewport image.Point, ops []imageO
 				drc := img.clip.Add(opOff)
 				origin := m.lg.origin.Add(opOff)
 				spec := PrepareLiquidGlassPass(origin, m.lg.size, viewport, m.lg.params())
+				// Preserve the exact sanitized Carbon C2 optical uniforms encoded by
+				// paint.LiquidGlassOp.Add so SquircleN pill-blending and TintRGBA are
+				// never double-sanitized or re-quantized.
+				spec.Uniforms.BackdropAndShape[2] = m.lg.uniforms.BackdropAndShape[2]
+				spec.Uniforms.BackdropAndShape[3] = m.lg.uniforms.BackdropAndShape[3]
+				spec.Uniforms.Optics = m.lg.uniforms.Optics
+				spec.Uniforms.TintRGBA = m.lg.uniforms.TintRGBA
+				spec.Uniforms.Lighting = m.lg.uniforms.Lighting
 				spec.Scissor = spec.Scissor.Intersect(drc)
 				if !spec.Scissor.Empty() {
 					desc := makeLiquidGlassDriverDesc(viewport, spec, m.tex, m.tex != nil)

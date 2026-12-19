@@ -5,6 +5,7 @@ package gpu
 import (
 	"image"
 	"image/color"
+	"sync"
 	"testing"
 
 	"github.com/NullPunktsystems/santokki/gpu/internal/driver"
@@ -237,4 +238,87 @@ func TestImageOpNoCopyInPlaceUpload(t *testing.T) {
 	if tex4 == tex1 || !tex1.released || dev.newTexCalls != 2 || tex4.width != 256 || tex4.height != 128 {
 		t.Fatalf("frame 4: expected reallocation on resize: same=%v oldReleased=%v newTex=%d size=%dx%d", tex4 == tex1, tex1.released, dev.newTexCalls, tex4.width, tex4.height)
 	}
+}
+
+// TestLiquidGlassParamsDriverUniformParity verifies bit-exact shader-uniform
+// parity between liquidglass.Params (all 7 Carbon C2 styles, dark & daylight,
+// and pill-blend SquircleN corner ratios) and driver.LiquidGlassPassDesc
+// produced by paint.LiquidGlassOp -> gpu.renderer.drawOps under -race.
+func TestLiquidGlassParamsDriverUniformParity(t *testing.T) {
+	t.Parallel()
+
+	viewport := image.Pt(1920, 1080)
+	origin := image.Pt(120, 80)
+	size := image.Pt(240, 60) // maxR = 30
+	accent := color.NRGBA{R: 0x3A, G: 0x9E, B: 0xE8, A: 0xFF}
+
+	// Test standard card (ratio=0.50), pill-transition blend (ratio=0.85 where
+	// double-sanitization would drift SquircleN!), and full stadium pill (ratio=1.00).
+	radii := []float32{15.0, 25.5, 30.0}
+
+	var wg sync.WaitGroup
+	for _, style := range liquidglass.AllStyles() {
+		for _, dark := range []bool{true, false} {
+			for _, radius := range radii {
+				wg.Add(1)
+				go func(st liquidglass.StylePreset, isDark bool, rad float32) {
+					defer wg.Done()
+
+					params := liquidglass.ParamsForTintedStyle(st, accent, isDark, 0.42, rad)
+					wantU := liquidglass.PackUniforms(origin, size, viewport, params)
+					wantSan := params.Sanitize(size)
+
+					lg := paint.NewLiquidGlassOp(origin, size, params)
+					var o op.Ops
+					lg.Add(&o)
+					paint.PaintOp{}.Add(&o)
+
+					var reader ops.Reader
+					reader.Reset(&o.Internal)
+					enc, ok := reader.Decode()
+					if !ok || ops.OpType(enc.Data[0]) != ops.TypeLiquidGlass {
+						t.Errorf("style=%s dark=%v r=%.1f: failed to decode TypeLiquidGlass", st, isDark, rad)
+						return
+					}
+					lgData := decodeLiquidGlassOp(enc.Data, enc.Refs)
+
+					dev := &mockLGDevice{allowLG: true}
+					r := &renderer{ctx: dev}
+					imgOps := []imageOp{{
+						clip: image.Rectangle{Min: origin, Max: origin.Add(size)},
+						material: material{
+							material: materialLiquidGlass,
+							lg:       lgData,
+						},
+					}}
+					r.drawOps(false, image.Point{}, viewport, imgOps)
+					if dev.lgDraws != 1 {
+						t.Errorf("style=%s dark=%v r=%.1f: lgDraws = %d, want 1", st, isDark, rad, dev.lgDraws)
+						return
+					}
+
+					got := dev.lastLG
+					if got.BlurPasses != wantSan.BlurPasses {
+						t.Errorf("style=%s dark=%v r=%.1f: BlurPasses = %d, want %d", st, isDark, rad, got.BlurPasses, wantSan.BlurPasses)
+					}
+					if got.RectOriginAndSize != wantU.RectOriginAndSize {
+						t.Errorf("style=%s dark=%v r=%.1f: RectOriginAndSize = %v, want %v", st, isDark, rad, got.RectOriginAndSize, wantU.RectOriginAndSize)
+					}
+					if got.BackdropAndShape != wantU.BackdropAndShape {
+						t.Errorf("style=%s dark=%v r=%.1f: BackdropAndShape (incl. SquircleN) = %v, want %v", st, isDark, rad, got.BackdropAndShape, wantU.BackdropAndShape)
+					}
+					if got.Optics != wantU.Optics {
+						t.Errorf("style=%s dark=%v r=%.1f: Optics = %v, want %v", st, isDark, rad, got.Optics, wantU.Optics)
+					}
+					if got.TintRGBA != wantU.TintRGBA {
+						t.Errorf("style=%s dark=%v r=%.1f: TintRGBA = %v, want %v", st, isDark, rad, got.TintRGBA, wantU.TintRGBA)
+					}
+					if got.Lighting != wantU.Lighting {
+						t.Errorf("style=%s dark=%v r=%.1f: Lighting = %v, want %v", st, isDark, rad, got.Lighting, wantU.Lighting)
+					}
+				}(style, dark, radius)
+			}
+		}
+	}
+	wg.Wait()
 }

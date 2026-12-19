@@ -315,39 +315,23 @@ func (l *List) layout(ops *op.Ops, macro op.MacroOp) Dimensions {
 		l.Position.Offset -= space
 	}
 	pos := -l.Position.Offset
-	layout := func(child scrollChild) {
-		sz := l.Axis.Convert(child.size)
-		var cross int
-		switch l.Alignment {
-		case End:
-			cross = maxCross - sz.Y
-		case Middle:
-			cross = (maxCross - sz.Y) / 2
-		}
-		childSize := sz.X
-		pt := l.Axis.Convert(image.Pt(pos, cross))
-		trans := op.Offset(pt).Push(ops)
-		child.call.Add(ops)
-		trans.Pop()
-		pos += childSize
-	}
 	// Lay out leading invisible child.
 	if first != (scrollChild{}) {
 		sz := l.Axis.Convert(first.size)
 		pos -= sz.X + l.Gap
-		layout(first)
+		pos = l.emitChild(ops, first, pos, maxCross)
 		pos += l.Gap
 	}
 	for i, child := range children {
 		if i > 0 {
 			pos += l.Gap
 		}
-		layout(child)
+		pos = l.emitChild(ops, child, pos, maxCross)
 	}
 	// Lay out trailing invisible child.
 	if last != (scrollChild{}) {
 		pos += l.Gap
-		layout(last)
+		pos = l.emitChild(ops, last, pos, maxCross)
 	}
 	atStart := l.Position.First == 0 && l.Position.Offset <= 0
 	atEnd := l.Position.First+len(children) == l.len && mainMax >= pos
@@ -368,12 +352,31 @@ func (l *List) layout(ops *op.Ops, macro op.MacroOp) Dimensions {
 	}
 	dims := l.Axis.Convert(image.Pt(pos, maxCross))
 	call := macro.Stop()
-	defer clip.Rect(image.Rectangle{Max: dims}).Push(ops).Pop()
-
+	cl := clip.Rect(image.Rectangle{Max: dims}).Push(ops)
 	l.scroll.Add(ops)
-
 	call.Add(ops)
+	cl.Pop()
 	return Dimensions{Size: dims}
+}
+
+func (l *List) emitChild(ops *op.Ops, child scrollChild, pos, maxCross int) int {
+	sz := l.Axis.Convert(child.size)
+	var cross int
+	switch l.Alignment {
+	case End:
+		cross = maxCross - sz.Y
+	case Middle:
+		cross = (maxCross - sz.Y) / 2
+	}
+	pt := l.Axis.Convert(image.Pt(pos, cross))
+	if pt != (image.Point{}) {
+		trans := op.Offset(pt).Push(ops)
+		child.call.Add(ops)
+		trans.Pop()
+	} else {
+		child.call.Add(ops)
+	}
+	return pos + sz.X
 }
 
 // ScrollBy scrolls the list by a relative amount of items.

@@ -44,3 +44,26 @@ func BenchmarkOpsFrameRecordAndDecode(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkOpsFrameEncode(b *testing.B) {
+	var o op.Ops
+	o.Reserve(16*1024, 256)
+	col := color.NRGBA{R: 0xE8, G: 0x6F, B: 0x3A, A: 0xff}
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		o.Reset()
+		for i := range 64 {
+			m := op.Record(&o)
+			st := op.Offset(image.Pt(i*4, i*2)).Push(&o)
+			cl := clip.Rect{Max: image.Pt(128, 32)}.Push(&o)
+			paint.ColorOp{Color: col}.Add(&o)
+			paint.PaintOp{}.Add(&o)
+			cl.Pop()
+			st.Pop()
+			call := m.Stop()
+			call.Add(&o)
+		}
+	}
+}

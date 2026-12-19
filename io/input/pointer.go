@@ -120,9 +120,12 @@ type collectState struct {
 // pointerCollector tracks the state needed to update an pointerQueue
 // from pointer ops.
 type pointerCollector struct {
-	q         *pointerQueue
-	state     collectState
-	nodeStack []int
+	q            *pointerQueue
+	state        collectState
+	nodeStack    []int
+	lastTrans    f32.Affine2D
+	lastInvTrans f32.Affine2D
+	hasLastTrans bool
 }
 
 type semanticContent struct {
@@ -182,9 +185,20 @@ func (c *pointerCollector) pushArea(kind areaKind, bounds image.Rectangle) {
 		}
 		parent.lastChild = areaID
 	}
+	var inv f32.Affine2D
+	if c.state.t == f32.AffineId() {
+		inv = f32.AffineId()
+	} else if c.hasLastTrans && c.state.t == c.lastTrans {
+		inv = c.lastInvTrans
+	} else {
+		inv = c.state.t.Invert()
+		c.lastTrans = c.state.t
+		c.lastInvTrans = inv
+		c.hasLastTrans = true
+	}
 	an := areaNode{
 		trans:      c.state.t,
-		invTrans:   c.state.t.Invert(),
+		invTrans:   inv,
 		area:       areaOp,
 		parent:     parentID,
 		sibling:    -1,
@@ -555,10 +569,19 @@ func (q *pointerQueue) hitTest(pos f32.Point, onNode func(*hitNode) bool) pointe
 	pass := true
 	idx := len(q.hitTree) - 1
 	cursor := pointer.CursorDefault
+	// Consecutive hitTree entries often share the exact same area (handler node
+	// followed by its enclosing clip node). Cache the last missed area to skip
+	// redundant parent-chain walks.
+	lastMissArea := -1
 	for idx >= 0 {
 		n := &q.hitTree[idx]
+		if n.area == lastMissArea {
+			idx--
+			continue
+		}
 		hit, c := q.hit(n.area, pos)
 		if !hit {
+			lastMissArea = n.area
 			idx--
 			continue
 		}
@@ -730,7 +753,7 @@ func (q *pointerQueue) SemanticArea(areaIdx int) (semanticContent, int) {
 	return semanticContent{}, -1
 }
 
-func (q *pointerQueue) Push(handlers map[event.Tag]*handler, state pointerState, e pointer.Event) (pointerState, []taggedEvent) {
+func (q *pointerQueue) Push(handlers map[event.Tag]*handler, state pointerState, e pointer.Event, exclusive bool) (pointerState, []taggedEvent) {
 	var evts []taggedEvent
 	if e.Kind == pointer.Cancel {
 		for k := range handlers {
@@ -778,9 +801,18 @@ func (q *pointerQueue) Push(handlers map[event.Tag]*handler, state pointerState,
 
 	if !p.pressed && len(p.entered) == 0 {
 		// No longer need to track pointer.
-		state.pointers = slices.Concat(state.pointers[:pidx:pidx], state.pointers[pidx+1:])
+		if exclusive && len(evts) == 0 {
+			state.pointers = slices.Delete(state.pointers, pidx, pidx+1)
+		} else {
+			state.pointers = slices.Concat(state.pointers[:pidx:pidx], state.pointers[pidx+1:])
+		}
 	} else {
-		state.pointers = slices.Clone(state.pointers)
+		// Only clone state.pointers when an earlier stateChange snapshot might
+		// share the backing array (i.e. non-exclusive or this event will append
+		// a new stateChange entry because len(evts) > 0).
+		if !exclusive || len(evts) > 0 {
+			state.pointers = slices.Clone(state.pointers)
+		}
 		state.pointers[pidx] = p
 	}
 	return state, evts
@@ -790,6 +822,9 @@ func (q *pointerQueue) Push(handlers map[event.Tag]*handler, state pointerState,
 func (q *pointerQueue) deliverScrollEvent(handlers map[event.Tag]*handler, evts []taggedEvent, e pointer.Event) []taggedEvent {
 	hits := q.scratchHits[:0]
 	q.hitTest(e.Position, func(n *hitNode) bool {
+		if n.tag == nil {
+			return true
+		}
 		if _, ok := handlers[n.tag]; ok {
 			hits = addHandler(hits, n.tag)
 		}
@@ -836,10 +871,38 @@ func (q *pointerQueue) deliverEnterLeaveEvents(handlers map[event.Tag]*handler, 
 		if p.dataSource != nil {
 			transSrc = &handlers[p.dataSource].filter.pointer
 		}
-		cursor = q.hitTest(e.Position, func(n *hitNode) bool {
+		// Inline hit-test walk to avoid allocating a closure per 240Hz move event.
+		pass := true
+		idx := len(q.hitTree) - 1
+		cursor = pointer.CursorDefault
+		lastMissArea := -1
+		for idx >= 0 {
+			n := &q.hitTree[idx]
+			if n.area == lastMissArea {
+				idx--
+				continue
+			}
+			hit, c := q.hit(n.area, e.Position)
+			if !hit {
+				lastMissArea = n.area
+				idx--
+				continue
+			}
+			if cursor == pointer.CursorDefault {
+				cursor = c
+			}
+			pass = pass && n.pass
+			if pass {
+				idx--
+			} else {
+				idx = n.next
+			}
+			if n.tag == nil {
+				continue
+			}
 			h, ok := handlers[n.tag]
 			if !ok {
-				return true
+				continue
 			}
 			add := true
 			if p.pressed {
@@ -858,8 +921,7 @@ func (q *pointerQueue) deliverEnterLeaveEvents(handlers map[event.Tag]*handler, 
 			if add {
 				hits = addHandler(hits, n.tag)
 			}
-			return true
-		})
+		}
 	}
 	q.scratchHits = hits
 	// Reuse existing slices when the hit set is unchanged to avoid per-frame allocations.
@@ -1020,13 +1082,13 @@ func firstMimeMatch(src, tgt *pointerFilter) (first string, matched bool) {
 }
 
 func (op *areaOp) Hit(pos f32.Point) bool {
-	pos = pos.Sub(f32internal.FPt(op.rect.Min))
-	size := f32internal.FPt(op.rect.Size())
 	switch op.kind {
 	case areaRect:
-		return 0 <= pos.X && pos.X < size.X &&
-			0 <= pos.Y && pos.Y < size.Y
+		return float32(op.rect.Min.X) <= pos.X && pos.X < float32(op.rect.Max.X) &&
+			float32(op.rect.Min.Y) <= pos.Y && pos.Y < float32(op.rect.Max.Y)
 	case areaEllipse:
+		pos = pos.Sub(f32internal.FPt(op.rect.Min))
+		size := f32internal.FPt(op.rect.Size())
 		rx := size.X / 2
 		ry := size.Y / 2
 		xh := pos.X - rx

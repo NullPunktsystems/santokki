@@ -335,7 +335,50 @@ func (b *Backend) initLiquidGlass() bool {
 	b.lg.kawaseLocs.srcUVRect = f.GetUniformLocation(kawaseProg, "uSrcUVRect")
 	b.lg.kawaseLocs.flipY = f.GetUniformLocation(kawaseProg, "uFlipY")
 
+	if !b.lg.allUniformsValid() {
+		b.funcs.DeleteProgram(rimProg)
+		b.funcs.DeleteProgram(interiorProg)
+		b.funcs.DeleteProgram(kawaseProg)
+		b.lg.rimProg = gl.Program{}
+		b.lg.interiorProg = gl.Program{}
+		b.lg.kawaseProg = gl.Program{}
+		b.lg.supported = false
+		return false
+	}
+
 	b.lg.supported = true
+	return true
+}
+
+// allUniformsValid reports whether every Carbon C2 dome, Split-Draw interior,
+// and Dual-Kawase shader uniform resolved to a valid OpenGL uniform location.
+func (s *liquidGlassState) allUniformsValid() bool {
+	locs := [...]gl.Uniform{
+		s.rimLocs.backdrop,
+		s.rimLocs.drawRect,
+		s.rimLocs.panelOrigin,
+		s.rimLocs.rectOriginAndSize,
+		s.rimLocs.backdropAndShape,
+		s.rimLocs.optics,
+		s.rimLocs.tintRGBA,
+		s.rimLocs.lighting,
+		s.rimLocs.viewport,
+		s.interiorLocs.preTintedBlur,
+		s.interiorLocs.drawRect,
+		s.interiorLocs.uvRect,
+		s.interiorLocs.viewport,
+		s.kawaseLocs.src,
+		s.kawaseLocs.texelAndOffset,
+		s.kawaseLocs.tintRGBA,
+		s.kawaseLocs.vibrancy,
+		s.kawaseLocs.srcUVRect,
+		s.kawaseLocs.flipY,
+	}
+	for _, loc := range locs {
+		if !loc.Valid() {
+			return false
+		}
+	}
 	return true
 }
 

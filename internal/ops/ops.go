@@ -216,11 +216,15 @@ func Reset(o *Ops) {
 	o.macroStack = stack{}
 	o.stacks = [_StackKind]stack{}
 	// Leave references to the GC via memclr.
-	clear(o.refs)
-	clear(o.stringRefs)
+	if len(o.refs) > 0 {
+		clear(o.refs)
+		o.refs = o.refs[:0]
+	}
+	if len(o.stringRefs) > 0 {
+		clear(o.stringRefs)
+		o.stringRefs = o.stringRefs[:0]
+	}
 	o.data = o.data[:0]
-	o.refs = o.refs[:0]
-	o.stringRefs = o.stringRefs[:0]
 	o.nextStateID = 0
 	o.version++
 }
@@ -319,7 +323,7 @@ func FillMacro(o *Ops, startPC PC) {
 }
 
 func AddCall(o *Ops, callOps *Ops, pc PC, end PC) {
-	data := Write1(o, TypeCallLen, callOps)
+	data := Write1Raw(o, TypeCallLen, callOps)
 	data[0] = byte(TypeCall)
 	bo := binary.LittleEndian
 	bo.PutUint32(data[1:], uint32(pc.data))
@@ -341,6 +345,14 @@ func PopOp(o *Ops, kind StackKind, sid StackID, macroID uint32) {
 
 func Write1(o *Ops, n int, ref1 any) []byte {
 	out := growData(o, n)
+	o.refs = append(o.refs, ref1)
+	return out
+}
+
+// Write1Raw reserves n bytes without zero-clearing and appends ref1.
+// Callers MUST overwrite every byte in the returned slice.
+func Write1Raw(o *Ops, n int, ref1 any) []byte {
+	out := growDataRaw(o, n)
 	o.refs = append(o.refs, ref1)
 	return out
 }
@@ -405,7 +417,7 @@ func Save(o *Ops) StateOp {
 		macroID: o.macroStack.currentID,
 	}
 	bo := binary.LittleEndian
-	data := Write(o, TypeSaveLen)
+	data := WriteRaw(o, TypeSaveLen)
 	data[0] = byte(TypeSave)
 	bo.PutUint32(data[1:], uint32(s.id))
 	return s
@@ -415,7 +427,7 @@ func Save(o *Ops) StateOp {
 // its ID.
 func (s StateOp) Load() {
 	bo := binary.LittleEndian
-	data := Write(s.ops, TypeLoadLen)
+	data := WriteRaw(s.ops, TypeLoadLen)
 	data[0] = byte(TypeLoad)
 	bo.PutUint32(data[1:], uint32(s.id))
 }

@@ -155,7 +155,7 @@ func (i ImageOp) Add(o *op.Ops) {
 	} else if i.src == nil || i.src.Bounds().Empty() {
 		return
 	}
-	data := ops.Write1(&o.Internal, ops.TypeImageLen, i.src)
+	data := ops.Write1Raw(&o.Internal, ops.TypeImageLen, i.src)
 	data[0] = byte(ops.TypeImage)
 	data[1] = byte(i.Filter)
 	binary.LittleEndian.PutUint64(data[2:], i.handle)
@@ -172,7 +172,7 @@ func (c ColorOp) Add(o *op.Ops) {
 }
 
 func (c LinearGradientOp) Add(o *op.Ops) {
-	data := ops.Write(&o.Internal, ops.TypeLinearGradientLen)
+	data := ops.WriteRaw(&o.Internal, ops.TypeLinearGradientLen)
 	data[0] = byte(ops.TypeLinearGradient)
 
 	bo := binary.LittleEndian
