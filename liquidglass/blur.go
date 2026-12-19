@@ -7,13 +7,14 @@ import (
 	"unsafe"
 )
 
-// DualKawaseBlur maintains reusable half-res ping-pong RGBA slabs for
-// allocation-free multi-pass Dual-Kawase backdrop blurring.
+// DualKawaseBlur maintains reusable half-res and quarter-res ping-pong RGBA
+// slabs for allocation-free multi-pass Dual-Kawase backdrop blurring.
 type DualKawaseBlur struct {
-	bufA *image.RGBA
-	bufB *image.RGBA
-	bufC *image.RGBA
-	bcfg blurRowCfg
+	bufHalf *image.RGBA
+	bufA    *image.RGBA
+	bufB    *image.RGBA
+	bufC    *image.RGBA
+	bcfg    blurRowCfg
 }
 
 type blurRowCfg struct {
@@ -83,6 +84,75 @@ func (b *DualKawaseBlur) BlurRegion(src *image.RGBA, rect image.Rectangle, passe
 		curSrc, curDst = curDst, curSrc
 	}
 	return curSrc, image.Pt(rx0/2, ry0/2)
+}
+
+// BlurRegionQuarter downsamples the padded screen-space region around rect from
+// src to 1/4 resolution (2x AVX2 downsample stages) and runs passes iterations
+// of Kawase blur at 1/4 resolution. This yields a lush, wide optical blur at
+// 4x higher throughput (1/16th pixel count) with 0 per-frame allocations.
+func (b *DualKawaseBlur) BlurRegionQuarter(src *image.RGBA, rect image.Rectangle, passes int) (blurred *image.RGBA, originQuarter image.Point) {
+	if src == nil || src.Bounds().Empty() || passes <= 0 {
+		return src, image.Point{}
+	}
+	sb := src.Bounds()
+	sw, sh := sb.Dx(), sb.Dy()
+	if sw <= 0 || sh <= 0 {
+		return src, image.Point{}
+	}
+	if passes > 4 {
+		passes = 4
+	}
+	pad := 36 + passes*12
+	rx0 := max(0, rect.Min.X-sb.Min.X-pad)
+	ry0 := max(0, rect.Min.Y-sb.Min.Y-pad)
+	rx1 := min(sw, rect.Max.X-sb.Min.X+pad)
+	ry1 := min(sh, rect.Max.Y-sb.Min.Y+pad)
+	if rx0 >= rx1 || ry0 >= ry1 {
+		return src, image.Point{}
+	}
+	// Align origin to multiple of 4 so 2x2 -> 4x4 downsampling maps cleanly.
+	rx0 &^= 3
+	ry0 &^= 3
+	hw := max(1, (rx1-rx0+1)/2)
+	hh := max(1, (ry1-ry0+1)/2)
+	qw := max(1, (hw+1)/2)
+	qh := max(1, (hh+1)/2)
+
+	b.bufHalf = ensureScratchRGBA(b.bufHalf, hw, hh)
+	b.bufA = ensureScratchRGBA(b.bufA, qw, qh)
+	b.bufB = ensureScratchRGBA(b.bufB, qw, qh)
+
+	// Stage 1: full -> 1/2
+	b.bcfg = blurRowCfg{
+		src: src,
+		dst: b.bufHalf,
+		sx0: sb.Min.X + rx0,
+		sy0: sb.Min.Y + ry0,
+		dw:  hw,
+		dh:  hh,
+	}
+	dispatchBlurRows(taskDownsample, &b.bcfg, hh, hw*hh >= 32768 && hh >= 32)
+
+	// Stage 2: 1/2 -> 1/4
+	b.bcfg = blurRowCfg{
+		src: b.bufHalf,
+		dst: b.bufA,
+		sx0: 0,
+		sy0: 0,
+		dw:  qw,
+		dh:  qh,
+	}
+	dispatchBlurRows(taskDownsample, &b.bcfg, qh, qw*qh >= 32768 && qh >= 32)
+
+	curSrc, curDst := b.bufA, b.bufB
+	for pass := 1; pass <= passes; pass++ {
+		b.bcfg.src = curSrc
+		b.bcfg.dst = curDst
+		b.bcfg.offset = pass
+		dispatchBlurRows(taskKawase, &b.bcfg, qh, qw*qh >= 32768 && qh >= 32)
+		curSrc, curDst = curDst, curSrc
+	}
+	return curSrc, image.Pt(rx0/4, ry0/4)
 }
 
 // prepareTintedHalf applies integer vibrancy + optical tint once at half

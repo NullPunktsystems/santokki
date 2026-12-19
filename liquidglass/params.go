@@ -86,18 +86,18 @@ func DefaultParams(dark, clear bool, tint color.NRGBA, radius float32) Params {
 	}
 	blurPasses := 1
 	bevel := float32(28.0)
-	thickness := float32(54.0)
+	thickness := float32(56.0)
 	disp := float32(0.055)
 	spec := float32(0.95)
 	caustic := float32(0.06)
-	vib := float32(1.24)
+	vib := float32(1.35)
 	if clear {
 		blurPasses = 0
 		bevel = 32.0
 		thickness = 62.0
 		disp = 0.065
 		spec = 1.00
-		vib = 1.28
+		vib = 1.30
 	}
 	if !dark {
 		spec *= 0.94
@@ -143,7 +143,7 @@ func (p Params) Sanitize(sz image.Point) Params {
 	maxR := minDim * 0.5
 	p.CornerRadius = clamp32(finite32(p.CornerRadius, 0), 0, maxR)
 	p.SquircleN = clamp32(finite32(p.SquircleN, 2.0), 2.0, 6.0)
-	p.BevelWidth = clamp32(finite32(p.BevelWidth, 16.0), 1.0, max(1.0, minDim*0.38))
+	p.BevelWidth = clamp32(finite32(p.BevelWidth, 16.0), 1.0, max(1.0, minDim*0.28))
 	p.Thickness = clamp32(finite32(p.Thickness, 18.0), 0.0, 128.0)
 	p.IOR = clamp32(finite32(p.IOR, 1.48), 1.0, 2.5)
 	p.Dispersion = clamp32(finite32(p.Dispersion, 0.0), 0.0, 0.25)

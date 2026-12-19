@@ -17,18 +17,21 @@ type renderRowCfg struct {
 	bevels             []bevelSample
 	bPix               []byte // raw blurred (or backdrop) for bevel refraction
 	bStride            int
-	tPix               []byte // pre-tinted half-res bufC for ultra-fast SWAR flat interior
+	tPix               []byte // pre-tinted quarter-res bufC for ultra-fast AVX2 flat interior
 	tStride            int
 	bw, bh             int
 	maxBX16, maxBY16   int
 	oxInt, oyInt       int // origin - sampleOff in full-res pixels
-	isHalfSample       bool
+	isQuarterSample    bool
 	isIdentityInterior bool
 	bevelInBounds      bool
 	hasVib             bool
 	vib256             int32
 	c0, c1             int32 // pre-folded vibrancy*invA coefficients
 	invA256            int32
+	tintBaseR          int32
+	tintBaseG          int32
+	tintBaseB          int32
 	tintR256           int32
 	tintG256           int32
 	tintB256           int32
@@ -45,6 +48,32 @@ func avgSWARUp64(a, b uint64) uint64 {
 	return (a | b) - (((a ^ b) & 0xFEFEFEFEFEFEFEFE) >> 1)
 }
 
+func blendQuarterV(r0, r1 uint32, yMod int) uint32 {
+	switch yMod {
+	case 0:
+		return r0 | 0xFF000000
+	case 2:
+		return avgSWARUp(r0, r1)
+	case 1:
+		return avgSWARUp(r0, avgSWARUp(r0, r1))
+	default:
+		return avgSWARUp(avgSWARUp(r0, r1), r1)
+	}
+}
+
+func blendQuarterH(p0, p1 uint32, xMod int) uint32 {
+	switch xMod {
+	case 0:
+		return p0 | 0xFF000000
+	case 2:
+		return avgSWARUp(p0, p1)
+	case 1:
+		return avgSWARUp(p0, avgSWARUp(p0, p1))
+	default:
+		return avgSWARUp(avgSWARUp(p0, p1), p1)
+	}
+}
+
 func renderLiquidGlassRows(c *renderRowCfg, yStart, yEnd, yStep int) {
 	w := c.sz.X
 	dpix := c.dpix
@@ -58,12 +87,14 @@ func renderLiquidGlassRows(c *renderRowCfg, yStart, yEnd, yStep int) {
 	bw, bh := c.bw, c.bh
 	maxBX16, maxBY16 := c.maxBX16, c.maxBY16
 	oxInt, oyInt := c.oxInt, c.oyInt
-	isHalf := c.isHalfSample
+	isQuarter := c.isQuarterSample
 	isIdent := c.isIdentityInterior
 	inBounds := c.bevelInBounds
 	hasVib := c.hasVib
+	vib256 := c.vib256
 	c0, c1 := c.c0, c.c1
 	invA256 := c.invA256
+	tintBaseR, tintBaseG, tintBaseB := c.tintBaseR, c.tintBaseG, c.tintBaseB
 	tintR256, tintG256, tintB256 := c.tintR256, c.tintG256, c.tintB256
 	maxBX := bw - 1
 	maxBY := bh - 1
@@ -88,122 +119,77 @@ func renderLiquidGlassRows(c *renderRowCfg, yStart, yEnd, yStep int) {
 			syFull := oyInt + y
 			dBase := unsafe.Pointer(&d32[0])
 
-			if isHalf {
-				hy0 := clampInt(syFull>>1, 0, maxBY)
-				oddY := (syFull & 1) != 0
-				r0Base := unsafe.Add(tPixBase, uintptr(hy0*tStride))
+			if isQuarter {
+				qy0 := clampInt(syFull>>2, 0, maxBY)
+				qy1 := clampInt(qy0+1, 0, maxBY)
+				yMod := syFull & 3
+				r0Base := unsafe.Add(tPixBase, uintptr(qy0*tStride))
+				r1Base := unsafe.Add(tPixBase, uintptr(qy1*tStride))
 
-				// Compute branch-free fast span [fastX0, fastX1) where sxFull is even and hx0+1 < bw.
+				// Fast branch-free span [fastX0, fastX1) aligned to 4 full-res pixels where qx+1 < bw.
 				fastX0 := xStart
 				if oxInt+fastX0 < 0 {
 					fastX0 = -oxInt
 				}
-				if ((oxInt + fastX0) & 1) != 0 {
-					fastX0++
+				if rem := (oxInt + fastX0) & 3; rem != 0 {
+					fastX0 += 4 - rem
 				}
-				fastX1 := min(xEnd, (bw-1)*2-oxInt)
+				fastX1 := min(xEnd, (bw-1)*4-oxInt)
 				if fastX1 < fastX0 {
 					fastX1 = fastX0
 				}
-				// Ensure even number of pixels in fast span so each step writes 64 bits (2 pixels).
-				fastX1 = fastX0 + ((fastX1 - fastX0) &^ 1)
+				fastX1 = fastX0 + ((fastX1 - fastX0) &^ 3)
 
-				if !oddY {
-					for x := xStart; x < min(fastX0, xEnd); x++ {
-						sxFull := oxInt + x
-						hx0 := clampInt(sxFull>>1, 0, maxBX)
-						p0 := *(*uint32)(unsafe.Add(r0Base, uintptr(hx0*4)))
-						if (sxFull & 1) == 0 {
-							*(*uint32)(unsafe.Add(dBase, uintptr(x*4))) = p0
-						} else {
-							p1 := *(*uint32)(unsafe.Add(r0Base, uintptr(clampInt(hx0+1, 0, maxBX)*4)))
-							*(*uint32)(unsafe.Add(dBase, uintptr(x*4))) = avgSWARUp(p0, p1)
+				for x := xStart; x < min(fastX0, xEnd); x++ {
+					sxFull := oxInt + x
+					qx0 := clampInt(sxFull>>2, 0, maxBX)
+					v0 := blendQuarterV(*(*uint32)(unsafe.Add(r0Base, uintptr(qx0*4))), *(*uint32)(unsafe.Add(r1Base, uintptr(qx0*4))), yMod)
+					if xMod := sxFull & 3; xMod == 0 {
+						*(*uint32)(unsafe.Add(dBase, uintptr(x*4))) = v0
+					} else {
+						qx1 := clampInt(qx0+1, 0, maxBX)
+						v1 := blendQuarterV(*(*uint32)(unsafe.Add(r0Base, uintptr(qx1*4))), *(*uint32)(unsafe.Add(r1Base, uintptr(qx1*4))), yMod)
+						*(*uint32)(unsafe.Add(dBase, uintptr(x*4))) = blendQuarterH(v0, v1, xMod)
+					}
+				}
+				if fastX0 < fastX1 {
+					qx := (oxInt + fastX0) >> 2
+					x := fastX0
+					if useAVX2 && (fastX1-x) >= 32 {
+						nQuarter := ((fastX1 - x) >> 2) &^ 7
+						upsample4xRowAVX2(
+							(*byte)(unsafe.Add(dBase, uintptr(x*4))),
+							(*byte)(unsafe.Add(r0Base, uintptr(qx*4))),
+							(*byte)(unsafe.Add(r1Base, uintptr(qx*4))),
+							nQuarter, yMod,
+						)
+						qx += nQuarter
+						x += nQuarter << 2
+					}
+					if x < fastX1 {
+						v0 := blendQuarterV(*(*uint32)(unsafe.Add(r0Base, uintptr(qx*4))), *(*uint32)(unsafe.Add(r1Base, uintptr(qx*4))), yMod)
+						for ; x < fastX1; x += 4 {
+							qx++
+							v1 := blendQuarterV(*(*uint32)(unsafe.Add(r0Base, uintptr(qx*4))), *(*uint32)(unsafe.Add(r1Base, uintptr(qx*4))), yMod)
+							m := avgSWARUp(v0, v1)
+							q1 := avgSWARUp(v0, m)
+							q3 := avgSWARUp(m, v1)
+							*(*uint64)(unsafe.Add(dBase, uintptr(x*4))) = uint64(v0) | (uint64(q1) << 32)
+							*(*uint64)(unsafe.Add(dBase, uintptr((x+2)*4))) = uint64(m) | (uint64(q3) << 32)
+							v0 = v1
 						}
 					}
-					if fastX0 < fastX1 {
-						hx := (oxInt + fastX0) >> 1
-						x := fastX0
-						if useAVX2 && (fastX1-x) >= 16 {
-							nHalf := ((fastX1 - x) >> 1) &^ 7
-							upsample2xEvenAVX2(
-								(*byte)(unsafe.Add(dBase, uintptr(x*4))),
-								(*byte)(unsafe.Add(r0Base, uintptr(hx*4))),
-								nHalf,
-							)
-							hx += nHalf
-							x += nHalf << 1
-						}
-						if x < fastX1 {
-							p0 := *(*uint32)(unsafe.Add(r0Base, uintptr(hx*4)))
-							for ; x < fastX1; x += 2 {
-								hx++
-								p1 := *(*uint32)(unsafe.Add(r0Base, uintptr(hx*4)))
-								*(*uint64)(unsafe.Add(dBase, uintptr(x*4))) = uint64(p0) | (uint64(avgSWARUp(p0, p1)) << 32)
-								p0 = p1
-							}
-						}
-					}
-					for x := max(fastX1, xStart); x < xEnd; x++ {
-						sxFull := oxInt + x
-						hx0 := clampInt(sxFull>>1, 0, maxBX)
-						p0 := *(*uint32)(unsafe.Add(r0Base, uintptr(hx0*4)))
-						if (sxFull & 1) == 0 {
-							*(*uint32)(unsafe.Add(dBase, uintptr(x*4))) = p0
-						} else {
-							p1 := *(*uint32)(unsafe.Add(r0Base, uintptr(clampInt(hx0+1, 0, maxBX)*4)))
-							*(*uint32)(unsafe.Add(dBase, uintptr(x*4))) = avgSWARUp(p0, p1)
-						}
-					}
-				} else {
-					hy1 := clampInt(hy0+1, 0, maxBY)
-					r1Base := unsafe.Add(tPixBase, uintptr(hy1*tStride))
-					for x := xStart; x < min(fastX0, xEnd); x++ {
-						sxFull := oxInt + x
-						hx0 := clampInt(sxFull>>1, 0, maxBX)
-						v0 := avgSWARUp(*(*uint32)(unsafe.Add(r0Base, uintptr(hx0*4))), *(*uint32)(unsafe.Add(r1Base, uintptr(hx0*4))))
-						if (sxFull & 1) == 0 {
-							*(*uint32)(unsafe.Add(dBase, uintptr(x*4))) = v0
-						} else {
-							hx1 := clampInt(hx0+1, 0, maxBX)
-							v1 := avgSWARUp(*(*uint32)(unsafe.Add(r0Base, uintptr(hx1*4))), *(*uint32)(unsafe.Add(r1Base, uintptr(hx1*4))))
-							*(*uint32)(unsafe.Add(dBase, uintptr(x*4))) = avgSWARUp(v0, v1)
-						}
-					}
-					if fastX0 < fastX1 {
-						hx := (oxInt + fastX0) >> 1
-						x := fastX0
-						if useAVX2 && (fastX1-x) >= 16 {
-							nHalf := ((fastX1 - x) >> 1) &^ 7
-							upsample2xOddAVX2(
-								(*byte)(unsafe.Add(dBase, uintptr(x*4))),
-								(*byte)(unsafe.Add(r0Base, uintptr(hx*4))),
-								(*byte)(unsafe.Add(r1Base, uintptr(hx*4))),
-								nHalf,
-							)
-							hx += nHalf
-							x += nHalf << 1
-						}
-						if x < fastX1 {
-							v0 := avgSWARUp(*(*uint32)(unsafe.Add(r0Base, uintptr(hx*4))), *(*uint32)(unsafe.Add(r1Base, uintptr(hx*4))))
-							for ; x < fastX1; x += 2 {
-								hx++
-								v1 := avgSWARUp(*(*uint32)(unsafe.Add(r0Base, uintptr(hx*4))), *(*uint32)(unsafe.Add(r1Base, uintptr(hx*4))))
-								*(*uint64)(unsafe.Add(dBase, uintptr(x*4))) = uint64(v0) | (uint64(avgSWARUp(v0, v1)) << 32)
-								v0 = v1
-							}
-						}
-					}
-					for x := max(fastX1, xStart); x < xEnd; x++ {
-						sxFull := oxInt + x
-						hx0 := clampInt(sxFull>>1, 0, maxBX)
-						v0 := avgSWARUp(*(*uint32)(unsafe.Add(r0Base, uintptr(hx0*4))), *(*uint32)(unsafe.Add(r1Base, uintptr(hx0*4))))
-						if (sxFull & 1) == 0 {
-							*(*uint32)(unsafe.Add(dBase, uintptr(x*4))) = v0
-						} else {
-							hx1 := clampInt(hx0+1, 0, maxBX)
-							v1 := avgSWARUp(*(*uint32)(unsafe.Add(r0Base, uintptr(hx1*4))), *(*uint32)(unsafe.Add(r1Base, uintptr(hx1*4))))
-							*(*uint32)(unsafe.Add(dBase, uintptr(x*4))) = avgSWARUp(v0, v1)
-						}
+				}
+				for x := max(fastX1, xStart); x < xEnd; x++ {
+					sxFull := oxInt + x
+					qx0 := clampInt(sxFull>>2, 0, maxBX)
+					v0 := blendQuarterV(*(*uint32)(unsafe.Add(r0Base, uintptr(qx0*4))), *(*uint32)(unsafe.Add(r1Base, uintptr(qx0*4))), yMod)
+					if xMod := sxFull & 3; xMod == 0 {
+						*(*uint32)(unsafe.Add(dBase, uintptr(x*4))) = v0
+					} else {
+						qx1 := clampInt(qx0+1, 0, maxBX)
+						v1 := blendQuarterV(*(*uint32)(unsafe.Add(r0Base, uintptr(qx1*4))), *(*uint32)(unsafe.Add(r1Base, uintptr(qx1*4))), yMod)
+						*(*uint32)(unsafe.Add(dBase, uintptr(x*4))) = blendQuarterH(v0, v1, xMod)
 					}
 				}
 			} else {
@@ -270,13 +256,13 @@ func renderLiquidGlassRows(c *renderRowCfg, yStart, yEnd, yStep int) {
 		}
 
 		// 2. Curved bevel rim samples (12.4 fixed-point Snell refraction + rim-only
-		// dispersion + backdrop-lit adaptive specular rim, 0 floats!).
+		// dispersion + fiber-optic rim tint bleed + backdrop-lit adaptive specular rim, 0 floats!).
 		if rs.bevelStart < rs.bevelEnd {
 			var baseY16 int
 			shiftX := uint(4)
-			if isHalf {
-				baseY16 = (oyInt + y) << 3
-				shiftX = 3
+			if isQuarter {
+				baseY16 = (oyInt + y) << 2
+				shiftX = 2
 			} else {
 				baseY16 = (oyInt + y) << 4
 			}
@@ -335,10 +321,9 @@ func renderLiquidGlassRows(c *renderRowCfg, yStart, yEnd, yStep int) {
 
 					luma := (54*r + 183*g + 19*bl) >> 8
 					if hasVib {
-						lc0 := luma*c0 + 128
-						r = (lc0 + r*c1 + tintR256) >> 8
-						g = (lc0 + g*c1 + tintG256) >> 8
-						bl = (lc0 + bl*c1 + tintB256) >> 8
+						r = luma + (((r - luma) * vib256) >> 8)
+						g = luma + (((g - luma) * vib256) >> 8)
+						bl = luma + (((bl - luma) * vib256) >> 8)
 						if uint32(r) > 255 {
 							r = clampByteI32(r)
 						}
@@ -348,10 +333,12 @@ func renderLiquidGlassRows(c *renderRowCfg, yStart, yEnd, yStep int) {
 						if uint32(bl) > 255 {
 							bl = clampByteI32(bl)
 						}
-					} else {
-						r = (r*invA256 + tintR256 + 128) >> 8
-						g = (g*invA256 + tintG256 + 128) >> 8
-						bl = (bl*invA256 + tintB256 + 128) >> 8
+					}
+					if ta := int32(bs.tintAlpha); ta > 0 {
+						ia := 256 - ta
+						r = (r*ia + tintBaseR*ta + 128) >> 8
+						g = (g*ia + tintBaseG*ta + 128) >> 8
+						bl = (bl*ia + tintBaseB*ta + 128) >> 8
 					}
 
 					if cm := int32(bs.causticMul); cm < 255 {
@@ -403,10 +390,9 @@ func renderLiquidGlassRows(c *renderRowCfg, yStart, yEnd, yStep int) {
 
 					luma := (54*r + 183*g + 19*bl) >> 8
 					if hasVib {
-						lc0 := luma*c0 + 128
-						r = (lc0 + r*c1 + tintR256) >> 8
-						g = (lc0 + g*c1 + tintG256) >> 8
-						bl = (lc0 + bl*c1 + tintB256) >> 8
+						r = luma + (((r - luma) * vib256) >> 8)
+						g = luma + (((g - luma) * vib256) >> 8)
+						bl = luma + (((bl - luma) * vib256) >> 8)
 						if uint32(r) > 255 {
 							r = clampByteI32(r)
 						}
@@ -416,10 +402,12 @@ func renderLiquidGlassRows(c *renderRowCfg, yStart, yEnd, yStep int) {
 						if uint32(bl) > 255 {
 							bl = clampByteI32(bl)
 						}
-					} else {
-						r = (r*invA256 + tintR256 + 128) >> 8
-						g = (g*invA256 + tintG256 + 128) >> 8
-						bl = (bl*invA256 + tintB256 + 128) >> 8
+					}
+					if ta := int32(bs.tintAlpha); ta > 0 {
+						ia := 256 - ta
+						r = (r*ia + tintBaseR*ta + 128) >> 8
+						g = (g*ia + tintBaseG*ta + 128) >> 8
+						bl = (bl*ia + tintBaseB*ta + 128) >> 8
 					}
 
 					if cm := int32(bs.causticMul); cm < 255 {

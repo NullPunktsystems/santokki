@@ -23,3 +23,6 @@ func kawaseRowAVX2(dst, rC, rMm, rMp, rPm, rPp *byte, n int)
 
 //go:noescape
 func tintRowAVX2(dst, src *byte, n int, c0_64, c1_64, tR_64, tG_64, tB_64 int32)
+
+//go:noescape
+func upsample4xRowAVX2(dst, r0, r1 *byte, nQuarter, yMod int)

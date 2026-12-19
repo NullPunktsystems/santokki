@@ -108,7 +108,7 @@ float4 PSMain(PSInput input) : SV_TARGET {
 
     float rawLuma = dot(bg, float3(0.2126, 0.7152, 0.0722));
     bg = saturate(lerp(float3(rawLuma, rawLuma, rawLuma), bg, uLighting.w));
-    float3 tinted = lerp(bg, uTintRGBA.rgb, uTintRGBA.a);
+    float3 tinted = lerp(bg, uTintRGBA.rgb, uTintRGBA.a * (1.0 - 0.65 * circleU));
 
     float om = 1.0 - cosT;
     float om2 = om * om;

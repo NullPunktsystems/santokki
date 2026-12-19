@@ -113,7 +113,7 @@ fragment float4 liquidGlassFragment(
 
     float rawLuma = dot(bg, float3(0.2126, 0.7152, 0.0722));
     bg = clamp(mix(float3(rawLuma), bg, u.lighting.w), 0.0, 1.0);
-    float3 tinted = mix(bg, u.tintRGBA.rgb, u.tintRGBA.a);
+    float3 tinted = mix(bg, u.tintRGBA.rgb, u.tintRGBA.a * (1.0 - 0.65 * circleU));
 
     float om = 1.0 - cosT;
     float om2 = om * om;
