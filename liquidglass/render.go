@@ -346,60 +346,9 @@ func renderLiquidGlassRows(c *renderRowCfg, yStart, yEnd, yStep int) {
 						g = int32((((p00>>8)&0xFF)*w00 + ((p10>>8)&0xFF)*w10 + ((p01>>8)&0xFF)*w01 + ((p11>>8)&0xFF)*w11 + 128) >> 8)
 					}
 
-					luma := (54*r + 183*g + 19*bl) >> 8
-					if hasVib {
-						r = luma + (((r - luma) * vib256) >> 8)
-						g = luma + (((g - luma) * vib256) >> 8)
-						bl = luma + (((bl - luma) * vib256) >> 8)
-						if uint32(r) > 255 {
-							r = clampByteI32(r)
-						}
-						if uint32(g) > 255 {
-							g = clampByteI32(g)
-						}
-						if uint32(bl) > 255 {
-							bl = clampByteI32(bl)
-						}
-					}
-					if ta := int32(bs.tintAlpha); ta > 0 {
-						ia := 256 - ta
-						r = (r*ia + tintBaseR*ta + 128) >> 8
-						g = (g*ia + tintBaseG*ta + 128) >> 8
-						bl = (bl*ia + tintBaseB*ta + 128) >> 8
-					}
-
-					if cm := int32(bs.causticMul); cm < 255 {
-						r = (r * cm) >> 8
-						g = (g * cm) >> 8
-						bl = (bl * cm) >> 8
-					}
-
-					if (bs.rimAmbient | bs.rimAdaptive) != 0 {
-						gate := int32(lumaGateLUT[luma&255])
-						rimTotal := int32(bs.rimAmbient) + ((int32(bs.rimAdaptive) * gate) >> 8)
-						r += (rimTotal * (179 + ((r * 77) >> 8))) >> 8
-						g += (rimTotal * (179 + ((g * 77) >> 8))) >> 8
-						bl += (rimTotal * (179 + ((bl * 77) >> 8))) >> 8
-						if r > 255 {
-							r = 255
-						}
-						if g > 255 {
-							g = 255
-						}
-						if bl > 255 {
-							bl = 255
-						}
-					}
-
-					alpha := uint32(255)
-					if bs.cov < 255 {
-						cov := int32(bs.cov)
-						r = (r*cov + 128) >> 8
-						g = (g*cov + 128) >> 8
-						bl = (bl*cov + 128) >> 8
-						alpha = uint32(bs.cov)
-					}
-					*(*uint32)(unsafe.Add(dBase, uintptr(bs.x)*4)) = uint32(r) | (uint32(g) << 8) | (uint32(bl) << 16) | (alpha << 24)
+					*(*uint32)(unsafe.Add(dBase, uintptr(bs.x)*4)) = shadeBevelSample(
+						r, g, bl, int(bs.x), y, bs, hasVib, vib256, tintBaseR, tintBaseG, tintBaseB,
+					)
 				}
 			} else {
 				for bi := rs.bevelStart; bi < rs.bevelEnd; bi++ {
@@ -414,61 +363,9 @@ func renderLiquidGlassRows(c *renderRowCfg, yStart, yEnd, yStep int) {
 					} else {
 						r, g, bl = sampleRGB16(bPixBase, bStride, maxBX16, maxBY16, baseX16+int(bs.offGX), baseY16+int(bs.offGY))
 					}
-
-					luma := (54*r + 183*g + 19*bl) >> 8
-					if hasVib {
-						r = luma + (((r - luma) * vib256) >> 8)
-						g = luma + (((g - luma) * vib256) >> 8)
-						bl = luma + (((bl - luma) * vib256) >> 8)
-						if uint32(r) > 255 {
-							r = clampByteI32(r)
-						}
-						if uint32(g) > 255 {
-							g = clampByteI32(g)
-						}
-						if uint32(bl) > 255 {
-							bl = clampByteI32(bl)
-						}
-					}
-					if ta := int32(bs.tintAlpha); ta > 0 {
-						ia := 256 - ta
-						r = (r*ia + tintBaseR*ta + 128) >> 8
-						g = (g*ia + tintBaseG*ta + 128) >> 8
-						bl = (bl*ia + tintBaseB*ta + 128) >> 8
-					}
-
-					if cm := int32(bs.causticMul); cm < 255 {
-						r = (r * cm) >> 8
-						g = (g * cm) >> 8
-						bl = (bl * cm) >> 8
-					}
-
-					if (bs.rimAmbient | bs.rimAdaptive) != 0 {
-						gate := int32(lumaGateLUT[luma&255])
-						rimTotal := int32(bs.rimAmbient) + ((int32(bs.rimAdaptive) * gate) >> 8)
-						r += (rimTotal * (179 + ((r * 77) >> 8))) >> 8
-						g += (rimTotal * (179 + ((g * 77) >> 8))) >> 8
-						bl += (rimTotal * (179 + ((bl * 77) >> 8))) >> 8
-						if r > 255 {
-							r = 255
-						}
-						if g > 255 {
-							g = 255
-						}
-						if bl > 255 {
-							bl = 255
-						}
-					}
-
-					alpha := uint32(255)
-					if bs.cov < 255 {
-						cov := int32(bs.cov)
-						r = (r*cov + 128) >> 8
-						g = (g*cov + 128) >> 8
-						bl = (bl*cov + 128) >> 8
-						alpha = uint32(bs.cov)
-					}
-					*(*uint32)(unsafe.Add(dBase, uintptr(bs.x)*4)) = uint32(r) | (uint32(g) << 8) | (uint32(bl) << 16) | (alpha << 24)
+					*(*uint32)(unsafe.Add(dBase, uintptr(bs.x)*4)) = shadeBevelSample(
+						r, g, bl, int(bs.x), y, bs, hasVib, vib256, tintBaseR, tintBaseG, tintBaseB,
+					)
 				}
 			}
 		}
@@ -485,10 +382,83 @@ const (
 	taskUpsample2x
 )
 
+// shadeBevelSample applies vibrancy, fiber-optic rim tint bleed, 1.7 fixed-point
+// internal caustic brightening / meniscus wall depth darkening, dual-angle
+// Fresnel specular catchlights, and deterministic sub-LSB micro-dithering (zero
+// 8-bit color banding), shared 1:1 across scalar, AVX2-quad, and hBevel paths.
+func shadeBevelSample(r, g, bl int32, x, y int, bs *bevelSample, hasVib bool, vib256, tintBaseR, tintBaseG, tintBaseB int32) uint32 {
+	luma := (54*r + 183*g + 19*bl) >> 8
+	hasRim := (bs.rimAmbient | bs.rimAdaptive) != 0
+	cm := int32(bs.causticMul)
+	hasCaustic := cm != 128
+	dith := int32(128)
+	if hasRim || hasCaustic {
+		// Deterministic spatial blue-ish sub-LSB rounding offset [0..255] (mean 127.5).
+		h := uint32(x)*0x9E3779B1 ^ uint32(y)*0x85EBCA77
+		h ^= h >> 15
+		dith = int32(h & 255)
+	}
+	if hasVib {
+		r = luma + (((r - luma)*vib256 + dith) >> 8)
+		g = luma + (((g - luma)*vib256 + dith) >> 8)
+		bl = luma + (((bl - luma)*vib256 + dith) >> 8)
+		if uint32(r) > 255 {
+			r = clampByteI32(r)
+		}
+		if uint32(g) > 255 {
+			g = clampByteI32(g)
+		}
+		if uint32(bl) > 255 {
+			bl = clampByteI32(bl)
+		}
+	}
+	if ta := int32(bs.tintAlpha); ta > 0 {
+		ia := 256 - ta
+		r = (r*ia + tintBaseR*ta + dith) >> 8
+		g = (g*ia + tintBaseG*ta + dith) >> 8
+		bl = (bl*ia + tintBaseB*ta + dith) >> 8
+	}
+	if hasCaustic {
+		d7 := dith >> 1
+		r = clampByteI32((r*cm + d7) >> 7)
+		g = clampByteI32((g*cm + d7) >> 7)
+		bl = clampByteI32((bl*cm + d7) >> 7)
+	}
+	if hasRim {
+		rim := int32(bs.rimAmbient)
+		if bs.rimAdaptive != 0 {
+			rim += (int32(bs.rimAdaptive)*int32(lumaGateLUT[luma&255]) + 128) >> 8
+		}
+		if rim > 0 {
+			r += (rim*(184+((r*72)>>8)) + dith) >> 8
+			g += (rim*(184+((g*72)>>8)) + dith) >> 8
+			bl += (rim*(184+((bl*72)>>8)) + dith) >> 8
+			if r > 255 {
+				r = 255
+			}
+			if g > 255 {
+				g = 255
+			}
+			if bl > 255 {
+				bl = 255
+			}
+		}
+	}
+	cov := uint32(bs.cov)
+	if cov == 255 {
+		return uint32(r) | (uint32(g) << 8) | (uint32(bl) << 16) | 0xFF000000
+	}
+	c32 := int32(cov)
+	r = (r*c32 + 128) >> 8
+	g = (g*c32 + 128) >> 8
+	bl = (bl*c32 + 128) >> 8
+	return uint32(r) | (uint32(g) << 8) | (uint32(bl) << 16) | (cov << 24)
+}
+
 // renderHBevelSpan renders a compressed straight horizontal bevel span [x0, x1)
 // whose optics (offRX==offGX==offBX==0, offRY, offGY, offBY, rim, caustic, cov, tint)
-// are constant across the entire span. Hoists all Y-row lookups and optics once per
-// row and steps 4 full-res pixels per quarter-res texel pair when inBounds && isQuarter.
+// are constant across the entire span. Hoists all Y-row lookups once per row and
+// steps 4 full-res pixels per quarter-res texel pair when inBounds && isQuarter.
 func renderHBevelSpan(c *renderRowCfg, y, x0, x1 int, bs *bevelSample, dBase unsafe.Pointer) {
 	bPixBase := unsafe.Pointer(&c.bPix[0])
 	bStride := c.bStride
@@ -497,71 +467,9 @@ func renderHBevelSpan(c *renderRowCfg, y, x0, x1 int, bs *bevelSample, dBase uns
 	hasVib := c.hasVib
 	vib256 := c.vib256
 	tintBaseR, tintBaseG, tintBaseB := c.tintBaseR, c.tintBaseG, c.tintBaseB
-	ta := int32(bs.tintAlpha)
-	ia := 256 - ta
-	tR := tintBaseR * ta + 128
-	tG := tintBaseG * ta + 128
-	tB := tintBaseB * ta + 128
-	cm := int32(bs.causticMul)
-	hasCaustic := cm < 255
-	rimAmb := int32(bs.rimAmbient)
-	rimAdapt := int32(bs.rimAdaptive)
-	hasRim := (rimAmb | rimAdapt) != 0
-	cov := uint32(bs.cov)
 
-	applyOptics := func(r, g, bl int32) uint32 {
-		luma := (54*r + 183*g + 19*bl) >> 8
-		if hasVib {
-			r = luma + (((r - luma) * vib256) >> 8)
-			g = luma + (((g - luma) * vib256) >> 8)
-			bl = luma + (((bl - luma) * vib256) >> 8)
-			if uint32(r) > 255 {
-				r = clampByteI32(r)
-			}
-			if uint32(g) > 255 {
-				g = clampByteI32(g)
-			}
-			if uint32(bl) > 255 {
-				bl = clampByteI32(bl)
-			}
-		}
-		if ta > 0 {
-			r = (r*ia + tR) >> 8
-			g = (g*ia + tG) >> 8
-			bl = (bl*ia + tB) >> 8
-		}
-		if hasCaustic {
-			r = (r * cm) >> 8
-			g = (g * cm) >> 8
-			bl = (bl * cm) >> 8
-		}
-		if hasRim {
-			rim := rimAmb
-			if rimAdapt != 0 {
-				rim += (rimAdapt * int32(lumaGateLUT[luma])) >> 8
-			}
-			if rim > 0 {
-				r += (rim * (179 + ((r * 77) >> 8))) >> 8
-				g += (rim * (179 + ((g * 77) >> 8))) >> 8
-				bl += (rim * (179 + ((bl * 77) >> 8))) >> 8
-				if r > 255 {
-					r = 255
-				}
-				if g > 255 {
-					g = 255
-				}
-				if bl > 255 {
-					bl = 255
-				}
-			}
-		}
-		if cov == 255 {
-			return uint32(r) | (uint32(g) << 8) | (uint32(bl) << 16) | 0xFF000000
-		}
-		r = (r * int32(cov)) / 255
-		g = (g * int32(cov)) / 255
-		bl = (bl * int32(cov)) / 255
-		return uint32(r) | (uint32(g) << 8) | (uint32(bl) << 16) | (cov << 24)
+	applyOptics := func(r, g, bl int32, x int) uint32 {
+		return shadeBevelSample(r, g, bl, x, y, bs, hasVib, vib256, tintBaseR, tintBaseG, tintBaseB)
 	}
 
 	if c.bevelInBounds && c.isQuarterSample {
@@ -592,7 +500,7 @@ func renderHBevelSpan(c *renderRowCfg, y, x0, x1 int, bs *bevelSample, dBase uns
 				r := int32((rb >> 8) & 0xFF)
 				bl := int32((rb >> 24) & 0xFF)
 				g := int32((((p00>>8)&0xFF)*w00 + ((p10>>8)&0xFF)*w10 + ((p01>>8)&0xFF)*w01 + ((p11>>8)&0xFF)*w11 + 128) >> 8)
-				*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics(r, g, bl)
+				*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics(r, g, bl, x)
 				x++
 			}
 			// Fast 4-pixel-per-quarter-texel body: load vertical pair ONCE per 4 full-res pixels!
@@ -611,10 +519,10 @@ func renderHBevelSpan(c *renderRowCfg, y, x0, x1 int, bs *bevelSample, dBase uns
 					vG1 := int32((p0>>8)&0xFF)*invWY + int32((p1>>8)&0xFF)*wy
 					vB1 := int32((p0>>16)&0xFF)*invWY + int32((p1>>16)&0xFF)*wy
 
-					*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics((vR0*16+128)>>8, (vG0*16+128)>>8, (vB0*16+128)>>8)
-					*(*uint32)(unsafe.Add(dBase, uintptr(x+1)*4)) = applyOptics((vR0*12+vR1*4+128)>>8, (vG0*12+vG1*4+128)>>8, (vB0*12+vB1*4+128)>>8)
-					*(*uint32)(unsafe.Add(dBase, uintptr(x+2)*4)) = applyOptics((vR0*8+vR1*8+128)>>8, (vG0*8+vG1*8+128)>>8, (vB0*8+vB1*8+128)>>8)
-					*(*uint32)(unsafe.Add(dBase, uintptr(x+3)*4)) = applyOptics((vR0*4+vR1*12+128)>>8, (vG0*4+vG1*12+128)>>8, (vB0*4+vB1*12+128)>>8)
+					*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics((vR0*16+128)>>8, (vG0*16+128)>>8, (vB0*16+128)>>8, x)
+					*(*uint32)(unsafe.Add(dBase, uintptr(x+1)*4)) = applyOptics((vR0*12+vR1*4+128)>>8, (vG0*12+vG1*4+128)>>8, (vB0*12+vB1*4+128)>>8, x+1)
+					*(*uint32)(unsafe.Add(dBase, uintptr(x+2)*4)) = applyOptics((vR0*8+vR1*8+128)>>8, (vG0*8+vG1*8+128)>>8, (vB0*8+vB1*8+128)>>8, x+2)
+					*(*uint32)(unsafe.Add(dBase, uintptr(x+3)*4)) = applyOptics((vR0*4+vR1*12+128)>>8, (vG0*4+vG1*12+128)>>8, (vB0*4+vB1*12+128)>>8, x+3)
 					vR0, vG0, vB0 = vR1, vG1, vB1
 				}
 			}
@@ -635,7 +543,7 @@ func renderHBevelSpan(c *renderRowCfg, y, x0, x1 int, bs *bevelSample, dBase uns
 				r := int32((rb >> 8) & 0xFF)
 				bl := int32((rb >> 24) & 0xFF)
 				g := int32((((p00>>8)&0xFF)*w00 + ((p10>>8)&0xFF)*w10 + ((p01>>8)&0xFF)*w01 + ((p11>>8)&0xFF)*w11 + 128) >> 8)
-				*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics(r, g, bl)
+				*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics(r, g, bl, x)
 			}
 			return
 		}
@@ -671,7 +579,7 @@ func renderHBevelSpan(c *renderRowCfg, y, x0, x1 int, bs *bevelSample, dBase uns
 			vG1 := int32(*(*uint8)(unsafe.Add(gRow0, off+4)))*invWYG + int32(*(*uint8)(unsafe.Add(gRow1, off+4)))*wyG
 			vB0 := int32(*(*uint8)(unsafe.Add(bRow0, off)))*invWYB + int32(*(*uint8)(unsafe.Add(bRow1, off)))*wyB
 			vB1 := int32(*(*uint8)(unsafe.Add(bRow0, off+4)))*invWYB + int32(*(*uint8)(unsafe.Add(bRow1, off+4)))*wyB
-			*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics((vR0*invWX+vR1*wx+128)>>8, (vG0*invWX+vG1*wx+128)>>8, (vB0*invWX+vB1*wx+128)>>8)
+			*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics((vR0*invWX+vR1*wx+128)>>8, (vG0*invWX+vG1*wx+128)>>8, (vB0*invWX+vB1*wx+128)>>8, x)
 			x++
 		}
 		if x+4 <= x1 {
@@ -687,10 +595,10 @@ func renderHBevelSpan(c *renderRowCfg, y, x0, x1 int, bs *bevelSample, dBase uns
 				vG1 := int32(*(*uint8)(unsafe.Add(gRow0, off)))*invWYG + int32(*(*uint8)(unsafe.Add(gRow1, off)))*wyG
 				vB1 := int32(*(*uint8)(unsafe.Add(bRow0, off)))*invWYB + int32(*(*uint8)(unsafe.Add(bRow1, off)))*wyB
 
-				*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics((vR0*16+128)>>8, (vG0*16+128)>>8, (vB0*16+128)>>8)
-				*(*uint32)(unsafe.Add(dBase, uintptr(x+1)*4)) = applyOptics((vR0*12+vR1*4+128)>>8, (vG0*12+vG1*4+128)>>8, (vB0*12+vB1*4+128)>>8)
-				*(*uint32)(unsafe.Add(dBase, uintptr(x+2)*4)) = applyOptics((vR0*8+vR1*8+128)>>8, (vG0*8+vG1*8+128)>>8, (vB0*8+vB1*8+128)>>8)
-				*(*uint32)(unsafe.Add(dBase, uintptr(x+3)*4)) = applyOptics((vR0*4+vR1*12+128)>>8, (vG0*4+vG1*12+128)>>8, (vB0*4+vB1*12+128)>>8)
+				*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics((vR0*16+128)>>8, (vG0*16+128)>>8, (vB0*16+128)>>8, x)
+				*(*uint32)(unsafe.Add(dBase, uintptr(x+1)*4)) = applyOptics((vR0*12+vR1*4+128)>>8, (vG0*12+vG1*4+128)>>8, (vB0*12+vB1*4+128)>>8, x+1)
+				*(*uint32)(unsafe.Add(dBase, uintptr(x+2)*4)) = applyOptics((vR0*8+vR1*8+128)>>8, (vG0*8+vG1*8+128)>>8, (vB0*8+vB1*8+128)>>8, x+2)
+				*(*uint32)(unsafe.Add(dBase, uintptr(x+3)*4)) = applyOptics((vR0*4+vR1*12+128)>>8, (vG0*4+vG1*12+128)>>8, (vB0*4+vB1*12+128)>>8, x+3)
 				vR0, vG0, vB0 = vR1, vG1, vB1
 			}
 		}
@@ -705,7 +613,7 @@ func renderHBevelSpan(c *renderRowCfg, y, x0, x1 int, bs *bevelSample, dBase uns
 			vG1 := int32(*(*uint8)(unsafe.Add(gRow0, off+4)))*invWYG + int32(*(*uint8)(unsafe.Add(gRow1, off+4)))*wyG
 			vB0 := int32(*(*uint8)(unsafe.Add(bRow0, off)))*invWYB + int32(*(*uint8)(unsafe.Add(bRow1, off)))*wyB
 			vB1 := int32(*(*uint8)(unsafe.Add(bRow0, off+4)))*invWYB + int32(*(*uint8)(unsafe.Add(bRow1, off+4)))*wyB
-			*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics((vR0*invWX+vR1*wx+128)>>8, (vG0*invWX+vG1*wx+128)>>8, (vB0*invWX+vB1*wx+128)>>8)
+			*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics((vR0*invWX+vR1*wx+128)>>8, (vG0*invWX+vG1*wx+128)>>8, (vB0*invWX+vB1*wx+128)>>8, x)
 		}
 		return
 	}
@@ -728,7 +636,7 @@ func renderHBevelSpan(c *renderRowCfg, y, x0, x1 int, bs *bevelSample, dBase uns
 		} else {
 			r, g, bl = sampleRGB16(bPixBase, bStride, maxBX16, maxBY16, baseX16, baseY16+int(bs.offGY))
 		}
-		*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics(r, g, bl)
+		*(*uint32)(unsafe.Add(dBase, uintptr(x)*4)) = applyOptics(r, g, bl, x)
 	}
 }
 
@@ -975,61 +883,9 @@ func renderBevelSpan(c *renderRowCfg, y int, rs rowSpan, dBase unsafe.Pointer) {
 				g = int32((((p00>>8)&0xFF)*w00 + ((p10>>8)&0xFF)*w10 + ((p01>>8)&0xFF)*w01 + ((p11>>8)&0xFF)*w11 + 128) >> 8)
 			}
 
-			luma := (54*r + 183*g + 19*bl) >> 8
-			if hasVib {
-				r = luma + (((r - luma) * vib256) >> 8)
-				g = luma + (((g - luma) * vib256) >> 8)
-				bl = luma + (((bl - luma) * vib256) >> 8)
-				if uint32(r) > 255 {
-					r = clampByteI32(r)
-				}
-				if uint32(g) > 255 {
-					g = clampByteI32(g)
-				}
-				if uint32(bl) > 255 {
-					bl = clampByteI32(bl)
-				}
-			}
-			if ta := int32(bs.tintAlpha); ta > 0 {
-				ia := 256 - ta
-				r = (r*ia + tintBaseR*ta + 128) >> 8
-				g = (g*ia + tintBaseG*ta + 128) >> 8
-				bl = (bl*ia + tintBaseB*ta + 128) >> 8
-			}
-			if cm := int32(bs.causticMul); cm < 255 {
-				r = (r * cm) >> 8
-				g = (g * cm) >> 8
-				bl = (bl * cm) >> 8
-			}
-			if (bs.rimAmbient | bs.rimAdaptive) != 0 {
-				rim := int32(bs.rimAmbient)
-				if bs.rimAdaptive != 0 {
-					rim += (int32(bs.rimAdaptive) * int32(lumaGateLUT[luma])) >> 8
-				}
-				if rim > 0 {
-					r += (rim * (179 + ((r * 77) >> 8))) >> 8
-					g += (rim * (179 + ((g * 77) >> 8))) >> 8
-					bl += (rim * (179 + ((bl * 77) >> 8))) >> 8
-					if r > 255 {
-						r = 255
-					}
-					if g > 255 {
-						g = 255
-					}
-					if bl > 255 {
-						bl = 255
-					}
-				}
-			}
-			cov := uint32(bs.cov)
-			if cov == 255 {
-				*(*uint32)(unsafe.Add(dBase, uintptr(bs.x)*4)) = uint32(r) | (uint32(g) << 8) | (uint32(bl) << 16) | 0xFF000000
-			} else {
-				r = (r * int32(cov)) / 255
-				g = (g * int32(cov)) / 255
-				bl = (bl * int32(cov)) / 255
-				*(*uint32)(unsafe.Add(dBase, uintptr(bs.x)*4)) = uint32(r) | (uint32(g) << 8) | (uint32(bl) << 16) | (cov << 24)
-			}
+			*(*uint32)(unsafe.Add(dBase, uintptr(bs.x)*4)) = shadeBevelSample(
+				r, g, bl, int(bs.x), y, bs, hasVib, vib256, tintBaseR, tintBaseG, tintBaseB,
+			)
 		}
 		return
 	}
@@ -1045,61 +901,9 @@ func renderBevelSpan(c *renderRowCfg, y int, rs rowSpan, dBase unsafe.Pointer) {
 		} else {
 			r, g, bl = sampleRGB16(bPixBase, bStride, maxBX16, maxBY16, baseX16+int(bs.offGX), baseY16+int(bs.offGY))
 		}
-		luma := (54*r + 183*g + 19*bl) >> 8
-		if hasVib {
-			r = luma + (((r - luma) * vib256) >> 8)
-			g = luma + (((g - luma) * vib256) >> 8)
-			bl = luma + (((bl - luma) * vib256) >> 8)
-			if uint32(r) > 255 {
-				r = clampByteI32(r)
-			}
-			if uint32(g) > 255 {
-				g = clampByteI32(g)
-			}
-			if uint32(bl) > 255 {
-				bl = clampByteI32(bl)
-			}
-		}
-		if ta := int32(bs.tintAlpha); ta > 0 {
-			ia := 256 - ta
-			r = (r*ia + tintBaseR*ta + 128) >> 8
-			g = (g*ia + tintBaseG*ta + 128) >> 8
-			bl = (bl*ia + tintBaseB*ta + 128) >> 8
-		}
-		if cm := int32(bs.causticMul); cm < 255 {
-			r = (r * cm) >> 8
-			g = (g * cm) >> 8
-			bl = (bl * cm) >> 8
-		}
-		if (bs.rimAmbient | bs.rimAdaptive) != 0 {
-			rim := int32(bs.rimAmbient)
-			if bs.rimAdaptive != 0 {
-				rim += (int32(bs.rimAdaptive) * int32(lumaGateLUT[luma])) >> 8
-			}
-			if rim > 0 {
-				r += (rim * (179 + ((r * 77) >> 8))) >> 8
-				g += (rim * (179 + ((g * 77) >> 8))) >> 8
-				bl += (rim * (179 + ((bl * 77) >> 8))) >> 8
-				if r > 255 {
-					r = 255
-				}
-				if g > 255 {
-					g = 255
-				}
-				if bl > 255 {
-					bl = 255
-				}
-			}
-		}
-		cov := uint32(bs.cov)
-		if cov == 255 {
-			*(*uint32)(unsafe.Add(dBase, uintptr(bs.x)*4)) = uint32(r) | (uint32(g) << 8) | (uint32(bl) << 16) | 0xFF000000
-		} else {
-			r = (r * int32(cov)) / 255
-			g = (g * int32(cov)) / 255
-			bl = (bl * int32(cov)) / 255
-			*(*uint32)(unsafe.Add(dBase, uintptr(bs.x)*4)) = uint32(r) | (uint32(g) << 8) | (uint32(bl) << 16) | (cov << 24)
-		}
+		*(*uint32)(unsafe.Add(dBase, uintptr(bs.x)*4)) = shadeBevelSample(
+			r, g, bl, int(bs.x), y, bs, hasVib, vib256, tintBaseR, tintBaseG, tintBaseB,
+		)
 	}
 }
 

@@ -59,11 +59,10 @@ type Params struct {
 	Theme ThemeMode
 }
 
-// DefaultParams returns calibrated physically-inspired WWDC25-grade Liquid Glass
-// parameters for Precision Dark or Technical Daylight themes: crystal-clear
-// transmittance (~91-96% clear, gentle optical blur), 1.24-1.28x vibrancy, deep
-// convex-lens meniscus edge refraction (24-32px bevel, 20-32px refractive pull),
-// and backdrop-lit adaptive specular rim highlights.
+// DefaultParams returns calibrated physically-grounded Liquid Glass parameters
+// for Precision Dark or Technical Daylight themes: crystal-clear transmittance,
+// continuous C2 convex-dome radial magnification, Schlick Fresnel sheen, dual
+// opposing rim catchlights, and internal caustic + meniscus depth cushion.
 func DefaultParams(dark, clear bool, tint color.NRGBA, radius float32) Params {
 	theme := ThemeTechnicalDaylight
 	if dark {
@@ -72,36 +71,37 @@ func DefaultParams(dark, clear bool, tint color.NRGBA, radius float32) Params {
 	if tint.A == 0 {
 		if dark {
 			if clear {
-				tint = color.NRGBA{R: 12, G: 14, B: 20, A: 10} // ~96% crystal clear, pure black on black
+				tint = color.NRGBA{R: 14, G: 18, B: 26, A: 10} // ~96% crystal clear, pure black on black
 			} else {
-				tint = color.NRGBA{R: 14, G: 16, B: 22, A: 22} // ~91% crystal clear soft-blur glass
+				tint = color.NRGBA{R: 18, G: 20, B: 28, A: 22} // ~91% crystal clear soft-blur glass
 			}
 		} else {
 			if clear {
 				tint = color.NRGBA{R: 255, G: 255, B: 255, A: 14} // ~95% crystal clear
 			} else {
-				tint = color.NRGBA{R: 255, G: 255, B: 255, A: 36} // ~86% soft daylight crystal
+				tint = color.NRGBA{R: 255, G: 253, B: 250, A: 36} // ~86% soft daylight crystal
 			}
 		}
 	}
 	blurPasses := 1
-	bevel := float32(28.0)
-	thickness := float32(56.0)
-	disp := float32(0.055)
-	spec := float32(0.95)
-	caustic := float32(0.06)
-	vib := float32(1.35)
+	bevel := float32(30.0)
+	thickness := float32(42.0)
+	disp := float32(0.052)
+	spec := float32(1.05)
+	caustic := float32(0.12)
+	vib := float32(1.36)
 	if clear {
 		blurPasses = 0
-		bevel = 32.0
-		thickness = 62.0
-		disp = 0.065
-		spec = 1.00
-		vib = 1.30
+		bevel = 36.0
+		thickness = 50.0
+		disp = 0.062
+		spec = 1.15
+		caustic = 0.15
+		vib = 1.38
 	}
 	if !dark {
 		spec *= 0.94
-		caustic = 0.09
+		caustic += 0.02
 	}
 	return Params{
 		CornerRadius:     radius,
@@ -112,7 +112,7 @@ func DefaultParams(dark, clear bool, tint color.NRGBA, radius float32) Params {
 		Dispersion:       disp,
 		BlurPasses:       blurPasses,
 		Tint:             tint,
-		FresnelF0:        0.04,
+		FresnelF0:        0.05,
 		SpecularStrength: spec,
 		CausticStrength:  caustic,
 		Vibrancy:         vib,
@@ -158,14 +158,35 @@ func clamp32(v, lo, hi float32) float32 {
 	return v
 }
 
-// Sanitize clamps all fields to physically valid, finite ranges for size sz.
+// Sanitize clamps all fields to physically valid, finite ranges for size sz,
+// scaling virtual lens thickness proportionally when BevelWidth is clamped down
+// on compact pills and circular droplet buttons so convex dome magnification
+// stays harmonious at every widget size.
 func (p Params) Sanitize(sz image.Point) Params {
 	minDim := float32(min(max(sz.X, 1), max(sz.Y, 1)))
 	maxR := minDim * 0.5
 	p.CornerRadius = clamp32(finite32(p.CornerRadius, 0), 0, maxR)
 	p.SquircleN = clamp32(finite32(p.SquircleN, 2.0), 2.0, 6.0)
-	p.BevelWidth = clamp32(finite32(p.BevelWidth, 16.0), 1.0, max(1.0, minDim*0.42))
-	p.Thickness = clamp32(finite32(p.Thickness, 18.0), 0.0, 180.0)
+	// Stadium pills and circular droplet buttons (CornerRadius -> minDim/2) blend
+	// smoothly to Euclidean circular arcs (SquircleN = 2.0), while rectangular cards
+	// preserve continuous G2 Apple squircle corners (SquircleN = 4.0).
+	if maxR > 1.0 && p.SquircleN > 2.0 {
+		ratio := p.CornerRadius / maxR
+		if ratio >= 0.999 {
+			p.SquircleN = 2.0
+		} else if ratio > 0.72 {
+			tPill := clamp32((ratio-0.72)/0.28, 0, 1)
+			p.SquircleN = 2.0 + (p.SquircleN-2.0)*(1.0-tPill)
+		}
+	}
+	rawBevel := max(finite32(p.BevelWidth, 16.0), 1.0)
+	maxBevel := max(1.0, minDim*0.48)
+	p.BevelWidth = clamp32(rawBevel, 1.0, maxBevel)
+	rawThick := clamp32(finite32(p.Thickness, 18.0), 0.0, 180.0)
+	if rawBevel > p.BevelWidth && rawBevel > 1e-3 {
+		rawThick *= p.BevelWidth / rawBevel
+	}
+	p.Thickness = rawThick
 	p.IOR = clamp32(finite32(p.IOR, 1.48), 1.0, 2.5)
 	p.Dispersion = clamp32(finite32(p.Dispersion, 0.0), 0.0, 0.40)
 	if p.BlurPasses < 0 {

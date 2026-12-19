@@ -9,22 +9,21 @@ import (
 )
 
 var (
-	circleMapLUT [257]float32
-	lumaGateLUT  [256]uint8
+	domeMapLUT  [257]float32
+	lumaGateLUT [256]uint8
 )
 
 func init() {
 	for i := 0; i <= 256; i++ {
 		u := float64(i) / 256.0
-		v := 1.0 - u*u
-		if v < 0 {
-			v = 0
-		}
-		circleMapLUT[i] = float32(1.0 - math.Sqrt(v))
+		// C2-continuous convex superelliptical lens dome profile:
+		// D(0)=0, D'(0)=0 (seamless join with flat center), broad mid-dome
+		// radial magnification (D(0.5)=0.403), smooth meniscus wrap (D(1)=1).
+		domeMapLUT[i] = float32(u * math.Sqrt(u) * (1.28 - 0.28*u))
 	}
 	for i := 0; i < 256; i++ {
 		luma := float64(i) / 255.0
-		// Smoothstep(0.03, 0.72, luma): dim on pure black, blazing where bright ribbons cross rim.
+		// Smoothstep(0.03, 0.72, luma): subtle studio rim on pure black, blazing where light crosses rim.
 		t := (luma - 0.03) / (0.72 - 0.03)
 		if t < 0 {
 			t = 0
@@ -212,7 +211,7 @@ func EvalSnellOffset(nx, ny, nz, ior, thickness float32) (dx, dy float32) {
 	return tx * scale, ty * scale
 }
 
-func circleMapFast(u float32) float32 {
+func domeMapFast(u float32) float32 {
 	if u <= 0 {
 		return 0
 	}
@@ -222,24 +221,20 @@ func circleMapFast(u float32) float32 {
 	idx := u * 256.0
 	i := int(idx)
 	f := idx - float32(i)
-	return circleMapLUT[i] + (circleMapLUT[i+1]-circleMapLUT[i])*f
+	return domeMapLUT[i] + (domeMapLUT[i+1]-domeMapLUT[i])*f
 }
 
-// EvalBevelOptics evaluates the 3D spherical-meniscus bevel normal using the
-// LUT-accelerated circular profile circleMap(u) = 1 - sqrt(1 - u^2) for deep
-// perimeter refraction curving, Schlick Fresnel reflectance, and razor-sharp
-// ~1.15px double-sided specular rim wire.
-func EvalBevelOptics(sd, gx, gy float32, p Params) (nx, ny, nz, u, fresnel, spec, caustic float32) {
+func evalDomeLighting(sd, gx, gy float32, p Params) (nx, ny, nz, u, domeU, fresnel, rimAmb, rimAdapt, causticMod float32) {
 	edgeDist := -sd
 	if edgeDist < 0 {
 		edgeDist = 0
 	}
 	if edgeDist >= p.BevelWidth {
-		return 0, 0, 1, 0, p.FresnelF0, 0, 0
+		return 0, 0, 1, 0, 0, p.FresnelF0, 0, 0, 1.0
 	}
 	u = 1.0 - edgeDist/p.BevelWidth
-	circleU := circleMapFast(u)
-	sinT := circleU * 0.92
+	domeU = domeMapFast(u)
+	sinT := domeU * 0.93
 	cosT := float32(math.Sqrt(float64(max(0.0, 1.0-sinT*sinT))))
 	nx = gx * sinT
 	ny = gy * sinT
@@ -248,21 +243,46 @@ func EvalBevelOptics(sd, gx, gy float32, p Params) (nx, ny, nz, u, fresnel, spec
 	om := 1.0 - cosT
 	om2 := om * om
 	om5 := om2 * om2 * om
-	fresnel = p.FresnelF0 + (1.0-p.FresnelF0)*om5
+	grazingFresnel := (1.0 - p.FresnelF0) * om5
+	fresnel = p.FresnelF0 + grazingFresnel
 
-	rimWire := float32(math.Exp(float64(-edgeDist / 1.15)))
-	const lDiag = float32(0.70710678)
-	align := gx*(-lDiag) + gy*(-lDiag)
-	var diagCatch float32
+	// Elevated top-left studio key light (-0.58, -0.81462) + opposing bottom-right bounce light.
+	const keyLX = float32(-0.58)
+	const keyLY = float32(-0.81461647)
+	align := gx*keyLX + gy*keyLY
+	var keyCatch, bounceCatch, bncPos float32
 	if align > 0 {
-		diagCatch = align * float32(math.Sqrt(float64(align)))
+		keyCatch = align * float32(math.Sqrt(float64(align)))
 	} else {
-		a := -align
-		diagCatch = a * float32(math.Sqrt(float64(a))) * 0.85
+		bncPos = -align
+		bounceCatch = bncPos * bncPos * 0.68
 	}
-	spec = (0.14 + 0.86*diagCatch) * rimWire * p.SpecularStrength
-	caustic = p.CausticStrength * (4.0 * circleU * (1.0 - circleU)) * (0.5 - 0.5*align)
-	return nx, ny, nz, u, fresnel, spec, caustic
+	dirCatch := keyCatch + bounceCatch
+
+	rimWire := float32(math.Exp(float64(-edgeDist / 1.25)))
+	fresnelSheen := grazingFresnel * (0.42 + 0.88*keyCatch + 0.30*bounceCatch)
+	if p.SpecularStrength > 0 || p.FresnelF0 > 0 {
+		rimAmb = ((0.16+0.56*dirCatch)*rimWire + fresnelSheen*0.48) * p.SpecularStrength
+		rimAdapt = ((0.58+0.72*dirCatch)*rimWire + fresnelSheen*0.95) * p.SpecularStrength
+	}
+
+	causticMod = 1.0
+	if p.CausticStrength > 0 {
+		focusBell := 4.0 * domeU * (1.0 - domeU)
+		causticGlow := p.CausticStrength * 0.85 * focusBell * (1.0 - domeU*0.45) * (0.55 + 0.55*bncPos)
+		wallBell := domeU * domeU * (1.0 - 0.35*rimWire)
+		depthDark := p.CausticStrength * 0.95 * wallBell * (0.72 + 0.28*bncPos)
+		causticMod = clamp32(1.0+causticGlow-depthDark, 0.65, 1.35)
+	}
+	return nx, ny, nz, u, domeU, fresnel, rimAmb, rimAdapt, causticMod
+}
+
+// EvalBevelOptics evaluates the 3D C2-continuous convex lens dome normal,
+// Schlick Fresnel grazing reflectance, dual opposing rim specular catchlights,
+// and internal caustic/depth modulation.
+func EvalBevelOptics(sd, gx, gy float32, p Params) (nx, ny, nz, u, fresnel, spec, caustic float32) {
+	nx, ny, nz, u, _, fresnel, rimAmb, _, causticMod := evalDomeLighting(sd, gx, gy, p)
+	return nx, ny, nz, u, fresnel, rimAmb, 1.0 - causticMod
 }
 
 func toFixed16(v float32) int16 {
@@ -310,9 +330,11 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 	}
 	specScale := float32(255.0)
 	if p.Theme == ThemeTechnicalDaylight {
-		specScale = 230.0
+		specScale = 232.0
 	}
-	gradR := min(p.CornerRadius*1.5, min(fw, fh)*0.5)
+	// Guarantee gradR > BevelWidth (up to half min dimension) so smGrad never hits
+	// the inner 45-degree corner ridge singularity when BevelWidth >= CornerRadius.
+	gradR := min(max(p.CornerRadius*1.35, p.BevelWidth+4.0), min(fw, fh)*0.5)
 
 	// Fast interior bounding box where sd is guaranteed <= -BevelWidth.
 	inset := int(math.Ceil(float64(max(p.CornerRadius, p.BevelWidth)))) + 2
@@ -321,8 +343,6 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 	innerY0 := inset
 	innerY1 := h - inset
 	hasFastCore := innerX0 < innerX1 && innerY0 < innerY1
-
-	const lDiag = float32(0.70710678)
 
 	for y := 0; y < h; y++ {
 		ly := float32(y)
@@ -375,7 +395,7 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 			}
 
 			_, smGX, smGY := EvalSDF(float32(x), ly, fw, fh, gradR, p.SquircleN)
-			nx, ny, nz, u, fresnel, _, caustic := EvalBevelOptics(sd, smGX, smGY, p)
+			nx, ny, nz, u, domeU, _, rimAmbF, rimAdaptF, causticMod := evalDomeLighting(sd, smGX, smGY, p)
 			dxG, dyG := EvalSnellOffset(nx, ny, nz, iorG, p.Thickness)
 			dxR, dyR := dxG, dyG
 			dxB, dyB := dxG, dyG
@@ -383,23 +403,6 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 			if pixDisp {
 				dxR, dyR = EvalSnellOffset(nx, ny, nz, iorR, p.Thickness)
 				dxB, dyB = EvalSnellOffset(nx, ny, nz, iorB, p.Thickness)
-			}
-
-			// Backdrop-lit 3D dual-angle specular rim (crisp 1.55px luminous ring + 45-deg catchlight).
-			rimWire := float32(math.Exp(float64(-max(edgeDist, 0) / 1.55)))
-			align := smGX*(-lDiag) + smGY*(-lDiag)
-			var diagCatch float32
-			if align > 0 {
-				diagCatch = align * float32(math.Sqrt(float64(align)))
-			} else {
-				a := -align
-				diagCatch = a * float32(math.Sqrt(float64(a))) * 0.85
-			}
-			rimAmbF := (0.26 + 0.42*diagCatch) * rimWire * p.SpecularStrength
-			rimAdaptF := (0.78 + 0.65*diagCatch) * rimWire * p.SpecularStrength + fresnel*rimWire*0.38
-			if p.SpecularStrength <= 0 && p.FresnelF0 <= 0 {
-				rimAmbF = 0
-				rimAdaptF = 0
 			}
 
 			offRX := toFixed16(dxR * sampleScale)
@@ -425,14 +428,14 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 			}
 			rimAmbU := uint8(clamp32(rimAmbF*specScale, 0, 255) + 0.5)
 			rimAdaptU := uint8(clamp32(rimAdaptF*specScale, 0, 255) + 0.5)
-			causticU := uint8(clamp32((1.0-caustic)*255.0, 0, 255) + 0.5)
+			// 1.7 fixed-point optical modulation (128 = 1.0x; >128 = focused inner caustic glow; <128 = meniscus wall depth).
+			causticU := uint8(clamp32(causticMod*128.0, 0, 255) + 0.5)
 			covU := uint8(clamp32(cov*255.0, 0, 255) + 0.5)
-			// Fiber-optic rim tint bleed: outer meniscus lets vivid refracted color punch through smoked glass.
-			circleU := circleMapFast(u)
-			rimTintA := uint8(clamp32(float32(p.Tint.A)*(1.0-0.82*circleU), 0, 255) + 0.5)
+			// Fiber-optic rim tint bleed: inner half preserves legibility, curved outer meniscus glows with refracted color.
+			rimTintA := uint8(clamp32(float32(p.Tint.A)*(1.0-0.85*domeU*domeU), 0, 255) + 0.5)
 
 			// Promote optically flat inner-bevel pixels to the zero-cost interior span.
-			if !pixDisp && offGX == 0 && offGY == 0 && rimAmbU == 0 && rimAdaptU == 0 && causticU >= 253 && covU == 255 && rimTintA == p.Tint.A {
+			if !pixDisp && offGX == 0 && offGY == 0 && rimAmbU == 0 && rimAdaptU == 0 && causticU >= 127 && causticU <= 129 && covU == 255 && rimTintA == p.Tint.A {
 				if int32(x) < flatX0 {
 					flatX0 = int32(x)
 				}

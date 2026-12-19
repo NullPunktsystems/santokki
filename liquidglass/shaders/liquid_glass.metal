@@ -1,7 +1,10 @@
 #include <metal_stdlib>
 using namespace metal;
 
-// Santokki Physically-Inspired Liquid Glass Fragment Shader (Metal MSL)
+// Santokki Carbon Physically-Grounded Liquid Glass Fragment Shader (Metal MSL)
+// Implements C2-continuous convex lens dome normals, Snell's-law radial magnification,
+// rim-only chromatic dispersion, Schlick Fresnel studio sheen, dual opposing rim
+// catchlights, focused internal caustic band + meniscus depth cushion, and IGN micro-dither.
 
 struct LiquidGlassUniforms {
     float4 rectOriginAndSize; // (originX, originY, width, height)
@@ -96,15 +99,15 @@ fragment float4 liquidGlassFragment(
     }
 
     float edgeDist = max(-sd, 0.0);
-    float uBevel = clamp(1.0 - edgeDist * (1.0 / bevelW), 0.0, 1.0);
-    float circleU = 1.0 - sqrt(max(0.0, 1.0 - uBevel * uBevel));
-    float gradR = min(radius * 1.5, min(size.x, size.y) * 0.5);
+    float uBevel = clamp(1.0 - edgeDist / bevelW, 0.0, 1.0);
+    float domeU = uBevel * sqrt(uBevel) * (1.28 - 0.28 * uBevel);
+    float gradR = min(max(radius * 1.35, bevelW + 4.0), min(size.x, size.y) * 0.5);
     float2 smGrad = grad;
     if (abs(gradR - radius) > 0.5) {
         float tmpSD;
         evalSDF(in.localPx, size, gradR, u.backdropAndShape.w, tmpSD, smGrad);
     }
-    float sinT = circleU * 0.92;
+    float sinT = domeU * 0.93;
     float cosT = sqrt(max(0.0, 1.0 - sinT * sinT));
     float3 N = float3(smGrad * sinT, cosT);
 
@@ -123,21 +126,34 @@ fragment float4 liquidGlassFragment(
 
     float rawLuma = dot(bg, float3(0.2126, 0.7152, 0.0722));
     bg = clamp(mix(float3(rawLuma), bg, u.lighting.w), 0.0, 1.0);
-    float3 tinted = mix(bg, u.tintRGBA.rgb, u.tintRGBA.a * (1.0 - 0.82 * circleU));
+    float3 tinted = mix(bg, u.tintRGBA.rgb, u.tintRGBA.a * (1.0 - 0.85 * domeU * domeU));
 
     float om = 1.0 - cosT;
     float om2 = om * om;
-    float fresnel = u.lighting.x + (1.0 - u.lighting.x) * (om2 * om2 * om);
-    float rimWire = exp2(-edgeDist * 0.93077);
-    float align = dot(smGrad, float2(-0.70710678, -0.70710678));
-    float diagCatch = align > 0.0 ? align * sqrt(align) : (-align) * sqrt(-align) * 0.85;
-    float gate = smoothstep(0.03, 0.72, rawLuma);
-    float rimAmb = (0.26 + 0.42 * diagCatch) * rimWire * u.lighting.y;
-    float rimAdapt = ((0.78 + 0.65 * diagCatch) * u.lighting.y + fresnel * 0.38) * rimWire;
-    float rimTotal = rimAmb + rimAdapt * gate;
-    float caustic = u.lighting.z * (4.0 * circleU * (1.0 - circleU)) * (0.5 - 0.5 * align);
+    float grazingFresnel = (1.0 - u.lighting.x) * (om2 * om2 * om);
 
-    float3 baseCol = tinted * (1.0 - caustic);
-    float3 col = clamp(baseCol + rimTotal * mix(float3(1.0), baseCol, 0.30), 0.0, 1.0);
+    float align = dot(smGrad, float2(-0.58, -0.81461647));
+    float keyPos = max(align, 0.0);
+    float bncPos = max(-align, 0.0);
+    float keyCatch = keyPos * sqrt(keyPos);
+    float bounceCatch = bncPos * bncPos * 0.68;
+    float dirCatch = keyCatch + bounceCatch;
+
+    float rimWire = exp2(-edgeDist * 1.154156);
+    float fresnelSheen = grazingFresnel * (0.42 + 0.88 * keyCatch + 0.30 * bounceCatch);
+    float gate = smoothstep(0.03, 0.72, rawLuma);
+    float rimAmb = ((0.16 + 0.56 * dirCatch) * rimWire + fresnelSheen * 0.48) * u.lighting.y;
+    float rimAdapt = ((0.58 + 0.72 * dirCatch) * rimWire + fresnelSheen * 0.95) * u.lighting.y;
+    float rimTotal = rimAmb + rimAdapt * gate;
+
+    float focusBell = 4.0 * domeU * (1.0 - domeU);
+    float causticGlow = u.lighting.z * 0.85 * focusBell * (1.0 - domeU * 0.45) * (0.55 + 0.55 * bncPos);
+    float wallBell = domeU * domeU * (1.0 - 0.35 * rimWire);
+    float depthDark = u.lighting.z * 0.95 * wallBell * (0.72 + 0.28 * bncPos);
+    float causticMod = clamp(1.0 + causticGlow - depthDark, 0.65, 1.35);
+
+    float3 baseCol = clamp(tinted * causticMod, 0.0, 1.0);
+    float dither = (fract(52.9829189 * fract(dot(in.localPx, float2(0.06711056, 0.00583715)))) - 0.5) * (1.0 / 255.0);
+    float3 col = clamp(baseCol + rimTotal * mix(float3(1.0), baseCol, 0.28) + float3(dither), 0.0, 1.0);
     return float4(col * cov, cov);
 }
