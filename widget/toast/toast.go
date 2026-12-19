@@ -238,15 +238,21 @@ func (q *Queue) renderState(it Item, now time.Time, slidePx float32) RenderState
 		if ex < 0 {
 			ex = 0
 		}
-		t := float32(ex) / float32(exitDur)
+		t := float32(1)
+		if exitDur > 0 {
+			t = float32(ex) / float32(exitDur)
+		}
 		prog = 1 - easeOutCubic(t)
 		rem = 0
-	} else if elapsed < enterDur {
+	} else if elapsed < enterDur && enterDur > 0 {
 		t := float32(elapsed) / float32(enterDur)
 		prog = easeOutCubic(t)
 	} else if elapsed > it.Duration {
 		ex := elapsed - it.Duration
-		t := float32(ex) / float32(exitDur)
+		t := float32(1)
+		if exitDur > 0 {
+			t = float32(ex) / float32(exitDur)
+		}
 		prog = 1 - easeOutCubic(t)
 	}
 

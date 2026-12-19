@@ -88,7 +88,15 @@ func Start(displayStr string, h EventHandler) (*IBus, error) {
 		}
 	}
 
-	path := filepath.Join(xdgconf, "ibus", "bus", fmt.Sprintf("%s-unix-%s", machineId, disp))
+	busName := fmt.Sprintf("%s-unix-%s", machineId, disp)
+	if !filepath.IsLocal(busName) || strings.ContainsAny(busName, `/\`) {
+		return nil, imeLogerr("invalid ibus bus filename %q", busName)
+	}
+	baseDir := filepath.Join(filepath.Clean(xdgconf), "ibus", "bus")
+	path := filepath.Join(baseDir, busName)
+	if rel, relErr := filepath.Rel(baseDir, path); relErr != nil || strings.HasPrefix(rel, "..") {
+		return nil, imeLogerr("ibus bus path escapes base directory: %q", path)
+	}
 	buf, err := os.ReadFile(path)
 	if err != nil {
 		return nil, imeLogerr("error reading ibus bus at %q: %v", path, err)

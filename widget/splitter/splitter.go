@@ -124,7 +124,9 @@ func (s *Split) ClampRatio(totalPx int, m unit.Metric) float32 {
 	min2 := max(0, m.Dp(s.MinSecond))
 	if min1+min2 >= avail {
 		// Preserve proportional split when container is tighter than min1+min2.
-		r = float32(min1) / float32(min1+min2)
+		if sum := min1 + min2; sum > 0 {
+			r = float32(min1) / float32(sum)
+		}
 		s.Ratio = r
 		return r
 	}

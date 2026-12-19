@@ -689,7 +689,10 @@ func (v *View) layoutSlider(gtx layout.Context, th *material.Theme, state State,
 			}
 		}
 	}
-	norm := (fl.Value - minV) / (maxV - minV)
+	var norm float32
+	if span := maxV - minV; span > 0 {
+		norm = (fl.Value - minV) / span
+	}
 	if norm < 0 {
 		norm = 0
 	}
