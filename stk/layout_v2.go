@@ -10,6 +10,7 @@ import (
 
 	"github.com/NullPunktsystems/santokki/font"
 	"github.com/NullPunktsystems/santokki/io/input"
+	"github.com/NullPunktsystems/santokki/io/pointer"
 	"github.com/NullPunktsystems/santokki/layout"
 	"github.com/NullPunktsystems/santokki/liquidglass"
 	"github.com/NullPunktsystems/santokki/op"
@@ -30,25 +31,60 @@ func isDarkTheme(th *material.Theme) bool {
 	return luma < 128
 }
 
-// drawInsetPillHighlight paints the unified concentric inset pill active
-// indicator (rgba(255,255,255,0.14) dark / rgba(0,0,0,0.08) daylight + crisp
-// 1px top highlight) used by <segmented>, <tabs>, and <iconbtn>.
+// drawInsetPillHighlight paints the unified luminous translucent glass active
+// indicator (dark rgba(255,255,255,36) + clipped 1px top-arc rim rgba(255,255,255,88);
+// light rgba(255,255,255,195) + crisp 1px rim rgba(0,0,0,22)) used by
+// <segmented>, <tabs>, <button active>, and <iconbtn>.
 func drawInsetPillHighlight(ops *op.Ops, dark bool, rect image.Rectangle, rad int) {
 	if rect.Empty() {
 		return
 	}
 	rad = min(rad, min(rect.Dx(), rect.Dy())/2)
-	fill := color.NRGBA{R: 0, G: 0, B: 0, A: 20} // rgba(0,0,0,0.08) daylight
-	topHi := color.NRGBA{R: 255, G: 255, B: 255, A: 140}
 	if dark {
-		fill = color.NRGBA{R: 255, G: 255, B: 255, A: 36} // rgba(255,255,255,0.14) dark
-		topHi = color.NRGBA{R: 255, G: 255, B: 255, A: 56}
+		fill := color.NRGBA{R: 255, G: 255, B: 255, A: 36}
+		topHi := color.NRGBA{R: 255, G: 255, B: 255, A: 88}
+		paint.FillShape(ops, fill, clip.UniformRRect(rect, rad).Op(ops))
+		if rect.Dx() > 4 && rect.Dy() > 2 {
+			st := clip.UniformRRect(rect, rad).Push(ops)
+			topRect := image.Rect(rect.Min.X, rect.Min.Y, rect.Max.X, rect.Min.Y+1)
+			paint.FillShape(ops, topHi, clip.Rect(topRect).Op())
+			st.Pop()
+		}
+		return
+	}
+	fill := color.NRGBA{R: 255, G: 255, B: 255, A: 195}
+	rim := color.NRGBA{R: 0, G: 0, B: 0, A: 22}
+	paint.FillShape(ops, fill, clip.UniformRRect(rect, rad).Op(ops))
+	if rect.Dx() > 4 && rect.Dy() > 2 {
+		st := clip.UniformRRect(rect, rad).Push(ops)
+		paint.FillShape(ops, rim, clip.Stroke{
+			Path:  clip.UniformRRect(rect, rad).Path(ops),
+			Width: 1,
+		}.Op())
+		st.Pop()
+	}
+}
+
+// drawHoverPillHighlight paints an obvious translucent hover capsule + subtle 1px
+// rim clipped cleanly inside UniformRRect for interactive controls.
+func drawHoverPillHighlight(ops *op.Ops, dark bool, rect image.Rectangle, rad int) {
+	if rect.Empty() {
+		return
+	}
+	rad = min(rad, min(rect.Dx(), rect.Dy())/2)
+	fill := color.NRGBA{R: 0, G: 0, B: 0, A: 16}
+	rim := color.NRGBA{R: 0, G: 0, B: 0, A: 24}
+	if dark {
+		fill = color.NRGBA{R: 255, G: 255, B: 255, A: 24}
+		rim = color.NRGBA{R: 255, G: 255, B: 255, A: 38}
 	}
 	paint.FillShape(ops, fill, clip.UniformRRect(rect, rad).Op(ops))
 	if rect.Dx() > 4 && rect.Dy() > 2 {
 		st := clip.UniformRRect(rect, rad).Push(ops)
-		topRect := image.Rect(rect.Min.X, rect.Min.Y, rect.Max.X, rect.Min.Y+1)
-		paint.FillShape(ops, topHi, clip.Rect(topRect).Op())
+		paint.FillShape(ops, rim, clip.Stroke{
+			Path:  clip.UniformRRect(rect, rad).Path(ops),
+			Width: 1,
+		}.Op())
 		st.Pop()
 	}
 }
@@ -195,11 +231,17 @@ func (v *View) layoutSegmentedPill(gtx layout.Context, th *material.Theme, state
 			x += gap
 		}
 		active := i == activeIdx
+		hovered := false
+		if !active && n.TabStart >= 0 && int(n.TabStart)+i < len(v.clicks) {
+			hovered = v.clicks[int(n.TabStart)+i].Hovered()
+		}
 		fg := mixColor(th.Palette.Fg, th.Palette.Bg, 0.32)
 		w := font.Normal
 		if active {
 			fg = th.Palette.Fg
 			w = font.SemiBold
+		} else if hovered {
+			fg = th.Palette.Fg
 		}
 		m := op.Record(gtx.Ops)
 		cgtx := gtx
@@ -265,7 +307,13 @@ func (v *View) layoutSegmentedPill(gtx layout.Context, th *material.Theme, state
 			cl := &v.clicks[int(n.TabStart)+i]
 			cgtx := gtx
 			cgtx.Constraints = layout.Exact(image.Pt(sw, maxH))
+			isHovered := i != activeIdx && cl.Hovered()
+			dark := isDarkTheme(th)
 			cl.Layout(cgtx, func(bgtx layout.Context) layout.Dimensions {
+				pointer.CursorPointer.Add(bgtx.Ops)
+				if isHovered {
+					drawHoverPillHighlight(bgtx.Ops, dark, image.Rectangle{Max: image.Pt(sw, maxH)}, innerRad)
+				}
 				off := op.Offset(image.Pt((sw-dimsList[i].Size.X)/2, (maxH-dimsList[i].Size.Y)/2)).Push(bgtx.Ops)
 				macros[i].Add(bgtx.Ops)
 				off.Pop()
@@ -355,6 +403,9 @@ func (v *View) layoutIconBtn(gtx layout.Context, th *material.Theme, state State
 	}
 
 	drawBtn := func(bgtx layout.Context) layout.Dimensions {
+		if !n.Disabled {
+			pointer.CursorPointer.Add(bgtx.Ops)
+		}
 		if active {
 			pillRect := image.Rect(inset, inset, max(inset+1, sz.X-inset), max(inset+1, sz.Y-inset))
 			rad := max(min(pillRect.Dx(), pillRect.Dy())/2, gtx.Dp(4))
@@ -362,11 +413,7 @@ func (v *View) layoutIconBtn(gtx layout.Context, th *material.Theme, state State
 		} else if click != nil && click.Hovered() {
 			pillRect := image.Rect(inset, inset, max(inset+1, sz.X-inset), max(inset+1, sz.Y-inset))
 			rad := max(min(pillRect.Dx(), pillRect.Dy())/2, gtx.Dp(4))
-			hoverCol := color.NRGBA{R: 255, G: 255, B: 255, A: 18}
-			if !isDarkTheme(th) {
-				hoverCol = color.NRGBA{R: 0, G: 0, B: 0, A: 12}
-			}
-			paint.FillShape(bgtx.Ops, hoverCol, clip.UniformRRect(pillRect, rad).Op(bgtx.Ops))
+			drawHoverPillHighlight(bgtx.Ops, isDarkTheme(th), pillRect, rad)
 		}
 		if doc, ok := svg.IconByName(n.IconName); ok && doc != nil {
 			off := op.Offset(image.Pt((sz.X-iconPx)/2, (sz.Y-iconPx)/2)).Push(bgtx.Ops)
@@ -438,8 +485,9 @@ func (v *View) layoutAccordion(gtx layout.Context, th *material.Theme, state Sta
 	hdrSz := image.Pt(hdrW, hdrH)
 
 	drawHdr := func(hgtx layout.Context) layout.Dimensions {
+		pointer.CursorPointer.Add(hgtx.Ops)
 		if click != nil && click.Hovered() {
-			paint.FillShape(hgtx.Ops, mixColor(th.Palette.Bg, th.Palette.Fg, 0.08), clip.UniformRRect(image.Rectangle{Max: hdrSz}, gtx.Dp(4)).Op(hgtx.Ops))
+			drawHoverPillHighlight(hgtx.Ops, isDarkTheme(th), image.Rectangle{Max: hdrSz}, gtx.Dp(8))
 		}
 		chevName := "chevron"
 		if isOpen {

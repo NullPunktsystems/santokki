@@ -162,14 +162,14 @@ void main() {
     float bncPos = max(-align, 0.0);
     float keyCatch = keyPos * sqrt(keyPos);
     float bounceCatch = bncPos * bncPos;
-    float dirCatch = 0.54 * keyCatch + 0.32 * bounceCatch;
+    float dirCatch = 0.78 * keyCatch + 0.48 * bounceCatch;
 
-    // Razor-crisp 1.0-1.3px Apple directional specular rim (zero wide fuzzy halo).
+    // Razor-crisp 1.0px bright silver-white Apple directional specular rim.
     float rimWire = exp2(-edgeDist * edgeDist * 1.659099);
-    float fresnelSheen = grazingFresnel * (0.12 + 0.54 * keyCatch + 0.32 * bounceCatch);
+    float fresnelSheen = grazingFresnel * (0.18 + 0.78 * keyCatch + 0.48 * bounceCatch);
     float gate = smoothstep(0.03, 0.72, rawLuma);
-    float rimAmb = min(((0.12 + 0.62 * dirCatch) * rimWire + fresnelSheen * 0.24) * uLighting.y, 0.68);
-    float rimAdapt = min(((0.18 + 0.56 * dirCatch) * rimWire + fresnelSheen * 0.36) * uLighting.y, 0.56);
+    float rimAmb = min(((0.22 + 0.72 * dirCatch) * rimWire + fresnelSheen * 0.24) * uLighting.y, 0.88);
+    float rimAdapt = min(((0.18 + 0.56 * dirCatch) * rimWire + fresnelSheen * 0.36) * uLighting.y, 0.64);
     float rimTotal = rimAmb + rimAdapt * gate;
 
     float focusBell = 4.0 * domeU * (1.0 - domeU);

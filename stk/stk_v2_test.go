@@ -13,8 +13,11 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/NullPunktsystems/santokki/f32"
 	"github.com/NullPunktsystems/santokki/font/gofont"
 	"github.com/NullPunktsystems/santokki/internal/ops"
+	"github.com/NullPunktsystems/santokki/io/input"
+	"github.com/NullPunktsystems/santokki/io/pointer"
 	"github.com/NullPunktsystems/santokki/layout"
 	"github.com/NullPunktsystems/santokki/op"
 	"github.com/NullPunktsystems/santokki/op/paint"
@@ -611,5 +614,89 @@ func TestSTKBadgeSingleLineInJustifyBetween(t *testing.T) {
 	}
 	if dims.Size.X <= 0 || dims.Size.X > 240 {
 		t.Fatalf("unexpected row width %d (max 240)", dims.Size.X)
+	}
+}
+
+func TestSTKHoverFeedbackAndCursorPointerOverViewport(t *testing.T) {
+	t.Parallel()
+
+	src := `--- data
+tab: 0
+---
+--- ui
+<zstack>
+  <viewport id="main" />
+  <overlay anchor="top-left" inset-x="12" inset-y="8">
+    <glass style="clear" radius="999" pad="3">
+      <hstack gap="4" align="center">
+        <button ghost on:click="open_file">File</button>
+      </hstack>
+    </glass>
+  </overlay>
+  <overlay anchor="top-center" inset-y="8">
+    <glass style="clear" radius="999" pad="3">
+      <segmented bind="tab" items="Design, Studio, Simulate" />
+    </glass>
+  </overlay>
+</zstack>
+---
+`
+	v, err := stk.Parse(src)
+	if err != nil {
+		t.Fatalf("Parse failed: %v", err)
+	}
+	th := newTestTheme()
+	st := v.Defaults()
+	var router input.Router
+	var frameOps op.Ops
+	now := time.Unix(100, 0)
+
+	render := func() int {
+		frameOps.Reset()
+		now = now.Add(16 * time.Millisecond)
+		gtx := layout.Context{
+			Ops:         &frameOps,
+			Now:         now,
+			Constraints: layout.Exact(image.Pt(1280, 720)),
+			Source:      router.Source(),
+		}
+		gtx.Metric.PxPerDp = 1
+		gtx.Metric.PxPerSp = 1
+		v.Layout(gtx, th, st, nil, nil)
+		router.Frame(&frameOps)
+		return countOpType(&frameOps, ops.TypePaint)
+	}
+
+	// Frame 1: idle baseline.
+	idlePaints := render()
+
+	// Hover over the top-left <button ghost> inside the glass capsule over <viewport>.
+	router.Queue(pointer.Event{
+		Kind:     pointer.Move,
+		Source:   pointer.Mouse,
+		Position: f32.Pt(36, 24),
+	})
+	_ = render()
+	btnHoverPaints := render()
+	if btnHoverPaints <= idlePaints {
+		t.Fatalf("hovering <button> over <viewport> emitted %d PaintOps, want > %d (idle)", btnHoverPaints, idlePaints)
+	}
+	if cur := router.Cursor(); cur != pointer.CursorPointer {
+		t.Fatalf("hovering <button> cursor = %v, want CursorPointer", cur)
+	}
+
+	// Hover over the 2nd <segmented> item ("Studio") in the top-center pill.
+	router.Queue(pointer.Event{
+		Kind:     pointer.Move,
+		Source:   pointer.Mouse,
+		Position: f32.Pt(640, 24),
+	})
+	_ = render()
+	segHoverPaints := render()
+	if segHoverPaints <= idlePaints {
+		t.Fatalf("hovering <segmented> item over <viewport> emitted %d PaintOps, want > %d (idle)", segHoverPaints, idlePaints)
+	}
+	if cur := router.Cursor(); cur != pointer.CursorPointer {
+		t.Fatalf("hovering <segmented> item cursor = %v, want CursorPointer", cur)
 	}
 }

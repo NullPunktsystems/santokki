@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/NullPunktsystems/santokki/font"
+	"github.com/NullPunktsystems/santokki/io/pointer"
 	"github.com/NullPunktsystems/santokki/layout"
 	"github.com/NullPunktsystems/santokki/liquidglass"
 	"github.com/NullPunktsystems/santokki/op"
@@ -658,7 +659,7 @@ func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State,
 		padY = gtx.Dp(5)
 		minH = gtx.Dp(28)
 	}
-	rad := gtx.Dp(4)
+	rad := gtx.Dp(10)
 	if n.HasRadius {
 		rad = gtx.Dp(unit.Dp(n.Radius))
 	}
@@ -706,6 +707,9 @@ func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State,
 	rad = clampRadius(rad, btnSize)
 
 	drawBtn := func(bgtx layout.Context) layout.Dimensions {
+		if !n.Disabled {
+			pointer.CursorPointer.Add(bgtx.Ops)
+		}
 		if inCapsule {
 			switch {
 			case n.Primary || n.Accent || n.HasBg:
@@ -715,15 +719,13 @@ func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State,
 			case active:
 				drawInsetPillHighlight(bgtx.Ops, dark, rect, rad)
 			case hovered:
-				hoverCol := color.NRGBA{R: 255, G: 255, B: 255, A: 24}
-				if !dark {
-					hoverCol = color.NRGBA{R: 0, G: 0, B: 0, A: 14}
-				}
-				paint.FillShape(bgtx.Ops, hoverCol, clip.UniformRRect(rect, rad).Op(bgtx.Ops))
+				drawHoverPillHighlight(bgtx.Ops, dark, rect, rad)
 			}
 		} else {
 			if active && !n.Primary && !n.Accent && !n.HasBg {
 				drawInsetPillHighlight(bgtx.Ops, dark, rect, rad)
+			} else if hovered && !n.Primary && !n.Accent && !n.HasBg {
+				drawHoverPillHighlight(bgtx.Ops, dark, rect, rad)
 			} else if bg.A > 0 {
 				paint.FillShape(bgtx.Ops, bg, clip.UniformRRect(rect, rad).Op(bgtx.Ops))
 			} else if n.Ghost {

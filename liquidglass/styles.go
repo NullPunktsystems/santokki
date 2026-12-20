@@ -83,49 +83,53 @@ func ParamsForTintedStyle(style StylePreset, accent color.NRGBA, dark bool, back
 	}
 	switch style {
 	case StyleClear:
-		// Luminous dark-mode crystal floating pill & toolbar control glass:
-		// cool silvery-slate translucent tint, 2-pass silky blur, vibrant chroma,
-		// gentle C2 lip meniscus curvature, whisper-subtle 0.008 dispersion, and
-		// crisp 1.0-1.3px Apple directional specular rim.
-		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 128}
+		// Crystal-clear Apple iOS 26 / macOS 26 floating pill & control glass:
+		// ~7-10% translucent crystal tint, 0-pass clear optical refraction lens so
+		// grid lines & 3D geometry visibly bend through the glass, subtle chromatic
+		// dispersion, and razor-sharp 1.0px bright silver-white specular rim.
+		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 26}
+		spec := float32(1.05)
 		if dark {
-			tint = color.NRGBA{R: 42, G: 49, B: 64, A: 110} // rgba(42, 49, 64, 0.43)
+			tint = color.NRGBA{R: 220, G: 234, B: 255, A: 18} // ~7% crystal glass
+			spec = 1.18
 		}
 		return Params{
 			CornerRadius:     radius,
 			SquircleN:        4.0,
-			BevelWidth:       15.0,
-			Thickness:        34.0,
-			IOR:              1.46,
-			Dispersion:       0.008,
-			BlurPasses:       2,
+			BevelWidth:       14.0,
+			Thickness:        36.0,
+			IOR:              1.50,
+			Dispersion:       0.016,
+			BlurPasses:       0,
 			Tint:             tint,
 			FresnelF0:        0.048,
-			SpecularStrength: 0.92,
-			CausticStrength:  0.14,
+			SpecularStrength: spec,
+			CausticStrength:  0.16,
 			Vibrancy:         1.38,
 			Theme:            theme,
 		}
 
 	case StyleFrosted:
-		// Silky subsurface satin frost (4-pass Dual-Kawase cloud diffusion) for
-		// floating panels, inspectors, dropdowns, and confirmation modals: calm
-		// non-wavy interior, luminous slate tint, and crisp 1.0-1.3px rim catchlight.
-		tint := color.NRGBA{R: 252, G: 251, B: 248, A: uint8(152 + (1-luma)*22)}
+		// Silky subsurface satin frost (3-pass Dual-Kawase diffusion) for floating
+		// panels, inspectors, dropdowns, and modals: 26-30% translucent frost with
+		// visible backdrop glow and crisp 1.0px directional rim catchlight.
+		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 76}
+		spec := float32(0.95)
 		if dark {
-			tint = color.NRGBA{R: 34, G: 40, B: 52, A: 146} // rgba(34, 40, 52, 0.57)
+			tint = color.NRGBA{R: 22, G: 27, B: 38, A: 68} // ~26% silky frosted
+			spec = 1.05
 		}
 		return Params{
 			CornerRadius:     radius,
 			SquircleN:        4.0,
-			BevelWidth:       15.0,
-			Thickness:        34.0,
-			IOR:              1.46,
-			Dispersion:       0.008,
-			BlurPasses:       4,
+			BevelWidth:       14.0,
+			Thickness:        28.0,
+			IOR:              1.48,
+			Dispersion:       0.012,
+			BlurPasses:       3,
 			Tint:             tint,
 			FresnelF0:        0.048,
-			SpecularStrength: 0.84,
+			SpecularStrength: spec,
 			CausticStrength:  0.14,
 			Vibrancy:         1.32,
 			Theme:            theme,
