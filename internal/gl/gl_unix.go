@@ -1238,9 +1238,9 @@ func (f *Functions) RenderbufferStorage(target, internalformat Enum, width, heig
 }
 
 func (f *Functions) ShaderSource(s Shader, src string) {
-	strlen := C.GLint(len(src))
-	pstr := unsafe.StringData(src)
-	C.glShaderSource(f.glShaderSource, C.GLuint(s.V), 1, (**C.GLchar)(unsafe.Pointer(&pstr)), &strlen)
+	length, csrc := C.GLint(len(src)), C.CString(src)
+	defer C.free(unsafe.Pointer(csrc))
+	C.glShaderSource(f.glShaderSource, C.GLuint(s.V), 1, (**C.GLchar)(unsafe.Pointer(&csrc)), &length)
 }
 
 func (f *Functions) TexImage2D(target Enum, level int, internalFormat Enum, width int, height int, format Enum, ty Enum) {
