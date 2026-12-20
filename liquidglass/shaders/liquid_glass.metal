@@ -104,7 +104,8 @@ fragment float4 liquidGlassFragment(
     if (sd >= 3.2) {
         discard_fragment();
     }
-    float cov = clamp(0.5 - sd / 0.85, 0.0, 1.0);
+    float aa = max(fwidth(sd), 1.0);
+    float cov = smoothstep(0.65 * aa, -0.65 * aa, sd);
     float shDist = max(sd - 0.45 * max(grad.y, 0.0), 0.0);
     float shadowA = 0.12 * exp2(-shDist * shDist * 0.55) * (1.0 - cov);
     if (cov <= 0.0) {
@@ -115,8 +116,9 @@ fragment float4 liquidGlassFragment(
     }
 
     float edgeDist = max(-sd, 0.0);
-    float uBevel = clamp(1.0 - edgeDist / bevelW, 0.0, 1.0);
-    float domeU = uBevel * sqrt(uBevel) * (1.28 - 0.28 * uBevel);
+    float tBev = clamp(edgeDist / bevelW, 0.0, 1.0);
+    float uBevel = 1.0 - tBev;
+    float domeU = 1.0 - tBev * tBev * tBev * (tBev * (6.0 * tBev - 15.0) + 10.0);
     float gradR = min(max(radius * 1.35, bevelW + 4.0), minDim * 0.5);
     float2 smGrad = grad;
     if (abs(gradR - radius) > 0.5) {
@@ -155,7 +157,7 @@ fragment float4 liquidGlassFragment(
     float bounceCatch = bncPos * bncPos;
     float dirCatch = 0.78 * keyCatch + 0.48 * bounceCatch;
 
-    float rimDist = (sd + 0.75) / 0.65;
+    float rimDist = (sd + 0.85) / 0.72;
     float rimWire = exp(-(rimDist * rimDist));
     float fresnelSheen = grazingFresnel * (0.18 + 0.78 * keyCatch + 0.48 * bounceCatch);
     float gate = smoothstep(0.03, 0.72, rawLuma);

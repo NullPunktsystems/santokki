@@ -4,6 +4,7 @@ package stk
 
 import (
 	"fmt"
+	"html"
 	"image/color"
 	"strconv"
 	"strings"
@@ -49,6 +50,7 @@ const (
 	TagModal
 	TagInclude
 	TagViewport
+	TagPopover
 )
 
 // SpanStyle represents inline Markdown styling inside text nodes.
@@ -118,8 +120,9 @@ type Node struct {
 	Mono     bool
 	Accent   bool
 	Ghost    bool
-	Disabled bool
-	Vertical bool
+	Disabled  bool
+	Vertical  bool
+	FullWidth bool
 
 	// Control flow & data binding.
 	IfExpr     string
@@ -129,6 +132,7 @@ type Node struct {
 	BindKey    string
 	OnClick    string
 	OnChange   string
+	OnClose    string
 	SlotName   string
 
 	// Widget-specific attributes.
@@ -155,6 +159,10 @@ type Node struct {
 	OpenDefault   bool
 	HasOpenAttr   bool
 	IncludeSrc    string
+	XExpr         string
+	YExpr         string
+	PosX          float32
+	PosY          float32
 
 	// Pre-compiled text spans (for text/h1..h3/button/badge/toast).
 	Spans []TextSpan
@@ -399,6 +407,8 @@ func tagKindFromName(name string) (TagKind, bool) {
 		return TagInclude, true
 	case "viewport":
 		return TagViewport, true
+	case "popover":
+		return TagPopover, true
 	default:
 		return TagRoot, false
 	}
@@ -622,7 +632,7 @@ func (v *View) parseUIFragment(src string, rootParent int32, resolve includeReso
 			textChunk = src[i : i+nextTag]
 			i += nextTag
 		}
-		trimmed := strings.TrimSpace(textChunk)
+		trimmed := html.UnescapeString(strings.TrimSpace(textChunk))
 		if trimmed == "" {
 			continue
 		}
@@ -720,6 +730,7 @@ func parseAttrs(s string, node *Node, styles map[string]StyleRule) {
 				}
 				val = s[vStart:i]
 			}
+			val = html.UnescapeString(val)
 		}
 
 		if !hasVal {
@@ -740,6 +751,8 @@ func parseAttrs(s string, node *Node, styles map[string]StyleRule) {
 				node.Disabled = true
 			case "vertical":
 				node.Vertical = true
+			case "fullwidth", "full-width":
+				node.FullWidth = true
 			case "active":
 				node.ActiveExpr = "true"
 			}
@@ -752,6 +765,9 @@ func parseAttrs(s string, node *Node, styles map[string]StyleRule) {
 		case "class":
 			node.Class = val
 			for _, cls := range strings.Fields(val) {
+				if strings.EqualFold(cls, "treerow") {
+					node.FullWidth = true
+				}
 				if rule, ok := styles[cls]; ok {
 					applyStyleRule(node, rule)
 				}
@@ -816,6 +832,26 @@ func parseAttrs(s string, node *Node, styles map[string]StyleRule) {
 			node.OnClick = strings.TrimSpace(val)
 		case "on:change", "on:select":
 			node.OnChange = strings.TrimSpace(val)
+		case "on:close", "onclose":
+			node.OnClose = strings.TrimSpace(val)
+		case "x":
+			expr := strings.TrimSpace(val)
+			if strings.HasPrefix(expr, "{{") && strings.HasSuffix(expr, "}}") {
+				node.XExpr = strings.TrimSpace(expr[2 : len(expr)-2])
+			} else if f, err := strconv.ParseFloat(expr, 32); err == nil {
+				node.PosX = float32(f)
+			} else {
+				node.XExpr = expr
+			}
+		case "y":
+			expr := strings.TrimSpace(val)
+			if strings.HasPrefix(expr, "{{") && strings.HasSuffix(expr, "}}") {
+				node.YExpr = strings.TrimSpace(expr[2 : len(expr)-2])
+			} else if f, err := strconv.ParseFloat(expr, 32); err == nil {
+				node.PosY = float32(f)
+			} else {
+				node.YExpr = expr
+			}
 		case "name":
 			if node.Kind == TagIcon {
 				node.IconName = strings.TrimSpace(val)

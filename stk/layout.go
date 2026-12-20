@@ -45,16 +45,20 @@ func (v *View) layoutNode(gtx layout.Context, th *material.Theme, state State, a
 		return v.layoutFor(gtx, th, state, actions, slots, idx, n, origin)
 	}
 
-	// Apply explicit width/height constraints if specified.
-	if n.Width > 0 {
-		w := gtx.Dp(unit.Dp(n.Width))
-		gtx.Constraints.Min.X = min(w, gtx.Constraints.Max.X)
-		gtx.Constraints.Max.X = min(w, gtx.Constraints.Max.X)
-	}
-	if n.Height > 0 {
-		h := gtx.Dp(unit.Dp(n.Height))
-		gtx.Constraints.Min.Y = min(h, gtx.Constraints.Max.Y)
-		gtx.Constraints.Max.Y = min(h, gtx.Constraints.Max.Y)
+	// Apply explicit width/height constraints if specified (except for <modal>
+	// and <popover>, which apply Width/Height to their inner floating card while
+	// preserving full-viewport Constraints.Max for dead-center positioning).
+	if n.Kind != TagModal && n.Kind != TagPopover {
+		if n.Width > 0 {
+			w := gtx.Dp(unit.Dp(n.Width))
+			gtx.Constraints.Min.X = min(w, gtx.Constraints.Max.X)
+			gtx.Constraints.Max.X = min(w, gtx.Constraints.Max.X)
+		}
+		if n.Height > 0 {
+			h := gtx.Dp(unit.Dp(n.Height))
+			gtx.Constraints.Min.Y = min(h, gtx.Constraints.Max.Y)
+			gtx.Constraints.Max.Y = min(h, gtx.Constraints.Max.Y)
+		}
 	}
 
 	switch n.Kind {
@@ -82,6 +86,8 @@ func (v *View) layoutNode(gtx layout.Context, th *material.Theme, state State, a
 		return v.layoutAccordion(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	case TagModal:
 		return v.layoutModal(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
+	case TagPopover:
+		return v.layoutPopover(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	case TagButton:
 		return v.layoutButton(gtx, th, state, actions, n, loopVar, loopVal)
 	case TagBadge:
@@ -466,6 +472,8 @@ func (v *View) layoutGlass(gtx layout.Context, th *material.Theme, state State, 
 
 	// Native GPU Liquid Glass pass via paint.NewLiquidGlassOp using auto-tracked
 	// screen-space PanelOrigin and shared ExternalBackdrop / Backdrop.
+	// Use rectangular bounds (never polygonal UniformRRect) so the GPU shader's
+	// analytical highp SDF handles outer rounded corners with subpixel AA.
 	if n.GlassIdx >= 0 && int(n.GlassIdx) < len(v.glasses) {
 		lg := &v.glasses[n.GlassIdx]
 		style := liquidglass.StyleFrosted
@@ -477,7 +485,7 @@ func (v *View) layoutGlass(gtx layout.Context, th *material.Theme, state State, 
 		lg.Backdrop = v.backdrop
 		lg.ExternalBackdrop = v.extBackdrop
 		lg.Params = liquidglass.ParamsForStyle(style, isDarkTheme(th), 0.25, float32(rad))
-		st := clip.UniformRRect(rect, rad).Push(gtx.Ops)
+		st := clip.Rect(rect).Push(gtx.Ops)
 		lg.Add(gtx.Ops)
 		paint.PaintOp{}.Add(gtx.Ops)
 		st.Pop()
@@ -678,7 +686,11 @@ func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State,
 	padX := gtx.Dp(12)
 	padY := gtx.Dp(6)
 	minH := gtx.Dp(th.FingerSize)
-	if inCapsule {
+	if n.FullWidth {
+		padX = gtx.Dp(10)
+		padY = gtx.Dp(5)
+		minH = gtx.Dp(26)
+	} else if inCapsule {
 		padX = gtx.Dp(12)
 		padY = gtx.Dp(4)
 		minH = gtx.Dp(28)
@@ -687,6 +699,9 @@ func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State,
 		}
 	}
 	rad := gtx.Dp(10)
+	if n.FullWidth {
+		rad = gtx.Dp(6)
+	}
 	if n.HasRadius {
 		rad = gtx.Dp(unit.Dp(n.Radius))
 	}
@@ -701,9 +716,9 @@ func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State,
 	if n.Primary || n.Accent {
 		bg = th.Palette.ContrastBg
 		fg = th.Palette.ContrastFg
-	} else if inCapsule || n.Ghost {
+	} else if n.FullWidth || inCapsule || n.Ghost {
 		bg = color.NRGBA{}
-		if inCapsule && !active {
+		if (inCapsule || n.FullWidth) && !active {
 			fg = mixColor(th.Palette.Fg, th.Palette.Bg, 0.14*(1-hoverT))
 		}
 	}
@@ -723,9 +738,13 @@ func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State,
 	td := drawTextRunLines(cgtx, th, txt, font.Font{Typeface: th.Face, Weight: weight}, th.TextSize, fg, 1)
 	tCall := m.Stop()
 
-	btnSize := gtx.Constraints.Constrain(image.Pt(td.Size.X+2*padX, max(td.Size.Y+2*padY, minH)))
+	btnW := td.Size.X + 2*padX
+	if n.FullWidth && gtx.Constraints.Max.X > 0 {
+		btnW = gtx.Constraints.Max.X
+	}
+	btnSize := gtx.Constraints.Constrain(image.Pt(btnW, max(td.Size.Y+2*padY, minH)))
 	rect := image.Rectangle{Max: btnSize}
-	if inCapsule {
+	if inCapsule && !n.FullWidth {
 		rad = btnSize.Y / 2
 		if v.capsuleRad > 0 && v.capsuleRad < rad {
 			rad = v.capsuleRad
@@ -737,7 +756,7 @@ func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State,
 		if !n.Disabled {
 			pointer.CursorPointer.Add(bgtx.Ops)
 		}
-		if inCapsule {
+		if inCapsule || n.FullWidth {
 			switch {
 			case n.Primary || n.Accent || n.HasBg:
 				if bg.A > 0 {
@@ -763,7 +782,11 @@ func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State,
 				}.Op())
 			}
 		}
-		off := op.Offset(image.Pt((btnSize.X-td.Size.X)/2, (btnSize.Y-td.Size.Y)/2)).Push(bgtx.Ops)
+		textX := (btnSize.X - td.Size.X) / 2
+		if n.FullWidth {
+			textX = padX
+		}
+		off := op.Offset(image.Pt(textX, (btnSize.Y-td.Size.Y)/2)).Push(bgtx.Ops)
 		tCall.Add(bgtx.Ops)
 		off.Pop()
 		return layout.Dimensions{Size: btnSize}

@@ -595,14 +595,10 @@ func (b *Backend) DrawLiquidGlass(desc driver.LiquidGlassPassDesc) error {
 		backdropTex = b.lg.blurA.tex
 	}
 
-	// Step 3: Split-Draw interior fast-path + optical rim composite into origDrawFBO.
-	minDim := min(panelW, panelH)
-	radius := min(max(desc.BackdropAndShape[2], 0.0), minDim*0.5)
-	maxBevel := max(1.0, 0.26*minDim)
-	bevelW := min(max(desc.Optics[0], 1.0), maxBevel)
-	margin := int(math.Ceil(float64(max(bevelW, radius)))) + 1
-
-	// Uniform origin relative to the cropped backdrop texture.
+	// Step 3: Seamless single-pass optical Liquid Glass composite into origDrawFBO.
+	// rimProg executes a built-in pre-SDF flat-interior fast-path with identical
+	// domeSheen and tint math at 1:1 native physical resolution, eliminating any
+	// rectangular Split-Draw seam at margin.
 	relOriginX := sampleX - float32(capRect.Min.X)
 	relOriginY := sampleY - float32(capRect.Min.Y)
 
@@ -618,66 +614,11 @@ func (b *Backend) DrawLiquidGlass(desc driver.LiquidGlassPassDesc) error {
 			min(desc.Viewport.Y, pInt.Max.Y+shadowPad),
 		)
 	}
-	useSplit := unclipped && pInt.Dx() > 2*margin+16 && pInt.Dy() > 2*margin+16
-
-	var preTintReady bool
-	if useSplit {
-		ptW := max(1, (backdropW+1)/2)
-		ptH := max(1, (backdropH+1)/2)
-		if b.lg.preTint.ensure(b, ptW, ptH, true) {
-			b.runKawasePass(backdropTex, b.lg.preTint.fbo, ptW, ptH, float32(backdropW), float32(backdropH), 0.0, 3.0, 0.0, 0.0, [4]float32{0, 0, 1, 1}, desc.TintRGBA, desc.Lighting[3])
-			preTintReady = true
-		}
-	}
 
 	// Rebind original draw framebuffer and viewport.
 	b.glstate.bindFramebuffer(f, gl.FRAMEBUFFER, origDrawFBO)
 	b.glstate.setViewport(f, origViewport[0], origViewport[1], origViewport[2], origViewport[3])
 
-	if useSplit && preTintReady {
-		innerRect := image.Rect(pInt.Min.X+margin, pInt.Min.Y+margin, pInt.Max.X-margin, pInt.Max.Y-margin)
-		// 3a. Opaque Split-Draw interior (zero SDF, zero discard, zero blend).
-		b.glstate.set(f, gl.BLEND, false)
-		b.glstate.useProgram(f, b.lg.interiorProg)
-		b.glstate.bindTexture(f, 0, b.lg.preTint.tex)
-		f.Uniform1i(b.lg.interiorLocs.preTintedBlur, 0)
-		f.Uniform1f(b.lg.interiorLocs.outputLinear, outputLinear)
-		f.Uniform2f(b.lg.interiorLocs.viewport, float32(desc.Viewport.X), float32(desc.Viewport.Y))
-		f.Uniform4f(b.lg.interiorLocs.drawRect,
-			float32(innerRect.Min.X), float32(innerRect.Min.Y),
-			float32(innerRect.Dx()), float32(innerRect.Dy()),
-		)
-		invBW := 1.0 / float32(max(backdropW, 1))
-		invBH := 1.0 / float32(max(backdropH, 1))
-		innerLocalX := float32(innerRect.Min.X) - panelX
-		innerLocalY := float32(innerRect.Min.Y) - panelY
-		f.Uniform4f(b.lg.interiorLocs.uvRect,
-			(relOriginX+innerLocalX)*invBW,
-			(relOriginY+innerLocalY)*invBH,
-			float32(innerRect.Dx())*invBW,
-			float32(innerRect.Dy())*invBH,
-		)
-		f.DrawArrays(gl.TRIANGLE_STRIP, 0, 4)
-
-		// 3b. Optical SDF bevel/refraction/dispersion/Fresnel rim strips + outer contact shadow.
-		strips := [4]image.Rectangle{
-			image.Rect(outerRect.Min.X, outerRect.Min.Y, outerRect.Max.X, innerRect.Min.Y),           // Top
-			image.Rect(outerRect.Min.X, innerRect.Max.Y, outerRect.Max.X, outerRect.Max.Y),           // Bottom
-			image.Rect(outerRect.Min.X, innerRect.Min.Y, innerRect.Min.X, innerRect.Max.Y),           // Left
-			image.Rect(innerRect.Max.X, innerRect.Min.Y, outerRect.Max.X, innerRect.Max.Y),           // Right
-		}
-		b.setupRimProgram(backdropTex, desc, panelX, panelY, relOriginX, relOriginY, float32(backdropW), float32(backdropH), outputLinear)
-		for _, r := range strips {
-			if r.Empty() {
-				continue
-			}
-			f.Uniform4f(b.lg.rimLocs.drawRect, float32(r.Min.X), float32(r.Min.Y), float32(r.Dx()), float32(r.Dy()))
-			f.DrawArrays(gl.TRIANGLE_STRIP, 0, 4)
-		}
-		return nil
-	}
-
-	// Single-pass full optical Liquid Glass draw (for small pills/buttons).
 	b.setupRimProgram(backdropTex, desc, panelX, panelY, relOriginX, relOriginY, float32(backdropW), float32(backdropH), outputLinear)
 	if unclipped {
 		f.Uniform4f(b.lg.rimLocs.drawRect, float32(outerRect.Min.X), float32(outerRect.Min.Y), float32(outerRect.Dx()), float32(outerRect.Dy()))

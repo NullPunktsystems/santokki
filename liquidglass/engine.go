@@ -263,7 +263,7 @@ func evalDomeLighting(sd, gx, gy float32, p Params) (nx, ny, nz, u, domeU, fresn
 	dirCatch := 0.78*keyCatch + 0.48*bounceCatch
 
 	// Smooth Gaussian 1.0px bright silver-white Apple directional specular rim.
-	rimDist := (sd + 0.75) / 0.65
+	rimDist := (sd + 0.85) / 0.72
 	rimWire := float32(math.Exp(float64(-(rimDist * rimDist))))
 	fresnelSheen := grazingFresnel * (0.18 + 0.78*keyCatch + 0.48*bounceCatch)
 	if p.SpecularStrength > 0 || p.FresnelF0 > 0 {

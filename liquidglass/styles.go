@@ -84,13 +84,13 @@ func ParamsForTintedStyle(style StylePreset, accent color.NRGBA, dark bool, back
 	switch style {
 	case StyleClear:
 		// Crystal-clear Apple iOS 26 / macOS 26 floating pill & control glass:
-		// linear-sRGB calibrated translucent tint, 1-pass silky micro-frost,
-		// proportional bevel (<=0.26*minDim), subtle 0.008 dispersion, and
-		// razor-crisp 1.0px bright silver-white directional specular rim.
+		// linear-sRGB calibrated translucent tint (keeps crisp legibility even over
+		// bright white aircraft surfaces), 1-pass silky micro-frost, proportional
+		// bevel (<=0.26*minDim), subtle 0.008 dispersion, and Gaussian 1px rim.
 		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 42}
 		spec := float32(1.00)
 		if dark {
-			tint = color.NRGBA{R: 140, G: 168, B: 210, A: 12}
+			tint = color.NRGBA{R: 28, G: 36, B: 52, A: 42}
 			spec = 1.15
 		}
 		return Params{
@@ -111,12 +111,12 @@ func ParamsForTintedStyle(style StylePreset, accent color.NRGBA, dark bool, back
 
 	case StyleFrosted:
 		// Silky subsurface satin frost (4-pass Dual-Kawase diffusion) for floating
-		// panels, inspectors, dropdowns, and modals: linear-sRGB frosted lift so
-		// blurred grid lines & 3D geometry unmistakably show through the entire panel.
+		// panels, inspectors, dropdowns, and modals: seamless luminous frosted
+		// glass with ZERO 14px picture-frame seam.
 		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 128}
 		spec := float32(0.90)
 		if dark {
-			tint = color.NRGBA{R: 110, G: 132, B: 168, A: 18}
+			tint = color.NRGBA{R: 130, G: 152, B: 190, A: 26}
 			spec = 0.95
 		}
 		return Params{
