@@ -93,8 +93,8 @@ func TestThinPillOpticalClampingAndWhisperDispersion(t *testing.T) {
 	if clearDark.BlurPasses != 1 {
 		t.Fatalf("StyleClear BlurPasses = %d, want 1", clearDark.BlurPasses)
 	}
-	if clearDark.Tint != (color.NRGBA{R: 140, G: 168, B: 210, A: 12}) {
-		t.Fatalf("StyleClear dark tint = %+v, want rgba(140,168,210,12)", clearDark.Tint)
+	if clearDark.Tint != (color.NRGBA{R: 28, G: 36, B: 52, A: 42}) {
+		t.Fatalf("StyleClear dark tint = %+v, want rgba(28,36,52,42)", clearDark.Tint)
 	}
 	if clearDark.SpecularStrength != 1.15 {
 		t.Fatalf("StyleClear SpecularStrength = %v, want 1.15", clearDark.SpecularStrength)
@@ -108,11 +108,11 @@ func TestThinPillOpticalClampingAndWhisperDispersion(t *testing.T) {
 	}
 
 	frostedDark := ParamsForStyle(StyleFrosted, true, 0.2, 16)
-	if frostedDark.Tint != (color.NRGBA{R: 24, G: 30, B: 44, A: 38}) {
-		t.Fatalf("StyleFrosted dark tint = %+v, want rgba(24,30,44,38)", frostedDark.Tint)
+	if frostedDark.Tint != (color.NRGBA{R: 130, G: 152, B: 190, A: 26}) {
+		t.Fatalf("StyleFrosted dark tint = %+v, want rgba(130,152,190,26)", frostedDark.Tint)
 	}
-	if frostedDark.BlurPasses != 3 || frostedDark.Vibrancy != 1.28 || frostedDark.SpecularStrength != 0.95 {
-		t.Fatalf("StyleFrosted params = (Blur=%d Vib=%v Spec=%v), want (3, 1.28, 0.95)",
+	if frostedDark.BlurPasses != 4 || frostedDark.Vibrancy != 1.28 || frostedDark.SpecularStrength != 0.95 {
+		t.Fatalf("StyleFrosted params = (Blur=%d Vib=%v Spec=%v), want (4, 1.28, 0.95)",
 			frostedDark.BlurPasses, frostedDark.Vibrancy, frostedDark.SpecularStrength)
 	}
 	if frostedDark.Dispersion != 0.008 {

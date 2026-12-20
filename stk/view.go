@@ -60,6 +60,7 @@ type View struct {
 	childDims      []layout.Dimensions
 	measureOps     op.Ops
 	segMeasureOps  op.Ops
+	inGlass        bool
 	inGlassCapsule bool
 	capsuleRad     int
 	capsuleInnerH  int
@@ -118,6 +119,15 @@ func (v *View) Schema() ViewSchema {
 		}
 		if n.OnChange != "" {
 			actSet[n.OnChange] = struct{}{}
+		}
+		if n.OnClose != "" {
+			actSet[n.OnClose] = struct{}{}
+		}
+		if n.XExpr != "" {
+			bindSet[n.XExpr] = struct{}{}
+		}
+		if n.YExpr != "" {
+			bindSet[n.YExpr] = struct{}{}
 		}
 		if n.BindKey != "" {
 			bindSet[n.BindKey] = struct{}{}
@@ -195,13 +205,16 @@ func (v *View) allocateWidgetPool() {
 			v.clicks = append(v.clicks, widget.Clickable{})
 			n.AccOpenIdx = int32(len(v.accOpen))
 			v.accOpen = append(v.accOpen, n.OpenDefault)
-		case TagModal:
+		case TagModal, TagPopover:
 			n.ClickIdx = int32(len(v.clicks))
 			v.clicks = append(v.clicks, widget.Clickable{})
 			n.GlassIdx = int32(len(v.glasses))
 			rad := n.Radius
 			if !n.HasRadius {
 				rad = 16
+				if n.Kind == TagPopover {
+					rad = 12
+				}
 			}
 			p := liquidglass.ParamsForStyle(liquidglass.StyleFrosted, true, 0.25, rad)
 			v.glasses = append(v.glasses, paint.NewLiquidGlassOp(image.Point{}, image.Pt(1, 1), p))

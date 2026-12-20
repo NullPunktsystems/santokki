@@ -9,7 +9,9 @@ import (
 	"strings"
 
 	"github.com/NullPunktsystems/santokki/font"
+	"github.com/NullPunktsystems/santokki/io/event"
 	"github.com/NullPunktsystems/santokki/io/input"
+	"github.com/NullPunktsystems/santokki/io/key"
 	"github.com/NullPunktsystems/santokki/io/pointer"
 	"github.com/NullPunktsystems/santokki/layout"
 	"github.com/NullPunktsystems/santokki/liquidglass"
@@ -32,34 +34,26 @@ func isDarkTheme(th *material.Theme) bool {
 }
 
 // drawInsetPillHighlight paints the unified linear-sRGB calibrated translucent
-// glass active indicator (dark NRGBA{150,168,196,22} + clipped 1px top-arc rim
-// NRGBA{255,255,255,38}; light NRGBA{255,255,255,195} + crisp 1px rim
-// NRGBA{0,0,0,22}) used by <segmented>, <tabs>, <button active>, and <iconbtn>.
+// glass active indicator with a smooth concentric rounded 1px inner rim
+// (never a flat chopped top line) used by <segmented>, <tabs>, <button active>,
+// and <iconbtn>.
 func drawInsetPillHighlight(ops *op.Ops, dark bool, rect image.Rectangle, rad int) {
 	if rect.Empty() {
 		return
 	}
 	rad = min(rad, min(rect.Dx(), rect.Dy())/2)
-	if dark {
-		fill := color.NRGBA{R: 150, G: 168, B: 196, A: 22}
-		topHi := color.NRGBA{R: 255, G: 255, B: 255, A: 38}
-		paint.FillShape(ops, fill, clip.UniformRRect(rect, rad).Op(ops))
-		if rect.Dx() > 4 && rect.Dy() > 2 {
-			st := clip.UniformRRect(rect, rad).Push(ops)
-			topRect := image.Rect(rect.Min.X, rect.Min.Y, rect.Max.X, rect.Min.Y+1)
-			paint.FillShape(ops, topHi, clip.Rect(topRect).Op())
-			st.Pop()
-		}
-		return
-	}
 	fill := color.NRGBA{R: 255, G: 255, B: 255, A: 195}
 	rim := color.NRGBA{R: 0, G: 0, B: 0, A: 22}
+	if dark {
+		fill = color.NRGBA{R: 150, G: 168, B: 196, A: 22}
+		rim = color.NRGBA{R: 255, G: 255, B: 255, A: 34}
+	}
 	paint.FillShape(ops, fill, clip.UniformRRect(rect, rad).Op(ops))
 	if rect.Dx() > 4 && rect.Dy() > 2 {
 		st := clip.UniformRRect(rect, rad).Push(ops)
 		paint.FillShape(ops, rim, clip.Stroke{
 			Path:  clip.UniformRRect(rect, rad).Path(ops),
-			Width: 1,
+			Width: 1.2,
 		}.Op())
 		st.Pop()
 	}
@@ -88,7 +82,7 @@ func drawHoverPillHighlight(ops *op.Ops, dark bool, rect image.Rectangle, rad in
 		st := clip.UniformRRect(rect, rad).Push(ops)
 		paint.FillShape(ops, rim, clip.Stroke{
 			Path:  clip.UniformRRect(rect, rad).Path(ops),
-			Width: 1,
+			Width: 1.2,
 		}.Op())
 		st.Pop()
 	}
@@ -146,6 +140,9 @@ func (v *View) layoutOverlay(gtx layout.Context, th *material.Theme, state State
 	innerMax := image.Pt(max(0, availW-2*insetX), max(0, availH-2*insetY))
 
 	anchor := n.Anchor
+	if anchor == "" && n.Align != "" {
+		anchor = n.Align
+	}
 	if anchor == "" {
 		anchor = "top-left"
 	}
@@ -640,8 +637,51 @@ func (v *View) layoutModal(gtx layout.Context, th *material.Theme, state State, 
 		return layout.Dimensions{}
 	}
 
-	// Dim backdrop scrim covering the full viewport.
-	paint.FillShape(gtx.Ops, color.NRGBA{R: 0, G: 0, B: 0, A: 128}, clip.Rect(image.Rectangle{Max: avail}).Op())
+	// Close modal immediately on Escape key or dim-backdrop click outside card.
+	closeModal := func() {
+		if state != nil && n.OpenExpr != "" {
+			state[n.OpenExpr] = n.OpenNegated
+		}
+		handler := n.OnClose
+		if handler == "" {
+			handler = n.OnChange
+		}
+		if handler != "" {
+			v.dispatchAction(actions, handler, Event{Action: handler, Bind: n.OpenExpr})
+		}
+	}
+	for {
+		ev, ok := gtx.Event(key.Filter{Name: key.NameEscape})
+		if !ok {
+			break
+		}
+		if ke, isKey := ev.(key.Event); isKey && ke.State == key.Press {
+			closeModal()
+			return layout.Dimensions{}
+		}
+	}
+
+	var backdropClick *widget.Clickable
+	if n.ClickIdx >= 0 && int(n.ClickIdx) < len(v.clicks) {
+		backdropClick = &v.clicks[n.ClickIdx]
+		if backdropClick.Clicked(gtx) {
+			closeModal()
+			return layout.Dimensions{}
+		}
+	}
+
+	// Dim backdrop scrim covering the full viewport (clickable to dismiss).
+	drawScrim := func(sgtx layout.Context) layout.Dimensions {
+		paint.FillShape(sgtx.Ops, color.NRGBA{R: 0, G: 0, B: 0, A: 128}, clip.Rect(image.Rectangle{Max: avail}).Op())
+		return layout.Dimensions{Size: avail}
+	}
+	if backdropClick != nil {
+		sgtx := gtx
+		sgtx.Constraints = layout.Exact(avail)
+		backdropClick.Layout(sgtx, drawScrim)
+	} else {
+		drawScrim(gtx)
+	}
 
 	pad := gtx.Dp(unit.Dp(n.Pad))
 	if pad == 0 {
@@ -685,7 +725,13 @@ func (v *View) layoutModal(gtx layout.Context, th *material.Theme, state State, 
 	rect := image.Rectangle{Max: boxSize}
 	rad = clampRadius(rad, boxSize)
 
-	// Centered frosted glass 16dp squircle with exact screen-space PanelOrigin.
+	// Absorb pointer clicks inside the card so they do not dismiss the backdrop.
+	cardArea := clip.Rect(rect).Push(gtx.Ops)
+	event.Op(gtx.Ops, n)
+	cardArea.Pop()
+
+	// Centered frosted glass 16dp squircle with exact screen-space PanelOrigin
+	// (rectangular clip so analytical highp SDF renders silky-smooth corners).
 	if n.GlassIdx >= 0 && int(n.GlassIdx) < len(v.glasses) {
 		lg := &v.glasses[n.GlassIdx]
 		lg.Origin = cardOrigin
@@ -693,7 +739,7 @@ func (v *View) layoutModal(gtx layout.Context, th *material.Theme, state State, 
 		lg.Backdrop = v.backdrop
 		lg.ExternalBackdrop = v.extBackdrop
 		lg.Params = liquidglass.ParamsForStyle(liquidglass.StyleFrosted, isDarkTheme(th), 0.25, float32(rad))
-		gst := clip.UniformRRect(rect, rad).Push(gtx.Ops)
+		gst := clip.Rect(rect).Push(gtx.Ops)
 		lg.Add(gtx.Ops)
 		paint.PaintOp{}.Add(gtx.Ops)
 		gst.Pop()
@@ -711,6 +757,8 @@ func (v *View) layoutModal(gtx layout.Context, th *material.Theme, state State, 
 	}
 
 	if n.FirstChild >= 0 {
+		prevInGlass := v.inGlass
+		v.inGlass = true
 		boff := image.Pt(pad, curY)
 		bst := op.Offset(boff).Push(gtx.Ops)
 		cgtx := gtx
@@ -722,6 +770,160 @@ func (v *View) layoutModal(gtx layout.Context, th *material.Theme, state State, 
 			Gap:        n.Gap,
 		}, loopVar, loopVal, cardOrigin.Add(boff))
 		bst.Pop()
+		v.inGlass = prevInGlass
+	}
+	st.Pop()
+	return layout.Dimensions{Size: avail}
+}
+
+func (v *View) lookupFloatPx(state State, loopVar string, loopVal any, expr string, fallback float32) float32 {
+	if expr == "" {
+		return fallback
+	}
+	if raw, ok := v.lookup(state, loopVar, loopVal, expr); ok && raw != nil {
+		switch x := raw.(type) {
+		case float32:
+			return x
+		case float64:
+			return float32(x)
+		case int:
+			return float32(x)
+		case int64:
+			return float32(x)
+		}
+	}
+	return fallback
+}
+
+func (v *View) layoutPopover(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
+	if n == nil || th == nil {
+		return layout.Dimensions{}
+	}
+	isOpen := n.OpenDefault
+	if n.OpenExpr != "" {
+		isOpen = v.evalCond(state, loopVar, loopVal, n.OpenExpr, n.OpenNegated)
+	}
+	if !isOpen {
+		return layout.Dimensions{}
+	}
+
+	avail := gtx.Constraints.Max
+	if avail.X <= 0 || avail.Y <= 0 {
+		return layout.Dimensions{}
+	}
+
+	closePop := func() {
+		if state != nil && n.OpenExpr != "" {
+			state[n.OpenExpr] = n.OpenNegated
+		}
+		handler := n.OnClose
+		if handler == "" {
+			handler = n.OnChange
+		}
+		if handler != "" {
+			v.dispatchAction(actions, handler, Event{Action: handler, Bind: n.OpenExpr})
+		}
+	}
+	for {
+		ev, ok := gtx.Event(key.Filter{Name: key.NameEscape})
+		if !ok {
+			break
+		}
+		if ke, isKey := ev.(key.Event); isKey && ke.State == key.Press {
+			closePop()
+			return layout.Dimensions{}
+		}
+	}
+
+	var backdropClick *widget.Clickable
+	if n.ClickIdx >= 0 && int(n.ClickIdx) < len(v.clicks) {
+		backdropClick = &v.clicks[n.ClickIdx]
+		if backdropClick.Clicked(gtx) {
+			closePop()
+			return layout.Dimensions{}
+		}
+	}
+	if backdropClick != nil {
+		sgtx := gtx
+		sgtx.Constraints = layout.Exact(avail)
+		backdropClick.Layout(sgtx, func(bgtx layout.Context) layout.Dimensions {
+			return layout.Dimensions{Size: avail}
+		})
+	}
+
+	pad := gtx.Dp(unit.Dp(n.Pad))
+	if pad == 0 {
+		pad = gtx.Dp(6)
+	}
+	rad := gtx.Dp(12)
+	if n.HasRadius {
+		rad = gtx.Dp(unit.Dp(n.Radius))
+	}
+	popW := gtx.Dp(210)
+	if n.Width > 0 {
+		popW = gtx.Dp(unit.Dp(n.Width))
+	}
+	popW = min(popW, max(0, avail.X-gtx.Dp(16)))
+	innerMax := image.Pt(max(0, popW-2*pad), max(0, avail.Y-gtx.Dp(16)-2*pad))
+
+	v.measureOps.Reset()
+	mgtx := gtx
+	mgtx.Ops = &v.measureOps
+	mgtx.Source = input.Source{}
+	mgtx.Constraints.Min = image.Point{}
+	mgtx.Constraints.Max = innerMax
+	bodyDims := v.layoutVStack(mgtx, th, state, nil, slots, &Node{
+		Kind:       TagVStack,
+		FirstChild: n.FirstChild,
+		Gap:        n.Gap,
+	}, loopVar, loopVal, image.Point{})
+
+	boxSize := image.Pt(max(popW, bodyDims.Size.X+2*pad), min(avail.Y-gtx.Dp(16), bodyDims.Size.Y+2*pad))
+	margin := gtx.Dp(8)
+	px := int(math.Round(float64(v.lookupFloatPx(state, loopVar, loopVal, n.XExpr, n.PosX))))
+	py := int(math.Round(float64(v.lookupFloatPx(state, loopVar, loopVal, n.YExpr, n.PosY))))
+	ox := max(margin, min(px, avail.X-boxSize.X-margin))
+	oy := max(margin, min(py, avail.Y-boxSize.Y-margin))
+	popOrigin := origin.Add(image.Pt(ox, oy))
+
+	st := op.Offset(image.Pt(ox, oy)).Push(gtx.Ops)
+	rect := image.Rectangle{Max: boxSize}
+	rad = clampRadius(rad, boxSize)
+
+	cardArea := clip.Rect(rect).Push(gtx.Ops)
+	event.Op(gtx.Ops, n)
+	cardArea.Pop()
+
+	if n.GlassIdx >= 0 && int(n.GlassIdx) < len(v.glasses) {
+		lg := &v.glasses[n.GlassIdx]
+		lg.Origin = popOrigin
+		lg.Size = boxSize
+		lg.Backdrop = v.backdrop
+		lg.ExternalBackdrop = v.extBackdrop
+		lg.Params = liquidglass.ParamsForStyle(liquidglass.StyleFrosted, isDarkTheme(th), 0.25, float32(rad))
+		gst := clip.Rect(rect).Push(gtx.Ops)
+		lg.Add(gtx.Ops)
+		paint.PaintOp{}.Add(gtx.Ops)
+		gst.Pop()
+	}
+
+	if n.FirstChild >= 0 {
+		prevInGlass := v.inGlass
+		v.inGlass = true
+		cst := clip.UniformRRect(rect, rad).Push(gtx.Ops)
+		boff := image.Pt(pad, pad)
+		bst := op.Offset(boff).Push(gtx.Ops)
+		cgtx := gtx
+		cgtx.Constraints.Min = image.Point{}
+		cgtx.Constraints.Max = image.Pt(max(0, boxSize.X-2*pad), max(0, boxSize.Y-2*pad))
+		v.layoutVStack(cgtx, th, state, actions, slots, &Node{
+			Kind:       TagVStack,
+			FirstChild: n.FirstChild,
+			Gap:        n.Gap,
+		}, loopVar, loopVal, popOrigin.Add(boff))
+		bst.Pop()
+		cst.Pop()
+		v.inGlass = prevInGlass
 	}
 	st.Pop()
 	return layout.Dimensions{Size: avail}

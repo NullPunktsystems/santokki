@@ -13,6 +13,7 @@ import (
 	"github.com/NullPunktsystems/santokki/f32"
 	"github.com/NullPunktsystems/santokki/font/gofont"
 	"github.com/NullPunktsystems/santokki/gpu"
+	"github.com/NullPunktsystems/santokki/io/event"
 	"github.com/NullPunktsystems/santokki/io/input"
 	"github.com/NullPunktsystems/santokki/io/key"
 	"github.com/NullPunktsystems/santokki/io/pointer"
@@ -58,6 +59,9 @@ type AppConfig struct {
 	OnViewportScroll func(a *App, id string, ev ScrollEvent)
 	// OnViewportKey receives key press/release events routed to a <viewport>.
 	OnViewportKey func(a *App, id string, ev KeyEvent)
+	// OnKey receives global key press/release events from anywhere in the app
+	// (when an <input> editor is not actively consuming them).
+	OnKey func(a *App, ev KeyEvent)
 	// OnClosing is optional; return false to abort a user-initiated window close.
 	OnClosing func(a *App) bool
 	// OnClose is invoked when the window is destroyed or Close() completes.
@@ -81,7 +85,8 @@ type App struct {
 	frames   uint64
 	closed   bool
 	headless bool
-	now      time.Time
+	now          time.Time
+	globalKeyFlt [1]event.Filter
 }
 
 // NewApp constructs an App from cfg without launching a native OS window.
@@ -128,6 +133,9 @@ func NewApp(cfg AppConfig) (*App, error) {
 		dark:     !cfg.LightTheme,
 		headless: true,
 		now:      time.Unix(1, 0),
+	}
+	a.globalKeyFlt[0] = key.Filter{
+		Optional: key.ModCtrl | key.ModCommand | key.ModShift | key.ModAlt | key.ModSuper,
 	}
 
 	rt := &viewportRuntime{
@@ -258,6 +266,22 @@ func (a *App) renderContext(gtx layout.Context) {
 		a.cfg.Project.Layout(gtx, screen, th, nil, nil)
 	} else if a.cfg.View != nil {
 		a.cfg.View.Layout(gtx, th, st, nil, nil)
+	}
+
+	if a.cfg.OnKey != nil {
+		for {
+			ev, ok := gtx.Event(a.globalKeyFlt[:]...)
+			if !ok {
+				break
+			}
+			if ke, isKey := ev.(key.Event); isKey {
+				a.cfg.OnKey(a, KeyEvent{
+					Name:      string(ke.Name),
+					Modifiers: fromKeyModifiers(ke.Modifiers),
+					Pressed:   ke.State == key.Press,
+				})
+			}
+		}
 	}
 }
 

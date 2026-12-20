@@ -5,6 +5,7 @@ package stk
 import (
 	"image"
 	"math"
+	"time"
 
 	"github.com/NullPunktsystems/santokki/gpu"
 	"github.com/NullPunktsystems/santokki/io/event"
@@ -95,6 +96,18 @@ const (
 	PointerDrag
 	PointerEnter
 	PointerLeave
+	PointerPrimaryClick
+	PointerSecondaryClick
+	PointerDoubleClick
+)
+
+// CADAction classifies a viewport pointer drag gesture for CAD navigation.
+type CADAction uint8
+
+const (
+	CADNone CADAction = iota
+	CADOrbit
+	CADPan
 )
 
 // MouseButtons is a bitmask of currently pressed mouse buttons.
@@ -131,13 +144,16 @@ func (m Modifiers) Contain(sub Modifiers) bool {
 // viewport-local physical pixel coordinates.
 type PointerEvent struct {
 	Kind      PointerKind
+	Action    CADAction
 	X, Y      float32
 	DX, DY    float32
 	PhysW     int
 	PhysH     int
 	PxPerDp   float32
 	Buttons   MouseButtons
+	Button    MouseButtons
 	Modifiers Modifiers
+	IsDrag    bool
 }
 
 // ScrollEvent describes a mouse wheel or trackpad scroll inside a <viewport>.
@@ -174,9 +190,17 @@ type viewportState struct {
 	ptrFilter [1]event.Filter
 	keyFilter [1]event.Filter
 
-	lastX   float32
-	lastY   float32
-	hasLast bool
+	lastX         float32
+	lastY         float32
+	hasLast       bool
+	pressX        float32
+	pressY        float32
+	pressButtons  MouseButtons
+	pressMods     Modifiers
+	dragging      bool
+	lastClickTime time.Time
+	lastClickX    float32
+	lastClickY    float32
 
 	imgOp      paint.ImageOp
 	lastImg    *image.RGBA
@@ -291,9 +315,42 @@ func (v *View) layoutViewport(gtx layout.Context, n *Node) layout.Dimensions {
 			vp.lastY = pe.Position.Y
 			vp.hasLast = true
 		}
+		btns := fromPointerButtons(pe.Buttons)
+		mods := fromKeyModifiers(pe.Modifiers)
+		kind := fromPointerKind(pe.Kind)
+		var cadAct CADAction
+
+		switch pe.Kind {
+		case pointer.Press:
+			vp.pressX = pe.Position.X
+			vp.pressY = pe.Position.Y
+			vp.pressButtons = btns
+			vp.pressMods = mods
+			vp.dragging = false
+		case pointer.Drag:
+			ddx := pe.Position.X - vp.pressX
+			ddy := pe.Position.Y - vp.pressY
+			if ddx*ddx+ddy*ddy > 16 { // > 4px drag threshold
+				vp.dragging = true
+			}
+			activeBtns := btns
+			if activeBtns == 0 {
+				activeBtns = vp.pressButtons
+			}
+			if activeBtns.Contain(ButtonTertiary) || (activeBtns.Contain(ButtonPrimary) && (mods.Contain(ModShift) || vp.pressMods.Contain(ModShift))) {
+				cadAct = CADPan
+			} else if activeBtns.Contain(ButtonPrimary) || activeBtns.Contain(ButtonSecondary) {
+				cadAct = CADOrbit
+			}
+		case pointer.Cancel:
+			vp.dragging = false
+			vp.pressButtons = 0
+		}
+
 		if rt != nil && rt.onPointer != nil {
 			rt.onPointer(rt.app, id, PointerEvent{
-				Kind:      fromPointerKind(pe.Kind),
+				Kind:      kind,
+				Action:    cadAct,
 				X:         pe.Position.X,
 				Y:         pe.Position.Y,
 				DX:        dx,
@@ -301,9 +358,54 @@ func (v *View) layoutViewport(gtx layout.Context, n *Node) layout.Dimensions {
 				PhysW:     physW,
 				PhysH:     physH,
 				PxPerDp:   pxPerDp,
-				Buttons:   fromPointerButtons(pe.Buttons),
-				Modifiers: fromKeyModifiers(pe.Modifiers),
+				Buttons:   btns,
+				Button:    vp.pressButtons,
+				Modifiers: mods,
+				IsDrag:    vp.dragging,
 			})
+			// Emit high-level click events when pointer releases within <= 4px of press.
+			if pe.Kind == pointer.Release && !vp.dragging && vp.pressButtons != 0 {
+				if vp.pressButtons.Contain(ButtonSecondary) {
+					rt.onPointer(rt.app, id, PointerEvent{
+						Kind:      PointerSecondaryClick,
+						X:         pe.Position.X,
+						Y:         pe.Position.Y,
+						PhysW:     physW,
+						PhysH:     physH,
+						PxPerDp:   pxPerDp,
+						Buttons:   vp.pressButtons,
+						Button:    ButtonSecondary,
+						Modifiers: mods,
+					})
+				} else if vp.pressButtons.Contain(ButtonPrimary) {
+					clickKind := PointerPrimaryClick
+					if !vp.lastClickTime.IsZero() && !gtx.Now.IsZero() && gtx.Now.Sub(vp.lastClickTime) <= 350*time.Millisecond {
+						cdx := pe.Position.X - vp.lastClickX
+						cdy := pe.Position.Y - vp.lastClickY
+						if cdx*cdx+cdy*cdy <= 36 {
+							clickKind = PointerDoubleClick
+						}
+					}
+					vp.lastClickTime = gtx.Now
+					vp.lastClickX = pe.Position.X
+					vp.lastClickY = pe.Position.Y
+					rt.onPointer(rt.app, id, PointerEvent{
+						Kind:      clickKind,
+						X:         pe.Position.X,
+						Y:         pe.Position.Y,
+						PhysW:     physW,
+						PhysH:     physH,
+						PxPerDp:   pxPerDp,
+						Buttons:   vp.pressButtons,
+						Button:    ButtonPrimary,
+						Modifiers: mods,
+					})
+				}
+			}
+		}
+		if pe.Kind == pointer.Release {
+			vp.dragging = false
+			vp.pressButtons = 0
 		}
 	}
 
