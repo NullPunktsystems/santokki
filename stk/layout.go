@@ -371,10 +371,14 @@ func (v *View) layoutHStack(gtx layout.Context, th *material.Theme, state State,
 		x = pad + extraSpace
 	}
 
+	align := n.Align
+	if align == "" && v.inGlassCapsule {
+		align = "center"
+	}
 	for i := range macros {
 		d := dimsList[i]
 		y := pad
-		switch n.Align {
+		switch align {
 		case "center":
 			y = pad + (maxH-d.Size.Y)/2
 		case "end":
@@ -423,6 +427,7 @@ func (v *View) layoutGlass(gtx layout.Context, th *material.Theme, state State, 
 
 	prevInCapsule := v.inGlassCapsule
 	prevCapsuleRad := v.capsuleRad
+	prevCapsuleInnerH := v.capsuleInnerH
 	isCapsule := n.HasRadius && n.Radius >= 18
 	if isCapsule && n.Width > 0 && n.Height > 0 {
 		minD := min(gtx.Dp(unit.Dp(n.Width)), gtx.Dp(unit.Dp(n.Height)))
@@ -430,8 +435,12 @@ func (v *View) layoutGlass(gtx layout.Context, th *material.Theme, state State, 
 			isCapsule = false
 		}
 	}
+	if isCapsule && pad < gtx.Dp(4) {
+		pad = gtx.Dp(4)
+	}
 	v.inGlassCapsule = isCapsule
 	v.capsuleRad = max(rad-pad, 0)
+	v.capsuleInnerH = gtx.Dp(28)
 
 	m := op.Record(gtx.Ops)
 	cgtx := gtx
@@ -446,6 +455,7 @@ func (v *View) layoutGlass(gtx layout.Context, th *material.Theme, state State, 
 
 	v.inGlassCapsule = prevInCapsule
 	v.capsuleRad = prevCapsuleRad
+	v.capsuleInnerH = prevCapsuleInnerH
 
 	boxSize := gtx.Constraints.Constrain(image.Pt(childDims.Size.X+2*pad, childDims.Size.Y+2*pad))
 	rect := image.Rectangle{Max: boxSize}
@@ -647,6 +657,7 @@ func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State,
 
 	active := v.evalActive(state, loopVar, loopVal, n)
 	hovered := click != nil && click.Hovered() && !n.Disabled
+	hoverT := v.stepHover(gtx, int(n.ClickIdx), hovered)
 	inCapsule := v.inGlassCapsule
 	dark := isDarkTheme(th)
 
@@ -655,9 +666,12 @@ func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State,
 	padY := gtx.Dp(6)
 	minH := gtx.Dp(th.FingerSize)
 	if inCapsule {
-		padX = gtx.Dp(10)
-		padY = gtx.Dp(5)
+		padX = gtx.Dp(12)
+		padY = gtx.Dp(4)
 		minH = gtx.Dp(28)
+		if v.capsuleInnerH > 0 {
+			minH = v.capsuleInnerH
+		}
 	}
 	rad := gtx.Dp(10)
 	if n.HasRadius {
@@ -676,8 +690,8 @@ func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State,
 		fg = th.Palette.ContrastFg
 	} else if inCapsule || n.Ghost {
 		bg = color.NRGBA{}
-		if inCapsule && !active && !hovered {
-			fg = mixColor(th.Palette.Fg, th.Palette.Bg, 0.14)
+		if inCapsule && !active {
+			fg = mixColor(th.Palette.Fg, th.Palette.Bg, 0.14*(1-hoverT))
 		}
 	}
 	if n.HasBg {
@@ -686,8 +700,8 @@ func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State,
 	if n.HasFg {
 		fg = n.Fg
 	}
-	if hovered && (bg.A > 0 || !inCapsule) {
-		bg = mixColor(bg, th.Palette.Fg, 0.12)
+	if hoverT > 0.005 && bg.A > 0 {
+		bg = mixColor(bg, th.Palette.Fg, 0.12*hoverT)
 	}
 
 	m := op.Record(gtx.Ops)
@@ -718,14 +732,14 @@ func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State,
 				}
 			case active:
 				drawInsetPillHighlight(bgtx.Ops, dark, rect, rad)
-			case hovered:
-				drawHoverPillHighlight(bgtx.Ops, dark, rect, rad)
+			case hoverT > 0.005:
+				drawHoverPillHighlight(bgtx.Ops, dark, rect, rad, hoverT)
 			}
 		} else {
 			if active && !n.Primary && !n.Accent && !n.HasBg {
 				drawInsetPillHighlight(bgtx.Ops, dark, rect, rad)
-			} else if hovered && !n.Primary && !n.Accent && !n.HasBg {
-				drawHoverPillHighlight(bgtx.Ops, dark, rect, rad)
+			} else if hoverT > 0.005 && !n.Primary && !n.Accent && !n.HasBg {
+				drawHoverPillHighlight(bgtx.Ops, dark, rect, rad, hoverT)
 			} else if bg.A > 0 {
 				paint.FillShape(bgtx.Ops, bg, clip.UniformRRect(rect, rad).Op(bgtx.Ops))
 			} else if n.Ghost {
@@ -751,9 +765,21 @@ func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State,
 }
 
 func (v *View) layoutBadge(gtx layout.Context, th *material.Theme, state State, n *Node, loopVar string, loopVal any) layout.Dimensions {
+	if n == nil || th == nil {
+		return layout.Dimensions{}
+	}
 	txt := v.formatSpans(n.Spans, state, loopVar, loopVal)
 	padX := gtx.Dp(8)
 	padY := gtx.Dp(3)
+	minH := 0
+	if v.inGlassCapsule {
+		padX = gtx.Dp(10)
+		padY = gtx.Dp(4)
+		minH = gtx.Dp(28)
+		if v.capsuleInnerH > 0 {
+			minH = v.capsuleInnerH
+		}
+	}
 
 	bg := mixColor(th.Palette.Bg, th.Palette.Fg, 0.12)
 	fg := th.Palette.Fg
@@ -777,10 +803,13 @@ func (v *View) layoutBadge(gtx layout.Context, th *material.Theme, state State, 
 	td := drawTextRunLines(cgtx, th, txt, font.Font{Typeface: th.Face, Weight: font.SemiBold}, th.TextSize, fg, 1)
 	tCall := m.Stop()
 
-	sz := gtx.Constraints.Constrain(image.Pt(td.Size.X+2*padX, td.Size.Y+2*padY))
+	sz := gtx.Constraints.Constrain(image.Pt(td.Size.X+2*padX, max(td.Size.Y+2*padY, minH)))
 	rad := sz.Y / 2
-	if n.HasRadius {
+	if n.HasRadius && !v.inGlassCapsule {
 		rad = gtx.Dp(unit.Dp(n.Radius))
+	}
+	if v.inGlassCapsule && v.capsuleRad > 0 && v.capsuleRad < rad {
+		rad = v.capsuleRad
 	}
 	rad = clampRadius(rad, sz)
 	paint.FillShape(gtx.Ops, bg, clip.UniformRRect(image.Rectangle{Max: sz}, rad).Op(gtx.Ops))

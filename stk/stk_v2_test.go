@@ -700,3 +700,97 @@ tab: 0
 		t.Fatalf("hovering <segmented> item cursor = %v, want CursorPointer", cur)
 	}
 }
+
+func TestSegmentedZeroResizeOnActiveChange(t *testing.T) {
+	t.Parallel()
+
+	src := `--- data
+mode: 0
+---
+--- ui
+<glass style="clear" radius="999" pad="4">
+  <segmented bind="mode" items="Single 3D, Quad" />
+</glass>
+---
+`
+	v, err := stk.Parse(src)
+	if err != nil {
+		t.Fatalf("Parse failed: %v", err)
+	}
+	th := material.NewTheme()
+	th.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
+
+	measureAt := func(idx int) layout.Dimensions {
+		var frameOps op.Ops
+		st := stk.State{"mode": idx}
+		gtx := layout.Context{
+			Ops:         &frameOps,
+			Constraints: layout.Constraints{Max: image.Pt(600, 120)},
+			Now:         time.Unix(100+int64(idx), 0),
+		}
+		gtx.Metric.PxPerDp = 1
+		gtx.Metric.PxPerSp = 1
+		return v.Layout(gtx, th, st, nil, nil)
+	}
+
+	d0 := measureAt(0)
+	d1 := measureAt(1)
+	if d0.Size != d1.Size {
+		t.Fatalf("segmented pill resized on active change: mode=0 size=%v, mode=1 size=%v", d0.Size, d1.Size)
+	}
+	if d0.Size.Y != 36 {
+		t.Fatalf("capsule segmented height = %d, want 36 (28dp inner + 4dp top/bottom)", d0.Size.Y)
+	}
+}
+
+func TestGlassCapsuleConcentricCentering(t *testing.T) {
+	t.Parallel()
+
+	src := `--- ui
+<glass style="clear" radius="999" pad="3">
+  <hstack gap="4">
+    <button ghost on:click="f">File</button>
+    <button primary on:click="add">+ Part</button>
+    <badge accent>Cessna 172</badge>
+  </hstack>
+</glass>
+---
+`
+	v, err := stk.Parse(src)
+	if err != nil {
+		t.Fatalf("Parse failed: %v", err)
+	}
+	th := material.NewTheme()
+	th.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
+
+	var frameOps op.Ops
+	gtx := layout.Context{
+		Ops:         &frameOps,
+		Constraints: layout.Constraints{Max: image.Pt(800, 120)},
+		Now:         time.Unix(200, 0),
+	}
+	gtx.Metric.PxPerDp = 1
+	gtx.Metric.PxPerSp = 1
+
+	dims := v.Layout(gtx, th, nil, nil, nil)
+	glasses := extractDecodedGlassOps(&frameOps)
+	if len(glasses) != 1 {
+		t.Fatalf("expected 1 LiquidGlassOp, got %d", len(glasses))
+	}
+	g := glasses[0]
+	if g.size != dims.Size {
+		t.Fatalf("glass SDF size %v != layout dims %v (must have 0px offset)", g.size, dims.Size)
+	}
+	// Uniform 4dp padding on all 4 sides around uniform 28dp inner controls -> 36dp outer height, 18dp outer radius.
+	if dims.Size.Y != 36 {
+		t.Fatalf("capsule outer height = %d, want 36", dims.Size.Y)
+	}
+	if g.radius != 18 {
+		t.Fatalf("capsule outer radius = %.1f, want 18.0", g.radius)
+	}
+	topGap := (dims.Size.Y - 28) / 2
+	bottomGap := dims.Size.Y - 28 - topGap
+	if topGap != 4 || bottomGap != 4 {
+		t.Fatalf("asymmetric vertical margins: top=%d bottom=%d, want 4/4", topGap, bottomGap)
+	}
+}

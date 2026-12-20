@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"sort"
+	"time"
 
 	"github.com/NullPunktsystems/santokki/anim"
 	"github.com/NullPunktsystems/santokki/layout"
@@ -29,6 +30,8 @@ type View struct {
 
 	// Pre-allocated widget state pools (allocated once during Parse).
 	clicks      []widget.Clickable
+	hoverT      []float32
+	hoverTime   []time.Time
 	bools       []widget.Bool
 	floats      []widget.Float
 	editors     []widget.Editor
@@ -56,8 +59,10 @@ type View struct {
 	childMacros    []op.CallOp
 	childDims      []layout.Dimensions
 	measureOps     op.Ops
+	segMeasureOps  op.Ops
 	inGlassCapsule bool
 	capsuleRad     int
+	capsuleInnerH  int
 }
 
 // SetBackdrop sets a software RGBA backdrop image used by all <glass> and
@@ -282,6 +287,8 @@ func (v *View) allocateWidgetPool() {
 	for i := range v.viewports {
 		v.viewports[i].initFilters()
 	}
+	v.hoverT = make([]float32, len(v.clicks))
+	v.hoverTime = make([]time.Time, len(v.clicks))
 	v.childMacros = make([]op.CallOp, 0, 16)
 	v.childDims = make([]layout.Dimensions, 0, 16)
 }

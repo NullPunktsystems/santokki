@@ -84,74 +84,79 @@ func ParamsForTintedStyle(style StylePreset, accent color.NRGBA, dark bool, back
 	switch style {
 	case StyleClear:
 		// Crystal-clear Apple iOS 26 / macOS 26 floating pill & control glass:
-		// ~7-10% translucent crystal tint, 0-pass clear optical refraction lens so
-		// grid lines & 3D geometry visibly bend through the glass, subtle chromatic
-		// dispersion, and razor-sharp 1.0px bright silver-white specular rim.
-		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 26}
-		spec := float32(1.05)
+		// linear-sRGB calibrated translucent tint, 1-pass silky micro-frost,
+		// proportional bevel (<=0.26*minDim), subtle 0.008 dispersion, and
+		// razor-crisp 1.0px bright silver-white directional specular rim.
+		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 42}
+		spec := float32(1.00)
 		if dark {
-			tint = color.NRGBA{R: 220, G: 234, B: 255, A: 18} // ~7% crystal glass
-			spec = 1.18
+			tint = color.NRGBA{R: 140, G: 168, B: 210, A: 12}
+			spec = 1.15
 		}
 		return Params{
 			CornerRadius:     radius,
 			SquircleN:        4.0,
-			BevelWidth:       14.0,
-			Thickness:        36.0,
-			IOR:              1.50,
-			Dispersion:       0.016,
-			BlurPasses:       0,
+			BevelWidth:       12.0,
+			Thickness:        18.0,
+			IOR:              1.42,
+			Dispersion:       0.008,
+			BlurPasses:       1,
 			Tint:             tint,
 			FresnelF0:        0.048,
 			SpecularStrength: spec,
-			CausticStrength:  0.16,
-			Vibrancy:         1.38,
+			CausticStrength:  0.14,
+			Vibrancy:         1.30,
 			Theme:            theme,
 		}
 
 	case StyleFrosted:
 		// Silky subsurface satin frost (3-pass Dual-Kawase diffusion) for floating
-		// panels, inspectors, dropdowns, and modals: 26-30% translucent frost with
-		// visible backdrop glow and crisp 1.0px directional rim catchlight.
-		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 76}
-		spec := float32(0.95)
+		// panels, inspectors, dropdowns, and modals: linear-sRGB translucent frost
+		// with visible refracted backdrop and crisp 1.0px directional rim catchlight.
+		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 128}
+		spec := float32(0.90)
 		if dark {
-			tint = color.NRGBA{R: 22, G: 27, B: 38, A: 68} // ~26% silky frosted
-			spec = 1.05
+			tint = color.NRGBA{R: 24, G: 30, B: 44, A: 38}
+			spec = 0.95
 		}
 		return Params{
 			CornerRadius:     radius,
 			SquircleN:        4.0,
 			BevelWidth:       14.0,
-			Thickness:        28.0,
-			IOR:              1.48,
-			Dispersion:       0.012,
+			Thickness:        22.0,
+			IOR:              1.44,
+			Dispersion:       0.008,
 			BlurPasses:       3,
 			Tint:             tint,
 			FresnelF0:        0.048,
 			SpecularStrength: spec,
 			CausticStrength:  0.14,
-			Vibrancy:         1.32,
+			Vibrancy:         1.28,
 			Theme:            theme,
 		}
 
 	case StyleDarkObsidian:
-		// Deep smoked obsidian glass for high-density dark-mode modals, command
-		// palettes, and HUD cards with crisp 1px metallic-glass rim catchlight.
+		// Deep smoked obsidian glass in dark mode; adapts cleanly to bright
+		// frosted quartz in light/daylight mode so light viewports never show
+		// dark charcoal panels.
+		tint := color.NRGBA{R: 248, G: 250, B: 252, A: 145}
+		if dark {
+			tint = color.NRGBA{R: 12, G: 15, B: 22, A: uint8(168 + luma*24)}
+		}
 		return Params{
 			CornerRadius:     radius,
 			SquircleN:        4.0,
-			BevelWidth:       18.0,
-			Thickness:        22.0,
-			IOR:              1.50,
+			BevelWidth:       14.0,
+			Thickness:        20.0,
+			IOR:              1.46,
 			Dispersion:       0.014,
 			BlurPasses:       3,
-			Tint:             color.NRGBA{R: 12, G: 15, B: 22, A: uint8(168 + luma*24)},
+			Tint:             tint,
 			FresnelF0:        0.052,
 			SpecularStrength: clamp32(0.60+0.12*(1-luma), 0.58, 0.72),
 			CausticStrength:  0.08,
-			Vibrancy:         1.32,
-			Theme:            ThemePrecisionDark,
+			Vibrancy:         1.30,
+			Theme:            theme,
 		}
 
 	case StyleTinted:

@@ -75,7 +75,7 @@ void main() {
     vec2 halfSize = size * 0.5;
     float minDim = min(size.x, size.y);
     float radius = clamp(uBackdropAndShape.z, 0.0, minDim * 0.5);
-    float maxBevel = max(1.0, 0.34 * minDim);
+    float maxBevel = max(1.0, 0.26 * minDim);
     float bevelW = clamp(min(uOptics.x, maxBevel), 1.0, maxBevel);
     float thickness = min(uOptics.y, max(1.0, 0.85 * minDim));
     vec2 invBackdrop = 1.0 / max(uBackdropAndShape.xy, vec2(1.0));
@@ -112,7 +112,8 @@ void main() {
     if (sd >= 3.2) {
         discard;
     }
-    float cov = 1.0 - smoothstep(-0.6, 0.6, sd);
+    float aa = clamp(fwidth(sd), 0.5, 0.85);
+    float cov = smoothstep(aa, -aa, sd);
     float shDist = max(sd - 0.45 * max(grad.y, 0.0), 0.0);
     float shadowA = 0.12 * exp2(-shDist * shDist * 0.55) * (1.0 - cov);
     if (cov <= 0.0) {
@@ -165,7 +166,7 @@ void main() {
     float dirCatch = 0.78 * keyCatch + 0.48 * bounceCatch;
 
     // Razor-crisp 1.0px bright silver-white Apple directional specular rim.
-    float rimWire = exp2(-edgeDist * edgeDist * 1.659099);
+    float rimWire = smoothstep(1.25, 0.0, abs(sd + 0.5));
     float fresnelSheen = grazingFresnel * (0.18 + 0.78 * keyCatch + 0.48 * bounceCatch);
     float gate = smoothstep(0.03, 0.72, rawLuma);
     float rimAmb = min(((0.22 + 0.72 * dirCatch) * rimWire + fresnelSheen * 0.24) * uLighting.y, 0.88);

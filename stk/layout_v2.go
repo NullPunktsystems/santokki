@@ -31,18 +31,18 @@ func isDarkTheme(th *material.Theme) bool {
 	return luma < 128
 }
 
-// drawInsetPillHighlight paints the unified luminous translucent glass active
-// indicator (dark rgba(255,255,255,36) + clipped 1px top-arc rim rgba(255,255,255,88);
-// light rgba(255,255,255,195) + crisp 1px rim rgba(0,0,0,22)) used by
-// <segmented>, <tabs>, <button active>, and <iconbtn>.
+// drawInsetPillHighlight paints the unified linear-sRGB calibrated translucent
+// glass active indicator (dark NRGBA{150,168,196,22} + clipped 1px top-arc rim
+// NRGBA{255,255,255,38}; light NRGBA{255,255,255,195} + crisp 1px rim
+// NRGBA{0,0,0,22}) used by <segmented>, <tabs>, <button active>, and <iconbtn>.
 func drawInsetPillHighlight(ops *op.Ops, dark bool, rect image.Rectangle, rad int) {
 	if rect.Empty() {
 		return
 	}
 	rad = min(rad, min(rect.Dx(), rect.Dy())/2)
 	if dark {
-		fill := color.NRGBA{R: 255, G: 255, B: 255, A: 36}
-		topHi := color.NRGBA{R: 255, G: 255, B: 255, A: 88}
+		fill := color.NRGBA{R: 150, G: 168, B: 196, A: 22}
+		topHi := color.NRGBA{R: 255, G: 255, B: 255, A: 38}
 		paint.FillShape(ops, fill, clip.UniformRRect(rect, rad).Op(ops))
 		if rect.Dx() > 4 && rect.Dy() > 2 {
 			st := clip.UniformRRect(rect, rad).Push(ops)
@@ -65,21 +65,26 @@ func drawInsetPillHighlight(ops *op.Ops, dark bool, rect image.Rectangle, rad in
 	}
 }
 
-// drawHoverPillHighlight paints an obvious translucent hover capsule + subtle 1px
-// rim clipped cleanly inside UniformRRect for interactive controls.
-func drawHoverPillHighlight(ops *op.Ops, dark bool, rect image.Rectangle, rad int) {
-	if rect.Empty() {
+// drawHoverPillHighlight paints a smooth animated linear-sRGB translucent hover
+// capsule + subtle 1px rim scaled by t in [0..1] for interactive controls.
+func drawHoverPillHighlight(ops *op.Ops, dark bool, rect image.Rectangle, rad int, t float32) {
+	if rect.Empty() || t <= 0.005 {
 		return
 	}
-	rad = min(rad, min(rect.Dx(), rect.Dy())/2)
-	fill := color.NRGBA{R: 0, G: 0, B: 0, A: 16}
-	rim := color.NRGBA{R: 0, G: 0, B: 0, A: 24}
-	if dark {
-		fill = color.NRGBA{R: 255, G: 255, B: 255, A: 24}
-		rim = color.NRGBA{R: 255, G: 255, B: 255, A: 38}
+	if t > 1 {
+		t = 1
 	}
-	paint.FillShape(ops, fill, clip.UniformRRect(rect, rad).Op(ops))
-	if rect.Dx() > 4 && rect.Dy() > 2 {
+	rad = min(rad, min(rect.Dx(), rect.Dy())/2)
+	fill := color.NRGBA{R: 0, G: 0, B: 0, A: uint8(math.Round(float64(18 * t)))}
+	rim := color.NRGBA{R: 0, G: 0, B: 0, A: uint8(math.Round(float64(22 * t)))}
+	if dark {
+		fill = color.NRGBA{R: 170, G: 190, B: 220, A: uint8(math.Round(float64(16 * t)))}
+		rim = color.NRGBA{R: 200, G: 220, B: 255, A: uint8(math.Round(float64(24 * t)))}
+	}
+	if fill.A > 0 {
+		paint.FillShape(ops, fill, clip.UniformRRect(rect, rad).Op(ops))
+	}
+	if rim.A > 0 && rect.Dx() > 4 && rect.Dy() > 2 {
 		st := clip.UniformRRect(rect, rad).Push(ops)
 		paint.FillShape(ops, rim, clip.Stroke{
 			Path:  clip.UniformRRect(rect, rad).Path(ops),
@@ -87,6 +92,47 @@ func drawHoverPillHighlight(ops *op.Ops, dark bool, rect image.Rectangle, rad in
 		}.Op())
 		st.Pop()
 	}
+}
+
+// stepHover advances the per-control smooth hover animation (~140ms exponential
+// ease) with 0 heap allocations and requests a redraw only while animating.
+func (v *View) stepHover(gtx layout.Context, clickIdx int, hovered bool) float32 {
+	target := float32(0)
+	if hovered {
+		target = 1
+	}
+	if clickIdx < 0 || clickIdx >= len(v.hoverT) {
+		return target
+	}
+	cur := v.hoverT[clickIdx]
+	if gtx.Now.IsZero() {
+		v.hoverT[clickIdx] = target
+		return target
+	}
+	prev := v.hoverTime[clickIdx]
+	v.hoverTime[clickIdx] = gtx.Now
+	if prev.IsZero() {
+		v.hoverT[clickIdx] = target
+		return target
+	}
+	dt := float32(gtx.Now.Sub(prev).Seconds())
+	if dt <= 0 {
+		return cur
+	}
+	if dt > 0.05 {
+		dt = 0.05
+	}
+	// invTau = 1/0.045s reaches 95% in ~135ms for crisp, silky hover transitions.
+	const invTau = float32(22.222222)
+	alpha := 1.0 - float32(math.Exp(float64(-dt*invTau)))
+	cur += (target - cur) * alpha
+	if math.Abs(float64(target-cur)) <= 0.002 {
+		cur = target
+	} else {
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	v.hoverT[clickIdx] = cur
+	return cur
 }
 
 func (v *View) layoutOverlay(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
@@ -216,15 +262,23 @@ func (v *View) layoutSegmentedPill(gtx layout.Context, th *material.Theme, state
 	}
 
 	inset := gtx.Dp(3)
+	if v.inGlassCapsule {
+		inset = 0
+	}
 	gap := gtx.Dp(2)
 	padX := gtx.Dp(12)
-	padY := gtx.Dp(6)
+	padY := gtx.Dp(4)
+	minSegH := gtx.Dp(28)
+	if v.inGlassCapsule && v.capsuleInnerH > 0 {
+		minSegH = v.capsuleInnerH
+	}
 
 	startIdx := len(v.childMacros)
 	var segXs [32]int
 	var segWs [32]int
+	var segHoverT [32]float32
 	x := inset
-	maxH := 0
+	maxH := minSegH
 
 	for i, item := range n.Items {
 		if i > 0 {
@@ -232,25 +286,44 @@ func (v *View) layoutSegmentedPill(gtx layout.Context, th *material.Theme, state
 		}
 		active := i == activeIdx
 		hovered := false
-		if !active && n.TabStart >= 0 && int(n.TabStart)+i < len(v.clicks) {
-			hovered = v.clicks[int(n.TabStart)+i].Hovered()
+		cIdx := -1
+		if n.TabStart >= 0 && int(n.TabStart)+i < len(v.clicks) {
+			cIdx = int(n.TabStart) + i
+			if !active {
+				hovered = v.clicks[cIdx].Hovered()
+			}
 		}
-		fg := mixColor(th.Palette.Fg, th.Palette.Bg, 0.32)
+		ht := v.stepHover(gtx, cIdx, hovered)
+		if i < len(segHoverT) {
+			segHoverT[i] = ht
+		}
+		fg := mixColor(th.Palette.Fg, th.Palette.Bg, 0.32*(1-ht))
 		w := font.Normal
 		if active {
 			fg = th.Palette.Fg
 			w = font.SemiBold
-		} else if hovered {
-			fg = th.Palette.Fg
 		}
 		m := op.Record(gtx.Ops)
 		cgtx := gtx
 		cgtx.Constraints.Min = image.Point{}
-		td := drawTextRun(cgtx, th, item, font.Font{Typeface: th.Face, Weight: w}, th.TextSize, fg)
+		td := drawTextRunLines(cgtx, th, item, font.Font{Typeface: th.Face, Weight: w}, th.TextSize, fg, 1)
 		tCall := m.Stop()
 
-		segW := td.Size.X + 2*padX
-		segH := td.Size.Y + 2*padY
+		// Lock segment width using SemiBold metrics regardless of active state so
+		// switching active segment never resizes the pill by even 1px.
+		cellW := td.Size.X
+		if !active {
+			v.segMeasureOps.Reset()
+			mgtx := cgtx
+			mgtx.Ops = &v.segMeasureOps
+			boldDims := drawTextRunLines(mgtx, th, item, font.Font{Typeface: th.Face, Weight: font.SemiBold}, th.TextSize, fg, 1)
+			if boldDims.Size.X > cellW {
+				cellW = boldDims.Size.X
+			}
+		}
+
+		segW := cellW + 2*padX
+		segH := max(td.Size.Y+2*padY, minSegH)
 		v.childMacros = append(v.childMacros, tCall)
 		v.childDims = append(v.childDims, td)
 		if i < len(segXs) {
@@ -265,7 +338,10 @@ func (v *View) layoutSegmentedPill(gtx layout.Context, th *material.Theme, state
 
 	totalW := x + inset
 	totalH := maxH + 2*inset
-	innerRad := max(totalH/2-inset, gtx.Dp(4))
+	innerRad := maxH / 2
+	if v.inGlassCapsule && v.capsuleRad > 0 && v.capsuleRad < innerRad {
+		innerRad = v.capsuleRad
+	}
 
 	pillX := inset
 	pillW := 0
@@ -307,12 +383,15 @@ func (v *View) layoutSegmentedPill(gtx layout.Context, th *material.Theme, state
 			cl := &v.clicks[int(n.TabStart)+i]
 			cgtx := gtx
 			cgtx.Constraints = layout.Exact(image.Pt(sw, maxH))
-			isHovered := i != activeIdx && cl.Hovered()
+			var ht float32
+			if i != activeIdx && i < len(segHoverT) {
+				ht = segHoverT[i]
+			}
 			dark := isDarkTheme(th)
 			cl.Layout(cgtx, func(bgtx layout.Context) layout.Dimensions {
 				pointer.CursorPointer.Add(bgtx.Ops)
-				if isHovered {
-					drawHoverPillHighlight(bgtx.Ops, dark, image.Rectangle{Max: image.Pt(sw, maxH)}, innerRad)
+				if ht > 0.005 {
+					drawHoverPillHighlight(bgtx.Ops, dark, image.Rectangle{Max: image.Pt(sw, maxH)}, innerRad, ht)
 				}
 				off := op.Offset(image.Pt((sw-dimsList[i].Size.X)/2, (maxH-dimsList[i].Size.Y)/2)).Push(bgtx.Ops)
 				macros[i].Add(bgtx.Ops)
@@ -384,6 +463,11 @@ func (v *View) layoutIconBtn(gtx layout.Context, th *material.Theme, state State
 	inset := gtx.Dp(3)
 	btnW := max(iconPx+gtx.Dp(14), gtx.Dp(32))
 	btnH := max(iconPx+gtx.Dp(14), gtx.Dp(32))
+	if v.inGlassCapsule {
+		inset = 0
+		btnW = gtx.Dp(32)
+		btnH = gtx.Dp(32)
+	}
 	if n.Width > 0 {
 		btnW = gtx.Dp(unit.Dp(n.Width))
 	}
@@ -392,8 +476,9 @@ func (v *View) layoutIconBtn(gtx layout.Context, th *material.Theme, state State
 	}
 	sz := gtx.Constraints.Constrain(image.Pt(btnW, btnH))
 
-	fg := mixColor(th.Palette.Fg, th.Palette.Bg, 0.25)
-	if active || (click != nil && click.Hovered()) {
+	hoverT := v.stepHover(gtx, int(n.ClickIdx), !active && click != nil && click.Hovered() && !n.Disabled)
+	fg := mixColor(th.Palette.Fg, th.Palette.Bg, 0.25*(1-hoverT))
+	if active {
 		fg = th.Palette.Fg
 	}
 	if n.HasFg {
@@ -410,10 +495,10 @@ func (v *View) layoutIconBtn(gtx layout.Context, th *material.Theme, state State
 			pillRect := image.Rect(inset, inset, max(inset+1, sz.X-inset), max(inset+1, sz.Y-inset))
 			rad := max(min(pillRect.Dx(), pillRect.Dy())/2, gtx.Dp(4))
 			drawInsetPillHighlight(bgtx.Ops, isDarkTheme(th), pillRect, rad)
-		} else if click != nil && click.Hovered() {
+		} else if hoverT > 0.005 {
 			pillRect := image.Rect(inset, inset, max(inset+1, sz.X-inset), max(inset+1, sz.Y-inset))
 			rad := max(min(pillRect.Dx(), pillRect.Dy())/2, gtx.Dp(4))
-			drawHoverPillHighlight(bgtx.Ops, isDarkTheme(th), pillRect, rad)
+			drawHoverPillHighlight(bgtx.Ops, isDarkTheme(th), pillRect, rad, hoverT)
 		}
 		if doc, ok := svg.IconByName(n.IconName); ok && doc != nil {
 			off := op.Offset(image.Pt((sz.X-iconPx)/2, (sz.Y-iconPx)/2)).Push(bgtx.Ops)
@@ -484,10 +569,11 @@ func (v *View) layoutAccordion(gtx layout.Context, th *material.Theme, state Sta
 	hdrH := max(td.Size.Y+2*padY, iconPx+2*padY)
 	hdrSz := image.Pt(hdrW, hdrH)
 
+	accHoverT := v.stepHover(gtx, int(n.ClickIdx), click != nil && click.Hovered())
 	drawHdr := func(hgtx layout.Context) layout.Dimensions {
 		pointer.CursorPointer.Add(hgtx.Ops)
-		if click != nil && click.Hovered() {
-			drawHoverPillHighlight(hgtx.Ops, isDarkTheme(th), image.Rectangle{Max: hdrSz}, gtx.Dp(8))
+		if accHoverT > 0.005 {
+			drawHoverPillHighlight(hgtx.Ops, isDarkTheme(th), image.Rectangle{Max: hdrSz}, gtx.Dp(8), accHoverT)
 		}
 		chevName := "chevron"
 		if isOpen {

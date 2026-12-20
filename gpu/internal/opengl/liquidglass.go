@@ -598,7 +598,7 @@ func (b *Backend) DrawLiquidGlass(desc driver.LiquidGlassPassDesc) error {
 	// Step 3: Split-Draw interior fast-path + optical rim composite into origDrawFBO.
 	minDim := min(panelW, panelH)
 	radius := min(max(desc.BackdropAndShape[2], 0.0), minDim*0.5)
-	maxBevel := max(1.0, 0.34*minDim)
+	maxBevel := max(1.0, 0.26*minDim)
 	bevelW := min(max(desc.Optics[0], 1.0), maxBevel)
 	margin := int(math.Ceil(float64(max(bevelW, radius)))) + 1
 

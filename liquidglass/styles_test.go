@@ -82,44 +82,48 @@ func TestCapsuleCircleContinuityAndConvexDomeProfile(t *testing.T) {
 func TestThinPillOpticalClampingAndWhisperDispersion(t *testing.T) {
 	t.Parallel()
 
-	// Thin 34px-tall toolbar pill: effective bevel <= 0.34*34 = 11.56px,
+	// Thin 34px-tall toolbar pill: effective bevel <= 0.26*34 = 8.84px,
 	// effective thickness <= 0.85*34 = 28.9px, calm undistorted center,
-	// 0-pass crystal-clear refraction, ~7% translucent dark tint rgba(220,234,255,18),
-	// crisp 1.18 specular rim, and subtle 0.016 dispersion.
+	// 1-pass silky micro-frost, linear-sRGB dark tint rgba(140,168,210,12),
+	// crisp 1.15 specular rim, and subtle 0.008 dispersion.
 	clearDark := ParamsForStyle(StyleClear, true, 0.20, 17)
-	if clearDark.Dispersion != 0.016 {
-		t.Fatalf("StyleClear dispersion = %v, want 0.016", clearDark.Dispersion)
+	if clearDark.Dispersion != 0.008 {
+		t.Fatalf("StyleClear dispersion = %v, want 0.008", clearDark.Dispersion)
 	}
-	if clearDark.BlurPasses != 0 {
-		t.Fatalf("StyleClear BlurPasses = %d, want 0", clearDark.BlurPasses)
+	if clearDark.BlurPasses != 1 {
+		t.Fatalf("StyleClear BlurPasses = %d, want 1", clearDark.BlurPasses)
 	}
-	if clearDark.Tint != (color.NRGBA{R: 220, G: 234, B: 255, A: 18}) {
-		t.Fatalf("StyleClear dark tint = %+v, want rgba(220,234,255,18)", clearDark.Tint)
+	if clearDark.Tint != (color.NRGBA{R: 140, G: 168, B: 210, A: 12}) {
+		t.Fatalf("StyleClear dark tint = %+v, want rgba(140,168,210,12)", clearDark.Tint)
 	}
-	if clearDark.SpecularStrength != 1.18 {
-		t.Fatalf("StyleClear SpecularStrength = %v, want 1.18", clearDark.SpecularStrength)
+	if clearDark.SpecularStrength != 1.15 {
+		t.Fatalf("StyleClear SpecularStrength = %v, want 1.15", clearDark.SpecularStrength)
 	}
-	if clearDark.Vibrancy != 1.38 {
-		t.Fatalf("StyleClear Vibrancy = %v, want 1.38", clearDark.Vibrancy)
+	if clearDark.Vibrancy != 1.30 {
+		t.Fatalf("StyleClear Vibrancy = %v, want 1.30", clearDark.Vibrancy)
 	}
-	if clearDark.IOR != 1.50 || clearDark.BevelWidth != 14.0 || clearDark.Thickness != 36.0 || clearDark.CausticStrength != 0.16 {
-		t.Fatalf("StyleClear optics = (IOR=%v Bevel=%v Thick=%v Caustic=%v), want (1.50, 14, 36, 0.16)",
+	if clearDark.IOR != 1.42 || clearDark.BevelWidth != 12.0 || clearDark.Thickness != 18.0 || clearDark.CausticStrength != 0.14 {
+		t.Fatalf("StyleClear optics = (IOR=%v Bevel=%v Thick=%v Caustic=%v), want (1.42, 12, 18, 0.14)",
 			clearDark.IOR, clearDark.BevelWidth, clearDark.Thickness, clearDark.CausticStrength)
 	}
 
 	frostedDark := ParamsForStyle(StyleFrosted, true, 0.2, 16)
-	if frostedDark.Tint != (color.NRGBA{R: 22, G: 27, B: 38, A: 68}) {
-		t.Fatalf("StyleFrosted dark tint = %+v, want rgba(22,27,38,68)", frostedDark.Tint)
+	if frostedDark.Tint != (color.NRGBA{R: 24, G: 30, B: 44, A: 38}) {
+		t.Fatalf("StyleFrosted dark tint = %+v, want rgba(24,30,44,38)", frostedDark.Tint)
 	}
-	if frostedDark.BlurPasses != 3 || frostedDark.Vibrancy != 1.32 || frostedDark.SpecularStrength != 1.05 {
-		t.Fatalf("StyleFrosted params = (Blur=%d Vib=%v Spec=%v), want (3, 1.32, 1.05)",
+	if frostedDark.BlurPasses != 3 || frostedDark.Vibrancy != 1.28 || frostedDark.SpecularStrength != 0.95 {
+		t.Fatalf("StyleFrosted params = (Blur=%d Vib=%v Spec=%v), want (3, 1.28, 0.95)",
 			frostedDark.BlurPasses, frostedDark.Vibrancy, frostedDark.SpecularStrength)
 	}
-	if frostedDark.Dispersion != 0.012 {
-		t.Fatalf("StyleFrosted dispersion = %v, want 0.012", frostedDark.Dispersion)
+	if frostedDark.Dispersion != 0.008 {
+		t.Fatalf("StyleFrosted dispersion = %v, want 0.008", frostedDark.Dispersion)
 	}
 	if d := ParamsForStyle(StyleDarkObsidian, true, 0.2, 16).Dispersion; d != 0.014 {
 		t.Fatalf("StyleDarkObsidian dispersion = %v, want 0.014", d)
+	}
+	// Light-mode StyleDarkObsidian must adapt to bright frosted quartz (never dark charcoal).
+	if obsLight := ParamsForStyle(StyleDarkObsidian, false, 0.8, 16); obsLight.Tint.R < 220 || obsLight.Theme != ThemeTechnicalDaylight {
+		t.Fatalf("StyleDarkObsidian light mode must render bright frosted glass, got %+v theme=%v", obsLight.Tint, obsLight.Theme)
 	}
 	if d := ParamsForStyle(StyleUltraThin, true, 0.2, 14).Dispersion; d != 0.008 {
 		t.Fatalf("StyleUltraThin dispersion = %v, want 0.008", d)
@@ -132,8 +136,8 @@ func TestThinPillOpticalClampingAndWhisperDispersion(t *testing.T) {
 	oversized.BevelWidth = 44.0
 	oversized.Thickness = 115.0
 	sanPill := oversized.Sanitize(image.Pt(220, 34))
-	if sanPill.BevelWidth > 0.34*34.0+1e-4 {
-		t.Fatalf("34px pill BevelWidth = %v, want <= %v", sanPill.BevelWidth, 0.34*34.0)
+	if sanPill.BevelWidth > 0.26*34.0+1e-4 {
+		t.Fatalf("34px pill BevelWidth = %v, want <= %v", sanPill.BevelWidth, 0.26*34.0)
 	}
 	if sanPill.Thickness > 0.85*34.0+1e-4 {
 		t.Fatalf("34px pill Thickness = %v, want <= %v", sanPill.Thickness, 0.85*34.0)

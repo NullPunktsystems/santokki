@@ -179,8 +179,8 @@ func (p Params) Sanitize(sz image.Point) Params {
 			p.SquircleN = 2.0 + (p.SquircleN-2.0)*(1.0-tPill)
 		}
 	}
-	rawBevel := max(finite32(p.BevelWidth, 15.0), 1.0)
-	maxBevel := max(1.0, minDim*0.34)
+	rawBevel := max(finite32(p.BevelWidth, 12.0), 1.0)
+	maxBevel := max(1.0, minDim*0.26)
 	p.BevelWidth = clamp32(rawBevel, 1.0, maxBevel)
 	rawThick := clamp32(finite32(p.Thickness, 34.0), 0.0, 180.0)
 	if rawBevel > p.BevelWidth && rawBevel > 1e-3 {
