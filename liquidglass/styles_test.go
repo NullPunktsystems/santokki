@@ -108,11 +108,11 @@ func TestThinPillOpticalClampingAndWhisperDispersion(t *testing.T) {
 	}
 
 	frostedDark := ParamsForStyle(StyleFrosted, true, 0.2, 16)
-	if frostedDark.Tint != (color.NRGBA{R: 24, G: 30, B: 44, A: 38}) {
-		t.Fatalf("StyleFrosted dark tint = %+v, want rgba(24,30,44,38)", frostedDark.Tint)
+	if frostedDark.Tint != (color.NRGBA{R: 110, G: 132, B: 168, A: 18}) {
+		t.Fatalf("StyleFrosted dark tint = %+v, want rgba(110,132,168,18)", frostedDark.Tint)
 	}
-	if frostedDark.BlurPasses != 3 || frostedDark.Vibrancy != 1.28 || frostedDark.SpecularStrength != 0.95 {
-		t.Fatalf("StyleFrosted params = (Blur=%d Vib=%v Spec=%v), want (3, 1.28, 0.95)",
+	if frostedDark.BlurPasses != 4 || frostedDark.Vibrancy != 1.28 || frostedDark.SpecularStrength != 0.95 {
+		t.Fatalf("StyleFrosted params = (Blur=%d Vib=%v Spec=%v), want (4, 1.28, 0.95)",
 			frostedDark.BlurPasses, frostedDark.Vibrancy, frostedDark.SpecularStrength)
 	}
 	if frostedDark.Dispersion != 0.008 {

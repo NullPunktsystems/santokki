@@ -60,6 +60,7 @@ type View struct {
 	childDims      []layout.Dimensions
 	measureOps     op.Ops
 	segMeasureOps  op.Ops
+	inGlass        bool
 	inGlassCapsule bool
 	capsuleRad     int
 	capsuleInnerH  int

@@ -4,6 +4,7 @@ package stk
 
 import (
 	"image"
+	"image/color"
 
 	"github.com/NullPunktsystems/santokki/font"
 	"github.com/NullPunktsystems/santokki/layout"
@@ -138,9 +139,20 @@ func (v *View) layoutInput(gtx layout.Context, th *material.Theme, state State, 
 	}
 	h := max(gtx.Dp(28), gtx.Sp(th.TextSize)+gtx.Dp(12))
 	rect := image.Rect(0, 0, w, h)
-	paint.FillShape(gtx.Ops, mixColor(th.Palette.Bg, th.Palette.Fg, 0.06), clip.UniformRRect(rect, gtx.Dp(4)).Op(gtx.Ops))
-	paint.FillShape(gtx.Ops, mixColor(th.Palette.Bg, th.Palette.Fg, 0.22), clip.Stroke{
-		Path:  clip.UniformRRect(rect, gtx.Dp(4)).Path(gtx.Ops),
+	inBg := mixColor(th.Palette.Bg, th.Palette.Fg, 0.06)
+	inBorder := mixColor(th.Palette.Bg, th.Palette.Fg, 0.22)
+	if v.inGlass {
+		if isDarkTheme(th) {
+			inBg = color.NRGBA{R: 255, G: 255, B: 255, A: 14}
+			inBorder = color.NRGBA{R: 255, G: 255, B: 255, A: 28}
+		} else {
+			inBg = color.NRGBA{R: 0, G: 0, B: 0, A: 10}
+			inBorder = color.NRGBA{R: 0, G: 0, B: 0, A: 24}
+		}
+	}
+	paint.FillShape(gtx.Ops, inBg, clip.UniformRRect(rect, gtx.Dp(6)).Op(gtx.Ops))
+	paint.FillShape(gtx.Ops, inBorder, clip.Stroke{
+		Path:  clip.UniformRRect(rect, gtx.Dp(6)).Path(gtx.Ops),
 		Width: 1,
 	}.Op())
 

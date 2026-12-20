@@ -32,28 +32,20 @@ func isDarkTheme(th *material.Theme) bool {
 }
 
 // drawInsetPillHighlight paints the unified linear-sRGB calibrated translucent
-// glass active indicator (dark NRGBA{150,168,196,22} + clipped 1px top-arc rim
-// NRGBA{255,255,255,38}; light NRGBA{255,255,255,195} + crisp 1px rim
-// NRGBA{0,0,0,22}) used by <segmented>, <tabs>, <button active>, and <iconbtn>.
+// glass active indicator with a smooth concentric rounded 1px inner rim
+// (never a flat chopped top line) used by <segmented>, <tabs>, <button active>,
+// and <iconbtn>.
 func drawInsetPillHighlight(ops *op.Ops, dark bool, rect image.Rectangle, rad int) {
 	if rect.Empty() {
 		return
 	}
 	rad = min(rad, min(rect.Dx(), rect.Dy())/2)
-	if dark {
-		fill := color.NRGBA{R: 150, G: 168, B: 196, A: 22}
-		topHi := color.NRGBA{R: 255, G: 255, B: 255, A: 38}
-		paint.FillShape(ops, fill, clip.UniformRRect(rect, rad).Op(ops))
-		if rect.Dx() > 4 && rect.Dy() > 2 {
-			st := clip.UniformRRect(rect, rad).Push(ops)
-			topRect := image.Rect(rect.Min.X, rect.Min.Y, rect.Max.X, rect.Min.Y+1)
-			paint.FillShape(ops, topHi, clip.Rect(topRect).Op())
-			st.Pop()
-		}
-		return
-	}
 	fill := color.NRGBA{R: 255, G: 255, B: 255, A: 195}
 	rim := color.NRGBA{R: 0, G: 0, B: 0, A: 22}
+	if dark {
+		fill = color.NRGBA{R: 150, G: 168, B: 196, A: 22}
+		rim = color.NRGBA{R: 255, G: 255, B: 255, A: 34}
+	}
 	paint.FillShape(ops, fill, clip.UniformRRect(rect, rad).Op(ops))
 	if rect.Dx() > 4 && rect.Dy() > 2 {
 		st := clip.UniformRRect(rect, rad).Push(ops)
@@ -711,6 +703,8 @@ func (v *View) layoutModal(gtx layout.Context, th *material.Theme, state State, 
 	}
 
 	if n.FirstChild >= 0 {
+		prevInGlass := v.inGlass
+		v.inGlass = true
 		boff := image.Pt(pad, curY)
 		bst := op.Offset(boff).Push(gtx.Ops)
 		cgtx := gtx
@@ -722,6 +716,7 @@ func (v *View) layoutModal(gtx layout.Context, th *material.Theme, state State, 
 			Gap:        n.Gap,
 		}, loopVar, loopVal, cardOrigin.Add(boff))
 		bst.Pop()
+		v.inGlass = prevInGlass
 	}
 	st.Pop()
 	return layout.Dimensions{Size: avail}

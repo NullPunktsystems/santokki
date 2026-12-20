@@ -425,6 +425,7 @@ func (v *View) layoutGlass(gtx layout.Context, th *material.Theme, state State, 
 		rad = gtx.Dp(unit.Dp(n.Radius))
 	}
 
+	prevInGlass := v.inGlass
 	prevInCapsule := v.inGlassCapsule
 	prevCapsuleRad := v.capsuleRad
 	prevCapsuleInnerH := v.capsuleInnerH
@@ -438,6 +439,7 @@ func (v *View) layoutGlass(gtx layout.Context, th *material.Theme, state State, 
 	if isCapsule && pad < gtx.Dp(4) {
 		pad = gtx.Dp(4)
 	}
+	v.inGlass = true
 	v.inGlassCapsule = isCapsule
 	v.capsuleRad = max(rad-pad, 0)
 	v.capsuleInnerH = gtx.Dp(28)
@@ -453,6 +455,7 @@ func (v *View) layoutGlass(gtx layout.Context, th *material.Theme, state State, 
 	}, loopVar, loopVal, origin.Add(image.Pt(pad, pad)))
 	childCall := m.Stop()
 
+	v.inGlass = prevInGlass
 	v.inGlassCapsule = prevInCapsule
 	v.capsuleRad = prevCapsuleRad
 	v.capsuleInnerH = prevCapsuleInnerH
@@ -518,13 +521,23 @@ func (v *View) layoutSurface(gtx layout.Context, th *material.Theme, state State
 	rect := image.Rectangle{Max: boxSize}
 	rad = clampRadius(rad, boxSize)
 	bg := th.Palette.Bg
+	border := mixColor(th.Palette.Bg, th.Palette.Fg, 0.14)
 	if n.HasBg {
 		bg = n.Bg
+	} else if v.inGlass {
+		// Inside <glass>, keep sub-cards genuinely translucent so frosted glass
+		// shines cleanly through the entire Inspector/Explorer panel.
+		if isDarkTheme(th) {
+			bg = color.NRGBA{R: 255, G: 255, B: 255, A: 10}
+			border = color.NRGBA{R: 255, G: 255, B: 255, A: 22}
+		} else {
+			bg = color.NRGBA{R: 0, G: 0, B: 0, A: 8}
+			border = color.NRGBA{R: 0, G: 0, B: 0, A: 18}
+		}
 	} else {
 		bg = mixColor(th.Palette.Bg, th.Palette.Fg, 0.05)
 	}
 	paint.FillShape(gtx.Ops, bg, clip.UniformRRect(rect, rad).Op(gtx.Ops))
-	border := mixColor(th.Palette.Bg, th.Palette.Fg, 0.14)
 	paint.FillShape(gtx.Ops, border, clip.Stroke{
 		Path:  clip.UniformRRect(rect, rad).Path(gtx.Ops),
 		Width: 1,

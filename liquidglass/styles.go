@@ -110,13 +110,13 @@ func ParamsForTintedStyle(style StylePreset, accent color.NRGBA, dark bool, back
 		}
 
 	case StyleFrosted:
-		// Silky subsurface satin frost (3-pass Dual-Kawase diffusion) for floating
-		// panels, inspectors, dropdowns, and modals: linear-sRGB translucent frost
-		// with visible refracted backdrop and crisp 1.0px directional rim catchlight.
+		// Silky subsurface satin frost (4-pass Dual-Kawase diffusion) for floating
+		// panels, inspectors, dropdowns, and modals: linear-sRGB frosted lift so
+		// blurred grid lines & 3D geometry unmistakably show through the entire panel.
 		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 128}
 		spec := float32(0.90)
 		if dark {
-			tint = color.NRGBA{R: 24, G: 30, B: 44, A: 38}
+			tint = color.NRGBA{R: 110, G: 132, B: 168, A: 18}
 			spec = 0.95
 		}
 		return Params{
@@ -126,7 +126,7 @@ func ParamsForTintedStyle(style StylePreset, accent color.NRGBA, dark bool, back
 			Thickness:        22.0,
 			IOR:              1.44,
 			Dispersion:       0.008,
-			BlurPasses:       3,
+			BlurPasses:       4,
 			Tint:             tint,
 			FresnelF0:        0.048,
 			SpecularStrength: spec,

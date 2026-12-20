@@ -112,8 +112,7 @@ void main() {
     if (sd >= 3.2) {
         discard;
     }
-    float aa = clamp(fwidth(sd), 0.5, 0.85);
-    float cov = smoothstep(aa, -aa, sd);
+    float cov = clamp(0.5 - sd / 0.85, 0.0, 1.0);
     float shDist = max(sd - 0.45 * max(grad.y, 0.0), 0.0);
     float shadowA = 0.12 * exp2(-shDist * shDist * 0.55) * (1.0 - cov);
     if (cov <= 0.0) {
@@ -165,8 +164,9 @@ void main() {
     float bounceCatch = bncPos * bncPos;
     float dirCatch = 0.78 * keyCatch + 0.48 * bounceCatch;
 
-    // Razor-crisp 1.0px bright silver-white Apple directional specular rim.
-    float rimWire = smoothstep(1.25, 0.0, abs(sd + 0.5));
+    // Smooth Gaussian 1.0px bright silver-white Apple directional specular rim.
+    float rimDist = (sd + 0.75) / 0.65;
+    float rimWire = exp(-(rimDist * rimDist));
     float fresnelSheen = grazingFresnel * (0.18 + 0.78 * keyCatch + 0.48 * bounceCatch);
     float gate = smoothstep(0.03, 0.72, rawLuma);
     float rimAmb = min(((0.22 + 0.72 * dirCatch) * rimWire + fresnelSheen * 0.24) * uLighting.y, 0.88);
