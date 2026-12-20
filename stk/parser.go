@@ -740,6 +740,8 @@ func parseAttrs(s string, node *Node, styles map[string]StyleRule) {
 				node.Disabled = true
 			case "vertical":
 				node.Vertical = true
+			case "active":
+				node.ActiveExpr = "true"
 			}
 			continue
 		}
@@ -843,6 +845,9 @@ func parseAttrs(s string, node *Node, styles map[string]StyleRule) {
 			}
 		case "active":
 			expr := strings.TrimSpace(val)
+			if strings.HasPrefix(expr, "{{") && strings.HasSuffix(expr, "}}") {
+				expr = strings.TrimSpace(expr[2 : len(expr)-2])
+			}
 			if strings.HasPrefix(expr, "!") {
 				node.ActiveNegated = true
 				expr = strings.TrimSpace(expr[1:])

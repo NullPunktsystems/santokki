@@ -44,11 +44,25 @@
       "message": "unguarded field access signal.Body on pointer parameter"
     },
     {
-      "fingerprint": "4e579be8211863f5",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "7af702f951fdb3c7",
+      "rule_id": "SYUBIL011",
       "file": "app/internal/ibus/ibus.go",
       "function": "ibusAttr",
       "message": "slice \"r\" is appended inside a loop with known bound (len(vv)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "a849c8d19fd1449f",
+      "rule_id": "SYUBIL031",
+      "file": "app/internal/ibus/ibus.go",
+      "function": "(IBus).Stop",
+      "message": "error return value of Close() is ignored"
+    },
+    {
+      "fingerprint": "cb1ec898e73ad152",
+      "rule_id": "SYUBIL031",
+      "file": "app/internal/ibus/ibus.go",
+      "function": "startWithAddr",
+      "message": "error return value of Close() is ignored"
     },
     {
       "fingerprint": "b04b5841bce6f0c0",
@@ -58,11 +72,32 @@
       "message": "fmt.Errorf formats error argument with %v instead of %w, breaking errors.Is/errors.As"
     },
     {
+      "fingerprint": "ac36a8ac2cef1b41",
+      "rule_id": "SYUBIL031",
+      "file": "app/livehud.go",
+      "function": "(liveHUDController).close",
+      "message": "error return value of Lock() is ignored"
+    },
+    {
+      "fingerprint": "fd7a8e34fc360ea9",
+      "rule_id": "SYUBIL031",
+      "file": "app/livehud.go",
+      "function": "(liveHUDController).setRate",
+      "message": "error return value of Lock() is ignored"
+    },
+    {
       "fingerprint": "f73eaa4ebe83f32a",
       "rule_id": "SYUBIL005",
       "file": "app/os_unix.go",
       "function": "newWindow",
       "message": "unguarded field access window.ProcessEvent on pointer parameter"
+    },
+    {
+      "fingerprint": "cbcf53108d77d848",
+      "rule_id": "SYUBIL031",
+      "file": "app/os_unix.go",
+      "function": "newWindow",
+      "message": "if errFirst == nil branch has no else clause and errFirst is never handled afterwards"
     },
     {
       "fingerprint": "73f7fed3ff792d79",
@@ -499,6 +534,62 @@
       "message": "unsynchronized write of struct field repeatState.now without holding mutex (protected under lock in other methods)"
     },
     {
+      "fingerprint": "2cd5558f45885ed5",
+      "rule_id": "SYUBIL030",
+      "file": "app/os_wayland.go",
+      "function": "(wlDisplay).writeClipboard",
+      "message": "C.CString result passed directly to C.wl_data_source_offer without being stored or freed"
+    },
+    {
+      "fingerprint": "46dad2a3bb15a7ac",
+      "rule_id": "SYUBIL031",
+      "file": "app/os_wayland.go",
+      "function": "(wlDisplay).createNativeWindow",
+      "message": "if err == nil branch has no else clause and err is never handled afterwards"
+    },
+    {
+      "fingerprint": "52ee754cef886df8",
+      "rule_id": "SYUBIL031",
+      "file": "app/os_wayland.go",
+      "function": "(wlDisplay).readClipboard",
+      "message": "error return value of Close() is ignored"
+    },
+    {
+      "fingerprint": "8a394ba0ee99afbf",
+      "rule_id": "SYUBIL031",
+      "file": "app/os_wayland.go",
+      "function": "(window).WriteClipboard",
+      "message": "error return value of writeClipboard() is ignored"
+    },
+    {
+      "fingerprint": "8c4bb84582b52200",
+      "rule_id": "SYUBIL031",
+      "file": "app/os_wayland.go",
+      "function": "(repeatState).Repeat",
+      "message": "error return value of Lock() is ignored"
+    },
+    {
+      "fingerprint": "9bef2259b7dc349b",
+      "rule_id": "SYUBIL031",
+      "file": "app/os_wayland.go",
+      "function": "(repeatState).Advance",
+      "message": "error return value of Lock() is ignored"
+    },
+    {
+      "fingerprint": "cad2d4f185726a2d",
+      "rule_id": "SYUBIL031",
+      "file": "app/os_wayland.go",
+      "function": "(window).ReadClipboard$func",
+      "message": "error return value of io.ReadAll() is explicitly discarded with _"
+    },
+    {
+      "fingerprint": "f6c869d8190f9dd0",
+      "rule_id": "SYUBIL031",
+      "file": "app/os_wayland.go",
+      "function": "(window).ReadClipboard$func",
+      "message": "error return value of Close() is ignored"
+    },
+    {
       "fingerprint": "b8470876c8bb141a",
       "rule_id": "SYUBIL022",
       "file": "app/os_x11.go",
@@ -520,6 +611,62 @@
       "message": "unreachable if-branch: condition is mathematically unsatisfiable under current bounds/path constraints"
     },
     {
+      "fingerprint": "d29c64a8d87cb710",
+      "rule_id": "SYUBIL030",
+      "file": "app/os_x11.go",
+      "function": "x11DetectUIScale",
+      "message": "passing unpinned Go pointer to Go pointer into C.XrmGetResource (&t where t contains a Go pointer) violates CGO pointer rules and panics at runtime"
+    },
+    {
+      "fingerprint": "2e379e9574461404",
+      "rule_id": "SYUBIL031",
+      "file": "app/os_x11.go",
+      "function": "x11DetectUIScale",
+      "message": "if err == nil branch has no else clause and err is never handled afterwards"
+    },
+    {
+      "fingerprint": "4403ed0cb031b33a",
+      "rule_id": "SYUBIL034",
+      "file": "app/os_x11.go",
+      "function": "newX11Window",
+      "message": "if-init short declaration shadows outer err variable that is later referenced or returned"
+    },
+    {
+      "fingerprint": "94ef63d2598df436",
+      "rule_id": "SYUBIL034",
+      "file": "app/os_x11.go",
+      "function": "newX11Window",
+      "message": "composite literal of external type C.XClassHint uses unkeyed fields"
+    },
+    {
+      "fingerprint": "5ae6e76d2f93521b",
+      "rule_id": "SYUBIL031",
+      "file": "app/present.go",
+      "function": "(Window).DamageRects",
+      "message": "error return value of Lock() is ignored"
+    },
+    {
+      "fingerprint": "a1329a6a8e32ca68",
+      "rule_id": "SYUBIL031",
+      "file": "app/present.go",
+      "function": "(Window).takeDamageRects",
+      "message": "error return value of Lock() is ignored"
+    },
+    {
+      "fingerprint": "bea9cb9f3773bfef",
+      "rule_id": "SYUBIL031",
+      "file": "app/present.go",
+      "function": "(Window).ClearDamageRects",
+      "message": "error return value of Lock() is ignored"
+    },
+    {
+      "fingerprint": "08d73faed6fa5eae",
+      "rule_id": "SYUBIL034",
+      "file": "app/vulkan.go",
+      "function": "(vkContext).refresh",
+      "message": "if-init short declaration shadows outer err variable that is later referenced or returned"
+    },
+    {
       "fingerprint": "8f206ed3239fbf9b",
       "rule_id": "SYUBIL005",
       "file": "app/window.go",
@@ -539,6 +686,48 @@
       "file": "app/window.go",
       "function": "(Window).updateState",
       "message": "unreachable if-branch: condition is mathematically unsatisfiable under current bounds/path constraints"
+    },
+    {
+      "fingerprint": "6d61d1ed74889b56",
+      "rule_id": "SYUBIL031",
+      "file": "app/window.go",
+      "function": "(Window).validateAndProcess",
+      "message": "error return value of SetPresentMode() is explicitly discarded with _"
+    },
+    {
+      "fingerprint": "787894a0727795bc",
+      "rule_id": "SYUBIL031",
+      "file": "app/window.go",
+      "function": "(Window).destroyGPU",
+      "message": "error return value of Lock() is ignored"
+    },
+    {
+      "fingerprint": "7dafeb6a8bd021a5",
+      "rule_id": "SYUBIL031",
+      "file": "app/window.go",
+      "function": "(Window).processEvent",
+      "message": "error return value of Lock() is ignored"
+    },
+    {
+      "fingerprint": "cf7a01156c578f47",
+      "rule_id": "SYUBIL031",
+      "file": "app/window.go",
+      "function": "(Window).nextEvent",
+      "message": "error return value of Lock() is ignored"
+    },
+    {
+      "fingerprint": "ddfa4608f6b910fa",
+      "rule_id": "SYUBIL031",
+      "file": "app/window.go",
+      "function": "(callbacks).SetDriver",
+      "message": "error return value of Lock() is ignored"
+    },
+    {
+      "fingerprint": "e6ef123df2b48a3d",
+      "rule_id": "SYUBIL031",
+      "file": "app/window.go",
+      "function": "(Window).Invalidate",
+      "message": "error return value of Lock() is ignored"
     },
     {
       "fingerprint": "9d6845297ed6a0d3",
@@ -569,11 +758,60 @@
       "message": "unguarded division/modulo by n"
     },
     {
-      "fingerprint": "769fb730de968293",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "26dd08e2f2f59133",
+      "rule_id": "SYUBIL031",
+      "file": "cmd/santokki-bench/main.go",
+      "function": "main",
+      "message": "error return value of fmt.Fprintf() is ignored"
+    },
+    {
+      "fingerprint": "5f1bba2764a52bd1",
+      "rule_id": "SYUBIL031",
+      "file": "cmd/santokki-bench/main.go",
+      "function": "printMarkdown",
+      "message": "error return value of fmt.Fprintf() is ignored"
+    },
+    {
+      "fingerprint": "6b972be46c79c5e9",
+      "rule_id": "SYUBIL031",
+      "file": "cmd/santokki-bench/main.go",
+      "function": "parseBenchLine",
+      "message": "if err == nil branch has no else clause; non-nil err is silently swallowed"
+    },
+    {
+      "fingerprint": "e5954cb19f392fa9",
+      "rule_id": "SYUBIL031",
+      "file": "cmd/santokki-bench/main.go",
+      "function": "detectCPU",
+      "message": "if err == nil branch has no else clause; non-nil err is silently swallowed"
+    },
+    {
+      "fingerprint": "654c828606fd7e6f",
+      "rule_id": "SYUBIL011",
       "file": "cmd/stk-gen/main.go",
       "function": "run",
       "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "1fbf4e25d0ca95a5",
+      "rule_id": "SYUBIL031",
+      "file": "cmd/stk-gen/main.go",
+      "function": "main",
+      "message": "error return value of fmt.Fprintf() is ignored"
+    },
+    {
+      "fingerprint": "338a30afad89c3f8",
+      "rule_id": "SYUBIL031",
+      "file": "cmd/stk-gen/main.go",
+      "function": "GenerateProject",
+      "message": "error return value of fmt.Fprintf() is ignored"
+    },
+    {
+      "fingerprint": "87002f974494f8c4",
+      "rule_id": "SYUBIL031",
+      "file": "cmd/stk-gen/main.go",
+      "function": "renderGeneratedSource",
+      "message": "error return value of fmt.Fprintf() is ignored"
     },
     {
       "fingerprint": "91a6091ab72f33d2",
@@ -611,6 +849,13 @@
       "message": "fmt.Errorf formats error argument with %s instead of %w, breaking errors.Is/errors.As"
     },
     {
+      "fingerprint": "ce65b75d7d582ad1",
+      "rule_id": "SYUBIL031",
+      "file": "gesture/gesture.go",
+      "function": "(Scroll).Update",
+      "message": "error return value of Start() is ignored"
+    },
+    {
       "fingerprint": "9dfcdbf8f9234ed8",
       "rule_id": "SYUBIL001",
       "file": "gpu/clip.go",
@@ -632,18 +877,18 @@
       "message": "unguarded field access fallback.Bounds on pointer parameter"
     },
     {
-      "fingerprint": "120eae7bcb6189d3",
-      "rule_id": "SYUBIL026",
-      "file": "gpu/external_registry.go",
-      "function": "(ExternalTextureRegistry).SignalFence",
-      "message": "slice \"toRelease\" is appended inside a loop with known bound (len(r.retired)) without preallocated capacity"
-    },
-    {
-      "fingerprint": "5d7eb65a5e4aa8e7",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "4022cd0cdff98efc",
+      "rule_id": "SYUBIL011",
       "file": "gpu/external_registry.go",
       "function": "(ExternalTextureRegistry).ReleaseAll",
       "message": "slice \"toRelease\" is appended inside a loop with known bound (len(r.entries)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "d0615eaf0e35818c",
+      "rule_id": "SYUBIL011",
+      "file": "gpu/external_registry.go",
+      "function": "(ExternalTextureRegistry).SignalFence",
+      "message": "slice \"toRelease\" is appended inside a loop with known bound (len(r.retired)) without preallocated capacity"
     },
     {
       "fingerprint": "057c23c7dcfa9604",
@@ -751,25 +996,11 @@
       "message": "unguarded slice index data[index]"
     },
     {
-      "fingerprint": "afdaca7719ce288c",
-      "rule_id": "SYUBIL004",
-      "file": "gpu/gpu.go",
-      "function": "decodeLiquidGlassOp",
-      "message": "unguarded slice index data[index]"
-    },
-    {
       "fingerprint": "bea0f76d5958d452",
       "rule_id": "SYUBIL004",
       "file": "gpu/gpu.go",
       "function": "decodeLinearGradientOp",
       "message": "unguarded slice index data[index]"
-    },
-    {
-      "fingerprint": "d7aeb04e825d7304",
-      "rule_id": "SYUBIL004",
-      "file": "gpu/gpu.go",
-      "function": "decodeLiquidGlassOp",
-      "message": "unguarded slice index refs[index]"
     },
     {
       "fingerprint": "f327d979aa1dc55c",
@@ -842,6 +1073,27 @@
       "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
     },
     {
+      "fingerprint": "78fb52b454451f84",
+      "rule_id": "SYUBIL011",
+      "file": "gpu/gpu.go",
+      "function": "createColorPrograms",
+      "message": "defer inside for/range loop accumulates deferred records and delays cleanup until function exit"
+    },
+    {
+      "fingerprint": "c35b147f9fe84d90",
+      "rule_id": "SYUBIL011",
+      "file": "gpu/gpu.go",
+      "function": "(renderer).packStencils",
+      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "d1cd4f7755fefb1f",
+      "rule_id": "SYUBIL011",
+      "file": "gpu/gpu.go",
+      "function": "(renderer).packLayers",
+      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
       "fingerprint": "f058edaca30c16c5",
       "rule_id": "SYUBIL022",
       "file": "gpu/gpu.go",
@@ -863,25 +1115,32 @@
       "message": "unreachable if-branch: condition is mathematically unsatisfiable under current bounds/path constraints"
     },
     {
-      "fingerprint": "93767f0a97ad14ec",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "6661c6c0df2d64f5",
+      "rule_id": "SYUBIL031",
       "file": "gpu/gpu.go",
-      "function": "(renderer).packLayers",
-      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+      "function": "(renderer).texHandle",
+      "message": "if err == nil branch has no else clause; non-nil err is silently swallowed"
     },
     {
-      "fingerprint": "b61b10c59050528b",
-      "rule_id": "SYUBIL026",
-      "file": "gpu/gpu.go",
-      "function": "(renderer).packStencils",
-      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
-    },
-    {
-      "fingerprint": "ca866c7e5ada5e02",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "b91f36ac7011ad0c",
+      "rule_id": "SYUBIL034",
       "file": "gpu/gpu.go",
       "function": "createColorPrograms",
-      "message": "defer inside for/range loop accumulates deferred records and delays cleanup until function exit"
+      "message": "short variable declaration := shadows outer err variable"
+    },
+    {
+      "fingerprint": "1b95a8a726185b6f",
+      "rule_id": "SYUBIL031",
+      "file": "gpu/headless/headless.go",
+      "function": "(Window).Release",
+      "message": "error return value of contextDo() is ignored"
+    },
+    {
+      "fingerprint": "9e52977e27c1b672",
+      "rule_id": "SYUBIL031",
+      "file": "gpu/headless/headless.go",
+      "function": "newContext",
+      "message": "if firstErr == nil branch has no else clause and firstErr is never handled afterwards"
     },
     {
       "fingerprint": "0c475432331619ec",
@@ -903,6 +1162,20 @@
       "file": "gpu/internal/opengl/dmabuf.go",
       "function": "validateDMABUFDesc",
       "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "a7a85b218de3f135",
+      "rule_id": "SYUBIL030",
+      "file": "gpu/internal/opengl/dmabuf_linux.go",
+      "function": "initDMABUFLoader",
+      "message": "passing unpinned Go pointer to Go pointer into C.sk_dmabuf_init (&cExts where cExts contains a Go pointer) violates CGO pointer rules and panics at runtime"
+    },
+    {
+      "fingerprint": "17f5e746cb5f5531",
+      "rule_id": "SYUBIL031",
+      "file": "gpu/internal/opengl/dmabuf_linux.go",
+      "function": "(Backend).importDMABUF",
+      "message": "error return value of glErr() is ignored"
     },
     {
       "fingerprint": "aefe8309b9e9b999",
@@ -1087,13 +1360,6 @@
       "message": "unguarded field access f.ActiveTexture on pointer parameter"
     },
     {
-      "fingerprint": "c77b3d6e9a830aa2",
-      "rule_id": "SYUBIL005",
-      "file": "gpu/internal/opengl/opengl.go",
-      "function": "floatTripleFor",
-      "message": "unguarded field access f.CreateTexture on pointer parameter"
-    },
-    {
       "fingerprint": "eb99f317959d80ff",
       "rule_id": "SYUBIL005",
       "file": "gpu/internal/opengl/opengl.go",
@@ -1185,6 +1451,13 @@
       "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
     },
     {
+      "fingerprint": "214494d2835669fb",
+      "rule_id": "SYUBIL011",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(Backend).NewPipeline",
+      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
       "fingerprint": "82264e8392d4c9eb",
       "rule_id": "SYUBIL022",
       "file": "gpu/internal/opengl/opengl.go",
@@ -1199,25 +1472,60 @@
       "message": "unreachable if-branch: condition is mathematically unsatisfiable under current bounds/path constraints"
     },
     {
-      "fingerprint": "a41e90e0fdec37fd",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "1b1f5ea55b2293d4",
+      "rule_id": "SYUBIL031",
       "file": "gpu/internal/opengl/opengl.go",
-      "function": "(Backend).NewPipeline",
-      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+      "function": "(texture).ensureFBO",
+      "message": "error return value of glErr() is ignored"
     },
     {
-      "fingerprint": "c80b918738b7e925",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "1cb7d21c5c58df7f",
+      "rule_id": "SYUBIL031",
       "file": "gpu/internal/opengl/opengl.go",
-      "function": "floatTripleFor",
-      "message": "fmt.Sprintf() allocates a formatted string and boxes arguments on every iteration"
+      "function": "(Backend).NewBuffer",
+      "message": "error return value of glErr() is ignored"
     },
     {
-      "fingerprint": "fa87ad02d0a0d4f0",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "2749e6c90c4d46d4",
+      "rule_id": "SYUBIL031",
       "file": "gpu/internal/opengl/opengl.go",
-      "function": "floatTripleFor",
-      "message": "slice \"attempts\" is appended inside a loop with known bound (len(triples)) without preallocated capacity"
+      "function": "(Backend).NewTexture",
+      "message": "error return value of glErr() is ignored"
+    },
+    {
+      "fingerprint": "564f348118c8b836",
+      "rule_id": "SYUBIL031",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(texture).ReadPixels",
+      "message": "error return value of ReadPixels() is ignored"
+    },
+    {
+      "fingerprint": "761f825ba7928cba",
+      "rule_id": "SYUBIL031",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(texture).ReadPixels",
+      "message": "error return value of glErr() is ignored"
+    },
+    {
+      "fingerprint": "7b5a00b19cc23ec7",
+      "rule_id": "SYUBIL031",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "(Backend).NewImmutableBuffer",
+      "message": "error return value of glErr() is ignored"
+    },
+    {
+      "fingerprint": "d32ba833aa055b21",
+      "rule_id": "SYUBIL031",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "newOpenGLDevice",
+      "message": "if ffboErr == nil branch has no else clause and ffboErr is never handled afterwards"
+    },
+    {
+      "fingerprint": "eb7d2c026f52fc82",
+      "rule_id": "SYUBIL031",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "newOpenGLDevice",
+      "message": "if srgbErr == nil branch has no else clause and srgbErr is never handled afterwards"
     },
     {
       "fingerprint": "5a0d0f98eca30a93",
@@ -1232,6 +1540,27 @@
       "file": "gpu/internal/opengl/srgb.go",
       "function": "NewSRGBFBO",
       "message": "unguarded field access state.bindTexture on pointer parameter"
+    },
+    {
+      "fingerprint": "66fdba693b69434e",
+      "rule_id": "SYUBIL011",
+      "file": "gpu/internal/opengl/srgb.go",
+      "function": "floatTripleFor",
+      "message": "slice \"attempts\" is appended inside a loop with known bound (len(triples)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "e95f962bf3f56fed",
+      "rule_id": "SYUBIL011",
+      "file": "gpu/internal/opengl/srgb.go",
+      "function": "floatTripleFor",
+      "message": "fmt.Sprintf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "6df9784bdb4605d4",
+      "rule_id": "SYUBIL031",
+      "file": "gpu/internal/opengl/srgb.go",
+      "function": "(SRGBFBO).Refresh",
+      "message": "error return value of ReadPixels() is ignored"
     },
     {
       "fingerprint": "2ccc2197d8848eda",
@@ -1332,11 +1661,32 @@
       "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
     },
     {
-      "fingerprint": "5960cb9056c9270a",
+      "fingerprint": "7f2f165a03c9a262",
+      "rule_id": "SYUBIL011",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "createPipelineLayout",
+      "message": "slice \"descBinds\" is appended inside a loop with known bound (len(src.Textures)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "8760eebbd4bb7ccf",
+      "rule_id": "SYUBIL011",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(Backend).NewPipeline",
+      "message": "slice \"binds\" is appended inside a loop with known bound (len(inputs)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "f016a81239a99648",
+      "rule_id": "SYUBIL011",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "(Backend).NewPipeline",
+      "message": "slice \"attrs\" is appended inside a loop with known bound (len(inputs)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "7a2a755de9c95372",
       "rule_id": "SYUBIL014",
       "file": "gpu/internal/vulkan/vulkan.go",
       "function": "(Backend).EndFrame",
-      "message": "non-constant-time string/value comparison (`==`/`!=`) on secret/HMAC/digest leaks timing side-channel"
+      "message": "non-constant-time equality check on secret/token/MAC/signature leaks timing information"
     },
     {
       "fingerprint": "7ca6bee93bf1f75e",
@@ -1344,34 +1694,6 @@
       "file": "gpu/internal/vulkan/vulkan.go",
       "function": "(descPool).bindDescriptorSet",
       "message": "fmt.Errorf formats error argument with %v instead of %w, breaking errors.Is/errors.As"
-    },
-    {
-      "fingerprint": "251cbbcab7f46131",
-      "rule_id": "SYUBIL026",
-      "file": "gpu/internal/vulkan/vulkan.go",
-      "function": "(Backend).NewPipeline",
-      "message": "slice \"attrs\" is appended inside a loop with known bound (len(inputs)) without preallocated capacity"
-    },
-    {
-      "fingerprint": "3e3dbb02425f2504",
-      "rule_id": "SYUBIL026",
-      "file": "gpu/internal/vulkan/vulkan.go",
-      "function": "(Backend).NewPipeline",
-      "message": "slice \"binds\" is appended inside a loop with known bound (len(inputs)) without preallocated capacity"
-    },
-    {
-      "fingerprint": "fa5060c533fe4fb4",
-      "rule_id": "SYUBIL026",
-      "file": "gpu/internal/vulkan/vulkan.go",
-      "function": "createPipelineLayout",
-      "message": "slice \"descBinds\" is appended inside a loop with known bound (len(src.Textures)) without preallocated capacity"
-    },
-    {
-      "fingerprint": "68770bc88d188caa",
-      "rule_id": "SYUBIL027",
-      "file": "gpu/internal/vulkan/vulkan.go",
-      "function": "(Backend).EndFrame",
-      "message": "non-constant-time equality check on secret/token/MAC/signature leaks timing information"
     },
     {
       "fingerprint": "7ace4156d494ae4b",
@@ -1416,6 +1738,13 @@
       "message": "slice allocation size multiplies unguarded variables (risk of integer overflow or OOM)"
     },
     {
+      "fingerprint": "da2db5c8ea7a79e0",
+      "rule_id": "SYUBIL031",
+      "file": "internal/debug/debug.go",
+      "function": "Parse$func",
+      "message": "error return value of fmt.Fprintf() is ignored"
+    },
+    {
       "fingerprint": "7e894da2c5766be5",
       "rule_id": "SYUBIL005",
       "file": "internal/egl/egl.go",
@@ -1449,6 +1778,20 @@
       "file": "internal/f32color/f32colorgen/main.go",
       "function": "main",
       "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "09f0453b2ad5f3d9",
+      "rule_id": "SYUBIL031",
+      "file": "internal/f32color/f32colorgen/main.go",
+      "function": "main$func",
+      "message": "error return value of fmt.Fprintf() is ignored"
+    },
+    {
+      "fingerprint": "952ca6d23c1c0dd1",
+      "rule_id": "SYUBIL031",
+      "file": "internal/f32color/f32colorgen/main.go",
+      "function": "main",
+      "message": "error return value of fmt.Fprint() is ignored"
     },
     {
       "fingerprint": "885e7eab6ade22fd",
@@ -1542,18 +1885,18 @@
       "message": "slice allocation size multiplies unguarded variables (risk of integer overflow or OOM)"
     },
     {
-      "fingerprint": "9b97d603517332ec",
-      "rule_id": "SYUBIL026",
-      "file": "internal/gl/gl_unix.go",
-      "function": "(Functions).GetString",
-      "message": "slice \"exts\" is appended inside a loop with known bound (nexts) without preallocated capacity"
-    },
-    {
-      "fingerprint": "d26de94cc6b92e7b",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "bb4baaf53a71e2c5",
+      "rule_id": "SYUBIL011",
       "file": "internal/gl/gl_unix.go",
       "function": "(Functions).load",
       "message": "slice \"handles\" is appended inside a loop with known bound (len(libNames)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "d0244a81eb2927aa",
+      "rule_id": "SYUBIL011",
+      "file": "internal/gl/gl_unix.go",
+      "function": "(Functions).GetString",
+      "message": "slice \"exts\" is appended inside a loop with known bound (nexts) without preallocated capacity"
     },
     {
       "fingerprint": "056696eefddec69d",
@@ -1575,6 +1918,13 @@
       "file": "internal/gl/util.go",
       "function": "CreateComputeProgram",
       "message": "unguarded field access ctx.DeleteShader on pointer parameter"
+    },
+    {
+      "fingerprint": "4ca53c77b4cb35f0",
+      "rule_id": "SYUBIL034",
+      "file": "internal/gl/util.go",
+      "function": "ParseGLVersion",
+      "message": "if-init short declaration shadows outer err variable that is later referenced or returned"
     },
     {
       "fingerprint": "17d9a42dfea11db4",
@@ -1892,15 +2242,15 @@
       "message": "unguarded field access lhs.pen on pointer parameter"
     },
     {
-      "fingerprint": "000da9bc373f849f",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "93091d8bc34c743e",
+      "rule_id": "SYUBIL011",
       "file": "internal/stroke/stroke.go",
       "function": "(StrokeQuads).offset",
       "message": "slice \"states\" is appended inside a loop with known bound (len(qs)) without preallocated capacity"
     },
     {
-      "fingerprint": "1066b563d93aa625",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "9b0511a672bc7455",
+      "rule_id": "SYUBIL011",
       "file": "internal/stroke/stroke.go",
       "function": "(StrokeQuads).split",
       "message": "slice \"o\" is appended inside a loop with known bound (len(qs)) without preallocated capacity"
@@ -1955,25 +2305,46 @@
       "message": "unguarded slice index sets[index]"
     },
     {
-      "fingerprint": "88aaa401e8e625ea",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "2c515b10416bb878",
+      "rule_id": "SYUBIL011",
       "file": "internal/vk/vulkan.go",
       "function": "CreateDescriptorSetLayout",
       "message": "slice \"vkbinds\" is appended inside a loop with known bound (len(bindings)) without preallocated capacity"
     },
     {
-      "fingerprint": "984c94ec5bcbba39",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "89a062718e1d0af7",
+      "rule_id": "SYUBIL011",
       "file": "internal/vk/vulkan.go",
       "function": "CreateGraphicsPipeline",
       "message": "slice \"vkBinds\" is appended inside a loop with known bound (len(bindings)) without preallocated capacity"
     },
     {
-      "fingerprint": "9fcecb87ce358ff2",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "f5a129e4305b31fd",
+      "rule_id": "SYUBIL011",
       "file": "internal/vk/vulkan.go",
       "function": "CreateGraphicsPipeline",
       "message": "slice \"vkAttrs\" is appended inside a loop with known bound (len(attrs)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "fc1e48a009e56e92",
+      "rule_id": "SYUBIL031",
+      "file": "internal/vk/vulkan.go",
+      "function": "vkInit$func$func",
+      "message": "if loadErr == nil branch has no else clause and loadErr is never handled afterwards"
+    },
+    {
+      "fingerprint": "8e7c7e6faa66945f",
+      "rule_id": "SYUBIL034",
+      "file": "internal/vk/vulkan.go",
+      "function": "CreateSwapchainWithPresentMode",
+      "message": "if-init short declaration shadows outer err variable that is later referenced or returned"
+    },
+    {
+      "fingerprint": "74653845b6df2b0b",
+      "rule_id": "SYUBIL011",
+      "file": "io/a11y/a11y.go",
+      "function": "(Tree).ExportARIA",
+      "message": "slice \"roots\" is appended inside a loop with known bound (len(t.Nodes)) without preallocated capacity"
     },
     {
       "fingerprint": "38a15bc15ffd8b92",
@@ -1983,52 +2354,52 @@
       "message": "unreachable if-branch: condition is mathematically unsatisfiable under current bounds/path constraints"
     },
     {
-      "fingerprint": "7e8fa53da6352212",
-      "rule_id": "SYUBIL026",
-      "file": "io/a11y/a11y.go",
-      "function": "(Tree).ExportARIA",
-      "message": "slice \"roots\" is appended inside a loop with known bound (len(t.Nodes)) without preallocated capacity"
-    },
-    {
-      "fingerprint": "eafbf75cf84e1181",
-      "rule_id": "SYUBIL014",
-      "file": "io/clipboard/payload.go",
-      "function": "(Payload).SetPNG",
-      "message": "non-constant-time bytes.Equal comparison on secret/HMAC/digest leaks timing side-channel"
-    },
-    {
-      "fingerprint": "06658f65dbabad90",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "7bfc87609d4a949d",
+      "rule_id": "SYUBIL011",
       "file": "io/clipboard/payload.go",
       "function": "(Payload).Negotiate",
       "message": "make() inside for/range loop allocates on every iteration"
     },
     {
-      "fingerprint": "a3cbaa0e53573ec3",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "9f4b91680ff0f43d",
+      "rule_id": "SYUBIL011",
       "file": "io/clipboard/payload.go",
       "function": "(Payload).Clone",
       "message": "make() inside for/range loop allocates on every iteration"
     },
     {
-      "fingerprint": "fe3a831c4892dd72",
-      "rule_id": "SYUBIL027",
+      "fingerprint": "91bb46916c1a2e35",
+      "rule_id": "SYUBIL031",
       "file": "io/clipboard/payload.go",
-      "function": "(Payload).SetPNG",
-      "message": "non-constant-time comparison on secret/MAC/signature value leaks timing side-channel"
+      "function": "(Payload).SetHTML",
+      "message": "error return value of Set() is explicitly discarded with _"
     },
     {
-      "fingerprint": "3c6bb9e8f7bb51e9",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "a00821d9e9b80713",
+      "rule_id": "SYUBIL031",
+      "file": "io/clipboard/payload.go",
+      "function": "(Payload).SetURIs",
+      "message": "error return value of Set() is explicitly discarded with _"
+    },
+    {
+      "fingerprint": "b47de9683ce181ea",
+      "rule_id": "SYUBIL031",
+      "file": "io/clipboard/payload.go",
+      "function": "(Payload).SetText",
+      "message": "error return value of Set() is explicitly discarded with _"
+    },
+    {
+      "fingerprint": "29e147dc6f3cbb45",
+      "rule_id": "SYUBIL011",
       "file": "io/dnd/dnd.go",
-      "function": "parseAndValidateFileURI",
+      "function": "NormalizeURIList",
       "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
     },
     {
-      "fingerprint": "f8a0986ea49ffb3e",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "8fa0ef92def82c26",
+      "rule_id": "SYUBIL011",
       "file": "io/dnd/dnd.go",
-      "function": "NormalizeURIList",
+      "function": "parseAndValidateFileURI",
       "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
     },
     {
@@ -2046,11 +2417,18 @@
       "message": "unreachable if-branch: condition is mathematically unsatisfiable under current bounds/path constraints"
     },
     {
-      "fingerprint": "91b3c3b592243bfd",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "0713292827e899c5",
+      "rule_id": "SYUBIL011",
       "file": "io/input/clipboard.go",
       "function": "(clipboardQueue).Push",
       "message": "slice \"evts\" is appended inside a loop with known bound (len(state.receivers)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "0dcaad7e85fcb3be",
+      "rule_id": "SYUBIL031",
+      "file": "io/input/clipboard.go",
+      "function": "(clipboardQueue).ProcessWriteClipboard",
+      "message": "error return value of Close() is ignored"
     },
     {
       "fingerprint": "0bf6e1a4fccf9b4e",
@@ -2116,6 +2494,20 @@
       "message": "unguarded field access tgt.targetMimes on pointer parameter"
     },
     {
+      "fingerprint": "1f418e5711740439",
+      "rule_id": "SYUBIL011",
+      "file": "io/input/pointer.go",
+      "function": "(pointerQueue).offerData",
+      "message": "slice \"evts\" is appended inside a loop with known bound (len(state.pointers)) without preallocated capacity"
+    },
+    {
+      "fingerprint": "6d022a7be8695b22",
+      "rule_id": "SYUBIL011",
+      "file": "io/input/pointer.go",
+      "function": "(pointerQueue).Push",
+      "message": "slice \"evts\" is appended inside a loop with known bound (len(handlers)) without preallocated capacity"
+    },
+    {
       "fingerprint": "1425f24c7ddd12db",
       "rule_id": "SYUBIL021",
       "file": "io/input/pointer.go",
@@ -2130,25 +2522,18 @@
       "message": "slices.Contains inside loop causes accidental O(N*M) / O(N^2) linear scans"
     },
     {
-      "fingerprint": "3dc7764b654cdec3",
-      "rule_id": "SYUBIL026",
-      "file": "io/input/pointer.go",
-      "function": "(pointerQueue).Push",
-      "message": "slice \"evts\" is appended inside a loop with known bound (len(handlers)) without preallocated capacity"
-    },
-    {
-      "fingerprint": "860e669fc0352da3",
-      "rule_id": "SYUBIL026",
-      "file": "io/input/pointer.go",
-      "function": "(pointerQueue).offerData",
-      "message": "slice \"evts\" is appended inside a loop with known bound (len(state.pointers)) without preallocated capacity"
-    },
-    {
       "fingerprint": "2479f0cd657fc073",
       "rule_id": "SYUBIL010",
       "file": "io/input/router.go",
       "function": "(Router).collect",
       "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "1d4c6d96d30088f8",
+      "rule_id": "SYUBIL011",
+      "file": "io/input/router.go",
+      "function": "(Router).execute",
+      "message": "slice \"evts\" is appended inside a loop with known bound (len(q.changes)) without preallocated capacity"
     },
     {
       "fingerprint": "d0a9482b956ace09",
@@ -2158,11 +2543,11 @@
       "message": "nested linear scan over sibling slice \"q.scratchFilters\" inside loop over \"change.events\" is O(N^2) / O(N*M)"
     },
     {
-      "fingerprint": "f401a8e8296f6384",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "efc9fdce868cdec0",
+      "rule_id": "SYUBIL031",
       "file": "io/input/router.go",
-      "function": "(Router).execute",
-      "message": "slice \"evts\" is appended inside a loop with known bound (len(q.changes)) without preallocated capacity"
+      "function": "(Router).Frame",
+      "message": "error return value of Close() is ignored"
     },
     {
       "fingerprint": "aa2b0c5484bb6a02",
@@ -2254,6 +2639,13 @@
       "file": "layout/list.go",
       "function": "(*List).ScrollBy",
       "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "7083b59658d3a1f8",
+      "rule_id": "SYUBIL034",
+      "file": "layout/list.go",
+      "function": "(List).layout",
+      "message": "reslicing children while ranging over children causes inconsistent iteration"
     },
     {
       "fingerprint": "293c6cc7bab589f0",
@@ -2690,6 +3082,13 @@
       "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
     },
     {
+      "fingerprint": "904a62ffde4dc615",
+      "rule_id": "SYUBIL034",
+      "file": "shortcut/shortcut.go",
+      "function": "(Registry).Unregister",
+      "message": "mutating r.bindings with key other than range key \"i\" during range iteration is non-deterministic for maps"
+    },
+    {
       "fingerprint": "cd907bd960c321ee",
       "rule_id": "SYUBIL001",
       "file": "stk/layout.go",
@@ -2697,60 +3096,11 @@
       "message": "unguarded division/modulo by denominator"
     },
     {
-      "fingerprint": "0e276c598e6d29c6",
-      "rule_id": "SYUBIL005",
-      "file": "stk/layout.go",
-      "function": "(*View).layoutToggle",
-      "message": "unguarded field access th.Palette on pointer parameter"
-    },
-    {
       "fingerprint": "0e2cd06eb6d4815d",
       "rule_id": "SYUBIL005",
       "file": "stk/layout.go",
       "function": "(*View).layoutBadge",
       "message": "unguarded field access th.Palette on pointer parameter"
-    },
-    {
-      "fingerprint": "1659b0943b646ccf",
-      "rule_id": "SYUBIL005",
-      "file": "stk/layout.go",
-      "function": "(*View).layoutSlider",
-      "message": "unguarded field access th.Palette on pointer parameter"
-    },
-    {
-      "fingerprint": "25b8c306749ccb15",
-      "rule_id": "SYUBIL005",
-      "file": "stk/layout.go",
-      "function": "(*View).layoutSplitter",
-      "message": "unguarded field access n.FirstChild on pointer parameter"
-    },
-    {
-      "fingerprint": "26efc0af6a27568a",
-      "rule_id": "SYUBIL005",
-      "file": "stk/layout.go",
-      "function": "(*View).layoutButton",
-      "message": "unguarded field access th.Palette on pointer parameter"
-    },
-    {
-      "fingerprint": "2fad132aff58ac08",
-      "rule_id": "SYUBIL005",
-      "file": "stk/layout.go",
-      "function": "(*View).layoutToggle",
-      "message": "unguarded field access n.BoolIdx on pointer parameter"
-    },
-    {
-      "fingerprint": "5237bd69ebccdcf0",
-      "rule_id": "SYUBIL005",
-      "file": "stk/layout.go",
-      "function": "(*View).layoutMenu",
-      "message": "unguarded field access n.MenuIdx on pointer parameter"
-    },
-    {
-      "fingerprint": "5b61e735e9952dff",
-      "rule_id": "SYUBIL005",
-      "file": "stk/layout.go",
-      "function": "(*View).layoutToast",
-      "message": "unguarded field access n.Spans on pointer parameter"
     },
     {
       "fingerprint": "5cb6bd33a5f8f15d",
@@ -2774,13 +3124,6 @@
       "message": "unguarded field access n.HasFg on pointer parameter"
     },
     {
-      "fingerprint": "620cc66eb3b495bd",
-      "rule_id": "SYUBIL005",
-      "file": "stk/layout.go",
-      "function": "drawTextRun",
-      "message": "unguarded field access th.Shaper on pointer parameter"
-    },
-    {
       "fingerprint": "6bcd4ba6427433bc",
       "rule_id": "SYUBIL005",
       "file": "stk/layout.go",
@@ -2802,13 +3145,6 @@
       "message": "unguarded field access n.Pad on pointer parameter"
     },
     {
-      "fingerprint": "7f24d81aa1a960bd",
-      "rule_id": "SYUBIL005",
-      "file": "stk/layout.go",
-      "function": "(*View).layoutTabs",
-      "message": "unguarded field access n.Items on pointer parameter"
-    },
-    {
       "fingerprint": "87128ebc5e38e5a5",
       "rule_id": "SYUBIL005",
       "file": "stk/layout.go",
@@ -2816,39 +3152,11 @@
       "message": "unguarded field access n.FirstChild on pointer parameter"
     },
     {
-      "fingerprint": "90562cd700c8e55c",
-      "rule_id": "SYUBIL005",
-      "file": "stk/layout.go",
-      "function": "(*View).layoutButton",
-      "message": "unguarded field access n.ClickIdx on pointer parameter"
-    },
-    {
       "fingerprint": "99811cd837c21285",
       "rule_id": "SYUBIL005",
       "file": "stk/layout.go",
       "function": "(*View).layoutDivider",
       "message": "unguarded field access th.Palette on pointer parameter"
-    },
-    {
-      "fingerprint": "9ee06f9385e7491a",
-      "rule_id": "SYUBIL005",
-      "file": "stk/layout.go",
-      "function": "(*View).layoutToast",
-      "message": "unguarded field access th.Face on pointer parameter"
-    },
-    {
-      "fingerprint": "a81affd9b3c508b2",
-      "rule_id": "SYUBIL005",
-      "file": "stk/layout.go",
-      "function": "(*View).layoutSlider",
-      "message": "unguarded field access n.FloatIdx on pointer parameter"
-    },
-    {
-      "fingerprint": "b560bbb9543bd42f",
-      "rule_id": "SYUBIL005",
-      "file": "stk/layout.go",
-      "function": "(*View).layoutDataGrid",
-      "message": "unguarded field access n.GridIdx on pointer parameter"
     },
     {
       "fingerprint": "bf43d02c0705958c",
@@ -2872,32 +3180,11 @@
       "message": "unguarded field access n.Pad on pointer parameter"
     },
     {
-      "fingerprint": "cbe250d5d7acba6f",
-      "rule_id": "SYUBIL005",
-      "file": "stk/layout.go",
-      "function": "(*View).layoutInput",
-      "message": "unguarded field access th.TextSize on pointer parameter"
-    },
-    {
       "fingerprint": "d000df8853003325",
       "rule_id": "SYUBIL005",
       "file": "stk/layout.go",
       "function": "(*View).layoutHStack",
       "message": "unguarded field access n.Pad on pointer parameter"
-    },
-    {
-      "fingerprint": "d67c3ec27cf3cd8e",
-      "rule_id": "SYUBIL005",
-      "file": "stk/layout.go",
-      "function": "(*View).layoutCommandPalette",
-      "message": "unguarded field access n.PaletteIdx on pointer parameter"
-    },
-    {
-      "fingerprint": "db48a716576fb550",
-      "rule_id": "SYUBIL005",
-      "file": "stk/layout.go",
-      "function": "(*View).layoutInput",
-      "message": "unguarded field access n.EditorIdx on pointer parameter"
     },
     {
       "fingerprint": "ed74a1d29fff56f6",
@@ -2907,13 +3194,6 @@
       "message": "unguarded field access n.Spans on pointer parameter"
     },
     {
-      "fingerprint": "f3c79d7c641665ed",
-      "rule_id": "SYUBIL005",
-      "file": "stk/layout.go",
-      "function": "(*View).layoutTabs",
-      "message": "unguarded field access th.Palette on pointer parameter"
-    },
-    {
       "fingerprint": "005cd6301227b26e",
       "rule_id": "SYUBIL005",
       "file": "stk/parser.go",
@@ -2921,39 +3201,88 @@
       "message": "unguarded field access node.Primary on pointer parameter"
     },
     {
-      "fingerprint": "ed420e512a0a7f02",
-      "rule_id": "SYUBIL005",
-      "file": "stk/parser.go",
-      "function": "applyStyleRule",
-      "message": "unguarded field access node.Radius on pointer parameter"
-    },
-    {
-      "fingerprint": "5da79662a85dc9e3",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "48097cfbe7f8b4bb",
+      "rule_id": "SYUBIL011",
       "file": "stk/parser.go",
       "function": "parseAttrs",
       "message": "make() inside for/range loop allocates on every iteration"
     },
     {
-      "fingerprint": "62a3e138e34b2857",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "5f5cca27ce7e1dc4",
+      "rule_id": "SYUBIL011",
       "file": "stk/parser.go",
+      "function": "(View).parseUIFragment",
+      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "92d103445682cb3d",
+      "rule_id": "SYUBIL011",
+      "file": "stk/parser.go",
+      "function": "(View).parseUIFragment",
+      "message": "make() inside for/range loop allocates on every iteration"
+    },
+    {
+      "fingerprint": "fe88eb135ee224be",
+      "rule_id": "SYUBIL031",
+      "file": "stk/parser.go",
+      "function": "parseAttrs",
+      "message": "if err == nil branch has no else clause; non-nil err is silently swallowed"
+    },
+    {
+      "fingerprint": "12d7b379a2e94f31",
+      "rule_id": "SYUBIL011",
+      "file": "stk/parser_helpers.go",
       "function": "parseTemplateParts",
       "message": "slice \"parts\" is appended inside a loop with known bound (len(s)) without preallocated capacity"
     },
     {
-      "fingerprint": "e0719ab3f258cdb5",
-      "rule_id": "SYUBIL026",
-      "file": "stk/parser.go",
-      "function": "(View).parseUISection",
+      "fingerprint": "6e03d86551603765",
+      "rule_id": "SYUBIL011",
+      "file": "stk/parser_helpers.go",
+      "function": "parseInlineMarkdown",
+      "message": "slice \"spans\" is appended inside a loop with known bound (n) without preallocated capacity"
+    },
+    {
+      "fingerprint": "d114548aa84b1381",
+      "rule_id": "SYUBIL031",
+      "file": "stk/parser_helpers.go",
+      "function": "parseStyleSection",
+      "message": "if err == nil branch has no else clause; non-nil err is silently swallowed"
+    },
+    {
+      "fingerprint": "4c1c4ac98eb438fb",
+      "rule_id": "SYUBIL011",
+      "file": "stk/project.go",
+      "function": "resolveProjectInclude",
       "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
     },
     {
-      "fingerprint": "f6c8818d1634fdd3",
-      "rule_id": "SYUBIL026",
-      "file": "stk/parser.go",
-      "function": "parseInlineMarkdown",
-      "message": "slice \"spans\" is appended inside a loop with known bound (n) without preallocated capacity"
+      "fingerprint": "2033180044a99b62",
+      "rule_id": "SYUBIL031",
+      "file": "stk/project.go",
+      "function": "scanDiskSTKStats",
+      "message": "error return value of filepath.WalkDir() is explicitly discarded with _"
+    },
+    {
+      "fingerprint": "59b178a44a45c663",
+      "rule_id": "SYUBIL031",
+      "file": "stk/state.go",
+      "function": "(State).Float",
+      "message": "error return value of strconv.ParseFloat() is explicitly discarded with _"
+    },
+    {
+      "fingerprint": "ad3ccdcb863be0cb",
+      "rule_id": "SYUBIL031",
+      "file": "stk/state.go",
+      "function": "(State).Int",
+      "message": "error return value of strconv.Atoi() is explicitly discarded with _"
+    },
+    {
+      "fingerprint": "6f13a1d1eaea7e74",
+      "rule_id": "SYUBIL011",
+      "file": "stk/view.go",
+      "function": "(View).allocateWidgetPool",
+      "message": "make() inside for/range loop allocates on every iteration"
     },
     {
       "fingerprint": "81915092a6228607",
@@ -2963,24 +3292,38 @@
       "message": "always-true guard: condition is mathematically always true (tautology) under current bounds/path constraints"
     },
     {
-      "fingerprint": "6693b89f58528206",
-      "rule_id": "SYUBIL026",
-      "file": "stk/view.go",
-      "function": "(View).allocateWidgetPool",
-      "message": "make() inside for/range loop allocates on every iteration"
+      "fingerprint": "0229b9d5b050b59d",
+      "rule_id": "SYUBIL031",
+      "file": "stk/viewport.go",
+      "function": "(View).presentViewportFrame",
+      "message": "if err == nil branch has no else clause; non-nil err is silently swallowed"
     },
     {
-      "fingerprint": "5d3aff274bcfd66c",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "43a907731311a5df",
+      "rule_id": "SYUBIL031",
+      "file": "stk/viewport.go",
+      "function": "(View).presentViewportFrame",
+      "message": "if hErr == nil branch has no else clause; non-nil hErr is silently swallowed"
+    },
+    {
+      "fingerprint": "b7932e1cbb6f5d9f",
+      "rule_id": "SYUBIL031",
+      "file": "stk/viewport.go",
+      "function": "(View).presentViewportFrame",
+      "message": "if err == nil branch has no else clause and err is never handled afterwards"
+    },
+    {
+      "fingerprint": "1e0a5bc88ac4561d",
+      "rule_id": "SYUBIL011",
       "file": "svg/doc.go",
-      "function": "ParseDocument",
+      "function": "parseTransform",
       "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
     },
     {
-      "fingerprint": "c8de65cf7e9f8c30",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "d6048ec7722c2939",
+      "rule_id": "SYUBIL011",
       "file": "svg/doc.go",
-      "function": "parseTransform",
+      "function": "ParseDocument",
       "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
     },
     {
@@ -3012,11 +3355,25 @@
       "message": "math.Sqrt(radicand) without non-negative guard (returns NaN if < 0)"
     },
     {
-      "fingerprint": "023046272b0e04de",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "fe76d1a39bfe7c7a",
+      "rule_id": "SYUBIL011",
       "file": "svg/path.go",
       "function": "parsePathData",
       "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "980a4e2331239f64",
+      "rule_id": "SYUBIL031",
+      "file": "svg/path.go",
+      "function": "(CompiledPath).Build",
+      "message": "error return value of Close() is ignored"
+    },
+    {
+      "fingerprint": "de11826b366a540e",
+      "rule_id": "SYUBIL031",
+      "file": "svg/path.go",
+      "function": "compileSegments",
+      "message": "error return value of Close() is ignored"
     },
     {
       "fingerprint": "253a54b916d8f4a6",
@@ -3040,25 +3397,32 @@
       "message": "unguarded field access l.next on pointer parameter"
     },
     {
-      "fingerprint": "1340f1fb853b6134",
-      "rule_id": "SYUBIL026",
-      "file": "text/family_parser.go",
-      "function": "unescape",
-      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
-    },
-    {
-      "fingerprint": "a449acd7ca09584f",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "7bd4a84505b2c9ff",
+      "rule_id": "SYUBIL011",
       "file": "text/family_parser.go",
       "function": "lexQuote",
       "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
     },
     {
-      "fingerprint": "99abf6490a212cb5",
-      "rule_id": "SYUBIL027",
+      "fingerprint": "be4863fdf674644c",
+      "rule_id": "SYUBIL011",
       "file": "text/family_parser.go",
-      "function": "(parser).parseList",
-      "message": "non-constant-time equality check on secret/token/MAC/signature leaks timing information"
+      "function": "unescape",
+      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "99c8f4e67ee6bf1b",
+      "rule_id": "SYUBIL031",
+      "file": "text/family_parser.go",
+      "function": "lexBareStr",
+      "message": "error return value of emitProcessed() is ignored"
+    },
+    {
+      "fingerprint": "bfce0176ef0ce97a",
+      "rule_id": "SYUBIL031",
+      "file": "text/family_parser.go",
+      "function": "(lexer).emit",
+      "message": "error return value of emitProcessed() is ignored"
     },
     {
       "fingerprint": "abc482a10a179817",
@@ -3187,8 +3551,8 @@
       "message": "unguarded division/modulo by denominator"
     },
     {
-      "fingerprint": "1d63840248cbe252",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "49f2e1972a2e8515",
+      "rule_id": "SYUBIL011",
       "file": "theme/contrast.go",
       "function": "AuditPreset",
       "message": "slice \"out\" is appended inside a loop with known bound (len(checks)) without preallocated capacity"
@@ -3362,6 +3726,13 @@
       "message": "unguarded division/modulo by denominator"
     },
     {
+      "fingerprint": "fd5b61425f465c0b",
+      "rule_id": "SYUBIL011",
+      "file": "widget/dock/dock.go",
+      "function": "decodeNode",
+      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
       "fingerprint": "b8a53194a2195256",
       "rule_id": "SYUBIL021",
       "file": "widget/dock/dock.go",
@@ -3383,11 +3754,25 @@
       "message": "unreachable if-branch: condition is mathematically unsatisfiable under current bounds/path constraints"
     },
     {
-      "fingerprint": "9338369648689848",
-      "rule_id": "SYUBIL026",
+      "fingerprint": "1d8b390116f02dd1",
+      "rule_id": "SYUBIL031",
+      "file": "widget/dock/dock.go",
+      "function": "(Tree).EncodeSnapshot",
+      "message": "error return value of fmt.Fprintf() is ignored"
+    },
+    {
+      "fingerprint": "68b5e4c78ce46783",
+      "rule_id": "SYUBIL031",
       "file": "widget/dock/dock.go",
       "function": "decodeNode",
-      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+      "message": "if err == nil branch has no else clause; non-nil err is silently swallowed"
+    },
+    {
+      "fingerprint": "c1a4eced337c3e0f",
+      "rule_id": "SYUBIL031",
+      "file": "widget/dock/dock.go",
+      "function": "encodeNode",
+      "message": "error return value of fmt.Fprintf() is ignored"
     },
     {
       "fingerprint": "b3bee8f00991566f",
@@ -3402,6 +3787,41 @@
       "file": "widget/editor.go",
       "function": "(*Editor).layout",
       "message": "unguarded division/modulo by timePerBlink"
+    },
+    {
+      "fingerprint": "1ab9599ee05f434e",
+      "rule_id": "SYUBIL031",
+      "file": "widget/editor.go",
+      "function": "(Editor).replace",
+      "message": "error return value of ReadRuneAt() is explicitly discarded with _"
+    },
+    {
+      "fingerprint": "2df26583edaa19f6",
+      "rule_id": "SYUBIL031",
+      "file": "widget/editor.go",
+      "function": "(Editor).deleteWord$func",
+      "message": "error return value of ReadRuneAt() is explicitly discarded with _"
+    },
+    {
+      "fingerprint": "557179b8a71855f4",
+      "rule_id": "SYUBIL031",
+      "file": "widget/editor.go",
+      "function": "(Editor).deleteWord$func",
+      "message": "error return value of ReadRuneBefore() is explicitly discarded with _"
+    },
+    {
+      "fingerprint": "a1c93b9497ccb8df",
+      "rule_id": "SYUBIL031",
+      "file": "widget/editor.go",
+      "function": "(Editor).processKey",
+      "message": "if err == nil branch has no else clause and err is never handled afterwards"
+    },
+    {
+      "fingerprint": "c35fd001fc0177cb",
+      "rule_id": "SYUBIL031",
+      "file": "widget/editor.go",
+      "function": "(Editor).updateSnippet",
+      "message": "error return value of ReadAt() is explicitly discarded with _"
     },
     {
       "fingerprint": "dc3cf84fc6a6a39c",
@@ -3710,6 +4130,69 @@
       "file": "widget/terminal/terminal.go",
       "function": "applySGR",
       "message": "unguarded dereference of pointer parameter st"
+    },
+    {
+      "fingerprint": "0ec58d48faa2e096",
+      "rule_id": "SYUBIL031",
+      "file": "widget/text.go",
+      "function": "(textView).MoveWord$func",
+      "message": "error return value of ReadRuneBefore() is explicitly discarded with _"
+    },
+    {
+      "fingerprint": "1042dee7d8892dce",
+      "rule_id": "SYUBIL031",
+      "file": "widget/text.go",
+      "function": "(textView).MoveWord$func",
+      "message": "error return value of ReadRuneAt() is explicitly discarded with _"
+    },
+    {
+      "fingerprint": "233d908fb18a8474",
+      "rule_id": "SYUBIL031",
+      "file": "widget/text.go",
+      "function": "(textView).Text",
+      "message": "error return value of io.ReadFull() is explicitly discarded with _"
+    },
+    {
+      "fingerprint": "41f1e6a69f53ac4c",
+      "rule_id": "SYUBIL031",
+      "file": "widget/text.go",
+      "function": "(textView).SelectedText",
+      "message": "error return value of ReadAt() is explicitly discarded with _"
+    },
+    {
+      "fingerprint": "93b5bcbf8bb14252",
+      "rule_id": "SYUBIL031",
+      "file": "widget/text.go",
+      "function": "(textView).runeOffset",
+      "message": "error return value of ReadRuneAt() is explicitly discarded with _"
+    },
+    {
+      "fingerprint": "cc973425c2f88aad",
+      "rule_id": "SYUBIL031",
+      "file": "widget/text.go",
+      "function": "(textView).Text",
+      "message": "error return value of Seek() is ignored"
+    },
+    {
+      "fingerprint": "d3059d1df9ae0f53",
+      "rule_id": "SYUBIL031",
+      "file": "widget/text.go",
+      "function": "(textView).layoutText",
+      "message": "error return value of Seek() is ignored"
+    },
+    {
+      "fingerprint": "e4899589769c00af",
+      "rule_id": "SYUBIL031",
+      "file": "widget/text.go",
+      "function": "(textView).WriteTo",
+      "message": "error return value of Seek() is ignored"
+    },
+    {
+      "fingerprint": "34f202bb2043e2d2",
+      "rule_id": "SYUBIL034",
+      "file": "widget/toast/toast.go",
+      "function": "(Queue).Step",
+      "message": "mutating q.items with key other than range key \"i\" during range iteration is non-deterministic for maps"
     },
     {
       "fingerprint": "e73bf6b8eddffa95",

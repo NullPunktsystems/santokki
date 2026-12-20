@@ -1450,12 +1450,14 @@ func (r *renderer) drawOps(isFBO bool, opOff, viewport image.Point, ops []imageO
 		if m.material == materialLiquidGlass {
 			if lgRenderer, ok := r.ctx.(driver.LiquidGlassRenderer); ok && lgRenderer.LiquidGlassSupported() {
 				drc := img.clip.Add(opOff)
-				screenOrigin := m.lg.origin.Add(opOff)
+				screenOrigin := drc.Min
 				if m.lg.hasDrawOrigin {
 					screenOrigin = m.lg.drawOrigin.Add(opOff)
+				} else if drc.Empty() || (drc.Min == (image.Point{}) && opOff == (image.Point{})) {
+					screenOrigin = m.lg.origin
 				}
 				sampleOrigin := screenOrigin
-				if m.tex != nil {
+				if m.tex != nil && m.lg.origin != (image.Point{}) {
 					sampleOrigin = m.lg.origin
 				}
 				spec := PrepareLiquidGlassPass(screenOrigin, m.lg.size, viewport, m.lg.params())

@@ -592,6 +592,16 @@ func (p *Project) SetBackdrop(img *image.RGBA) {
 	}
 }
 
+func (p *Project) currentBackdrop() *image.RGBA {
+	if p == nil {
+		return nil
+	}
+	p.mu.RLock()
+	img := p.backdrop
+	p.mu.RUnlock()
+	return img
+}
+
 // SetExternalBackdrop sets a zero-copy external GPU texture handle shared
 // across all project screens.
 func (p *Project) SetExternalBackdrop(handle *paint.ExternalImageHandle) {
@@ -604,6 +614,16 @@ func (p *Project) SetExternalBackdrop(handle *paint.ExternalImageHandle) {
 	for _, v := range p.screens {
 		v.SetExternalBackdrop(handle)
 	}
+}
+
+func (p *Project) currentExternalBackdrop() *paint.ExternalImageHandle {
+	if p == nil {
+		return nil
+	}
+	p.mu.RLock()
+	h := p.extBackdrop
+	p.mu.RUnlock()
+	return h
 }
 
 func (p *Project) setViewportRuntime(rt *viewportRuntime) {

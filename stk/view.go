@@ -52,10 +52,12 @@ type View struct {
 	vpRuntime   *viewportRuntime
 
 	// Reusable per-frame scratch buffers (0 allocs steady-state).
-	scratch     []byte
-	childMacros []op.CallOp
-	childDims   []layout.Dimensions
-	measureOps  op.Ops
+	scratch        []byte
+	childMacros    []op.CallOp
+	childDims      []layout.Dimensions
+	measureOps     op.Ops
+	inGlassCapsule bool
+	capsuleRad     int
 }
 
 // SetBackdrop sets a software RGBA backdrop image used by all <glass> and

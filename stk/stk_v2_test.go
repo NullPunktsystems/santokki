@@ -5,6 +5,7 @@ package stk_test
 import (
 	"encoding/binary"
 	"image"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,12 +13,15 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/NullPunktsystems/santokki/font/gofont"
 	"github.com/NullPunktsystems/santokki/internal/ops"
 	"github.com/NullPunktsystems/santokki/layout"
 	"github.com/NullPunktsystems/santokki/op"
 	"github.com/NullPunktsystems/santokki/op/paint"
 	"github.com/NullPunktsystems/santokki/stk"
 	"github.com/NullPunktsystems/santokki/svg"
+	"github.com/NullPunktsystems/santokki/text"
+	"github.com/NullPunktsystems/santokki/widget/material"
 )
 
 func extractLiquidGlassOrigins(o *op.Ops) []image.Point {
@@ -363,5 +367,249 @@ toolActive: true
 	for range b.N {
 		frameOps.Reset()
 		proj.Layout(gtx, "shell", th, nil, nil)
+	}
+}
+
+type decodedGlassOp struct {
+	origin    image.Point
+	size      image.Point
+	radius    float32
+	squircleN float32
+	hasBG     bool
+	hasExt    bool
+}
+
+func extractDecodedGlassOps(o *op.Ops) []decodedGlassOp {
+	var r ops.Reader
+	r.Reset(&o.Internal)
+	var out []decodedGlassOp
+	for enc, ok := r.Decode(); ok; enc, ok = r.Decode() {
+		if len(enc.Data) >= 108 && ops.OpType(enc.Data[0]) == ops.TypeLiquidGlass {
+			bo := binary.LittleEndian
+			ox := int(int32(bo.Uint32(enc.Data[4:])))
+			oy := int(int32(bo.Uint32(enc.Data[8:])))
+			w := int(int32(bo.Uint32(enc.Data[12:])))
+			h := int(int32(bo.Uint32(enc.Data[16:])))
+			rad := math.Float32frombits(bo.Uint32(enc.Data[44:]))
+			sqN := math.Float32frombits(bo.Uint32(enc.Data[48:]))
+			flags := enc.Data[3]
+			out = append(out, decodedGlassOp{
+				origin:    image.Pt(ox, oy),
+				size:      image.Pt(w, h),
+				radius:    rad,
+				squircleN: sqN,
+				hasExt:    flags&1 != 0,
+				hasBG:     flags&2 != 0,
+			})
+		}
+	}
+	return out
+}
+
+func countOpType(o *op.Ops, want ops.OpType) int {
+	var r ops.Reader
+	r.Reset(&o.Internal)
+	n := 0
+	for enc, ok := r.Decode(); ok; enc, ok = r.Decode() {
+		if len(enc.Data) > 0 && ops.OpType(enc.Data[0]) == want {
+			n++
+		}
+	}
+	return n
+}
+
+func TestSTKGlassPolishClampedRadiusAndCapsuleButtons(t *testing.T) {
+	t.Parallel()
+
+	src := `--- data
+showInspector: false
+---
+--- ui
+<overlay anchor="top-right" inset-x="12" inset-y="8">
+  <glass style="clear" radius="999" pad="3">
+    <hstack gap="4" align="center">
+      <button ghost on:click="a">File</button>
+      <button ghost active="{{showInspector}}" on:click="b">Inspector</button>
+    </hstack>
+  </glass>
+</overlay>
+---
+`
+	v, err := stk.Parse(src)
+	if err != nil {
+		t.Fatalf("Parse failed: %v", err)
+	}
+	th := newTestTheme()
+	st := v.Defaults()
+
+	var idleOps op.Ops
+	gtx := layout.Context{
+		Ops:         &idleOps,
+		Constraints: layout.Exact(image.Pt(1280, 720)),
+		Now:         time.Unix(10, 0),
+	}
+	v.Layout(gtx, th, st, nil, nil)
+
+	glasses := extractDecodedGlassOps(&idleOps)
+	if len(glasses) != 1 {
+		t.Fatalf("expected 1 LiquidGlassOp, got %d", len(glasses))
+	}
+	g := glasses[0]
+	maxRad := float32(min(g.size.X, g.size.Y)) * 0.5
+	if g.radius > maxRad+0.01 || g.radius >= 999 {
+		t.Fatalf("radius=999 was not clamped: got radius=%.1f for box %v (max=%.1f)", g.radius, g.size, maxRad)
+	}
+	if g.squircleN != 2.0 {
+		t.Fatalf("capsule pill SquircleN = %.2f, want 2.0", g.squircleN)
+	}
+
+	// Idle ghost buttons inside a glass capsule must emit ZERO box/border paint ops
+	// (only the 1 LiquidGlass PaintOp; th.Shaper is nil so text draws 0 PaintOps).
+	idlePaints := countOpType(&idleOps, ops.TypePaint)
+	if idlePaints != 1 {
+		t.Fatalf("idle glass capsule with 2 ghost buttons emitted %d PaintOps, want 1 (glass only, zero button borders)", idlePaints)
+	}
+
+	// Activating showInspector via active="{{showInspector}}" must draw the concentric
+	// inset pill highlight (fill + clipped 1px top highlight = +2 PaintOps).
+	st["showInspector"] = true
+	var activeOps op.Ops
+	gtx.Ops = &activeOps
+	v.Layout(gtx, th, st, nil, nil)
+	activePaints := countOpType(&activeOps, ops.TypePaint)
+	if activePaints <= idlePaints {
+		t.Fatalf("active button inside glass capsule emitted %d PaintOps, want > %d (idle)", activePaints, idlePaints)
+	}
+}
+
+func TestSTKMultiScreenBackdropPropagationToSlot(t *testing.T) {
+	t.Parallel()
+
+	fsys := fstest.MapFS{
+		"shell.stk": &fstest.MapFile{Data: []byte(`--- ui
+<zstack>
+  <viewport id="main" />
+  <slot name="screenOverlay" />
+</zstack>
+---
+`)},
+		"screens/studio.stk": &fstest.MapFile{Data: []byte(`--- ui
+<overlay anchor="top-center" inset-y="10">
+  <glass style="clear" radius="999" pad="4">
+    <text>Hangar</text>
+  </glass>
+</overlay>
+---
+`)},
+	}
+	proj, err := stk.LoadFS(fsys, ".")
+	if err != nil {
+		t.Fatalf("LoadFS failed: %v", err)
+	}
+
+	bg := image.NewRGBA(image.Rect(0, 0, 1280, 720))
+	a, err := stk.NewApp(stk.AppConfig{
+		Project:       proj,
+		InitialScreen: "shell",
+		OnViewportRender: func(app *stk.App, id string, physW, physH int, pxPerDp float32) stk.ViewportFrame {
+			return stk.ViewportFrame{Image: bg, Version: 1}
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewApp failed: %v", err)
+	}
+	a.DisableFontShaping()
+	a.StepFrame(1280, 720, 1)
+
+	// Now lay out shell with screens/studio rendered inside <slot name="screenOverlay" />.
+	var frameOps op.Ops
+	th := newTestTheme()
+	gtx := layout.Context{
+		Ops:         &frameOps,
+		Constraints: layout.Exact(image.Pt(1280, 720)),
+		Now:         time.Unix(20, 0),
+	}
+	proj.Layout(gtx, "shell", th, nil, stk.Slots{
+		"screenOverlay": func(sgtx layout.Context) layout.Dimensions {
+			return proj.Layout(sgtx, "screens/studio", th, nil, nil)
+		},
+	})
+
+	glasses := extractDecodedGlassOps(&frameOps)
+	if len(glasses) != 1 {
+		t.Fatalf("expected 1 LiquidGlassOp from slotted screens/studio, got %d", len(glasses))
+	}
+	if !glasses[0].hasBG {
+		t.Fatalf("slotted screens/studio <glass> did not receive propagated viewport backdrop")
+	}
+}
+
+func TestSTKSegmentedSpecularClippedInsideRRect(t *testing.T) {
+	t.Parallel()
+
+	src := `--- data
+tab: 0
+---
+--- ui
+<segmented bind="tab" items="Design, Studio, Simulate" />
+---
+`
+	v, err := stk.Parse(src)
+	if err != nil {
+		t.Fatalf("Parse failed: %v", err)
+	}
+	th := newTestTheme()
+	var frameOps op.Ops
+	gtx := layout.Context{
+		Ops:         &frameOps,
+		Constraints: layout.Exact(image.Pt(400, 80)),
+		Now:         time.Unix(30, 0),
+	}
+	v.Layout(gtx, th, v.Defaults(), nil, nil)
+
+	// drawInsetPillHighlight must emit a clip path for the pill fill AND push an
+	// enclosing RRect clip around the 1px top specular highlight (>= 2 TypeAux paths).
+	auxCount := countOpType(&frameOps, ops.TypeAux)
+	if auxCount < 2 {
+		t.Fatalf("segmented highlight expected >= 2 RRect clip paths (fill + clipped specular), got %d", auxCount)
+	}
+}
+
+func TestSTKBadgeSingleLineInJustifyBetween(t *testing.T) {
+	t.Parallel()
+
+	src := `--- ui
+<hstack justify="between" gap="8" align="center">
+  <text>Supersonic Multi-Role Air Superiority Fighter Configuration</text>
+  <badge accent>F-16C Viper</badge>
+</hstack>
+---
+`
+	v, err := stk.Parse(src)
+	if err != nil {
+		t.Fatalf("Parse failed: %v", err)
+	}
+	th := material.NewTheme()
+	th.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
+
+	var frameOps op.Ops
+	gtx := layout.Context{
+		Ops:         &frameOps,
+		Constraints: layout.Constraints{Max: image.Pt(240, 400)},
+		Metric:      layout.Context{}.Metric,
+		Now:         time.Unix(40, 0),
+	}
+	gtx.Metric.PxPerDp = 1
+	gtx.Metric.PxPerSp = 1
+
+	dims := v.Layout(gtx, th, nil, nil, nil)
+	// Before the fix, the trailing <badge> was crushed to ~12px wide and wrapped
+	// vertically into 10+ lines (>140px tall). With single-line MaxLines=1 and
+	// compact-first measurement in justify="between", the row stays compact (<90px).
+	if dims.Size.Y > 90 {
+		t.Fatalf("hstack justify=between crushed trailing <badge> vertically: height = %d, want <= 90", dims.Size.Y)
+	}
+	if dims.Size.X <= 0 || dims.Size.X > 240 {
+		t.Fatalf("unexpected row width %d (max 240)", dims.Size.X)
 	}
 }

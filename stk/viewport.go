@@ -388,12 +388,14 @@ func (v *View) presentViewportFrame(gtx layout.Context, rt *viewportRuntime, vp 
 		}
 		vp.imgOp.Add(gtx.Ops)
 		paint.PaintOp{}.Add(gtx.Ops)
+		v.publishExternalBackdrop(rt, nil)
 		v.publishRGBABackdrop(rt, frame.Image)
 	}
 }
 
 func (v *View) publishExternalBackdrop(rt *viewportRuntime, handle *paint.ExternalImageHandle) {
-	if v.extBackdrop == handle {
+	needProjectSync := rt != nil && rt.project != nil && rt.project.currentExternalBackdrop() != handle
+	if v.extBackdrop == handle && !needProjectSync {
 		return
 	}
 	v.extBackdrop = handle
@@ -406,7 +408,8 @@ func (v *View) publishExternalBackdrop(rt *viewportRuntime, handle *paint.Extern
 }
 
 func (v *View) publishRGBABackdrop(rt *viewportRuntime, img *image.RGBA) {
-	if v.backdrop == img {
+	needProjectSync := rt != nil && rt.project != nil && rt.project.currentBackdrop() != img
+	if v.backdrop == img && !needProjectSync {
 		return
 	}
 	v.backdrop = img

@@ -46,11 +46,10 @@ func drawInsetPillHighlight(ops *op.Ops, dark bool, rect image.Rectangle, rad in
 	}
 	paint.FillShape(ops, fill, clip.UniformRRect(rect, rad).Op(ops))
 	if rect.Dx() > 4 && rect.Dy() > 2 {
-		hiInset := min(rad/2, rect.Dx()/4)
-		topRect := image.Rect(rect.Min.X+hiInset, rect.Min.Y, rect.Max.X-hiInset, rect.Min.Y+1)
-		if !topRect.Empty() {
-			paint.FillShape(ops, topHi, clip.Rect(topRect).Op())
-		}
+		st := clip.UniformRRect(rect, rad).Push(ops)
+		topRect := image.Rect(rect.Min.X, rect.Min.Y, rect.Max.X, rect.Min.Y+1)
+		paint.FillShape(ops, topHi, clip.Rect(topRect).Op())
+		st.Pop()
 	}
 }
 
@@ -550,6 +549,7 @@ func (v *View) layoutModal(gtx layout.Context, th *material.Theme, state State, 
 
 	st := op.Offset(image.Pt(ox, oy)).Push(gtx.Ops)
 	rect := image.Rectangle{Max: boxSize}
+	rad = clampRadius(rad, boxSize)
 
 	// Centered frosted glass 16dp squircle with exact screen-space PanelOrigin.
 	if n.GlassIdx >= 0 && int(n.GlassIdx) < len(v.glasses) {
