@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: Apache-2.0
+# Syubil mandatory static verification, git policy, architecture, lineguard,
+# baseline ratchet, and secret-scan configuration for Nullpunkt Santokki.
+
+profile = "balanced"
+fail_on = "error"
+cache_dir = ".syubil-cache"
+
+[check]
+exclude = [
+  "vendor/**",
+  "testdata/**",
+  "**/*.pb.go",
+  "**/*_gen.go",
+]
+
+[baseline]
+file = ".syubil-baseline.json"
+ratchet = true
+
+[arch]
+check_cycles = true
+forbid_replace = true
+
+[rules]
+# Enforce module supply-chain hygiene (forbid local replace directives)
+SYUBIL031 = "error"
+# Enforce 1000-line file ceiling (ratcheted overrides below for pre-existing files)
+SYUBIL032 = "error"
+# Enforce polyglot secret scanning on every commit and push
+SYUBIL033 = "error"
+
+[test]
+race = true
+repeat = 1
+proptest = true
+fail_fast_static = true
+
+[git]
+protected_branches = ["main", "master"]
+allowed_branch_pattern = "^(pr|feat|fix|chore|release)/[A-Za-z0-9._/-]+$"
+require_stamp = true
+stamp_max_age_sec = 3600
+
+[lineguard]
+max_lines = 1000
+extensions = [".go"]
+exclude_paths = [
+  ".git/**",
+  ".worktrees/**",
+  "vendor/**",
+  "testdata/**",
+  "node_modules/**",
+  "**/*.pb.go",
+  "**/*_generated.go",
+]
+skip_generated = true
+
+# Explicit ratchet ceilings for pre-existing files exceeding 1000 lines on main.
+# New files and all other files are strictly capped at 1000 lines.
+[lineguard.overrides]
+app/internal/windows/windows.go = 1029
+app/os_android.go = 1502
+app/os_js.go = 1161
+app/os_macos.go = 1202
+app/os_wayland.go = 2326
+app/os_windows.go = 1453
+app/os_x11.go = 1041
+app/window.go = 1047
+gpu/gpu.go = 1957
+gpu/internal/metal/metal_darwin.go = 1187
+gpu/internal/opengl/opengl.go = 1386
+gpu/internal/vulkan/vulkan.go = 1239
+internal/d3d11/d3d11_windows.go = 1694
+internal/gl/gl_unix.go = 1306
+internal/vk/vulkan.go = 2173
+io/input/pointer.go = 1109
+io/input/pointer_test.go = 1423
+liquidglass/render.go = 1364
+stk/layout.go = 1026
+widget/editor.go = 1214
+widget/editor_test.go = 1374
+
+[secrets]
+disable_builtins = false
+allowlist_paths = [
+  ".git/**",
+  ".worktrees/**",
+  "vendor/**",
+  "testdata/**",
+  ".syubil-baseline.json",
+  ".syubil-cache/**",
+]

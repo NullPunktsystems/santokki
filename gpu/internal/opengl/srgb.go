@@ -11,6 +11,7 @@ import (
 
 	"github.com/NullPunktsystems/santokki/internal/byteslice"
 	"github.com/NullPunktsystems/santokki/internal/gl"
+	"gioui.org/shader"
 )
 
 // SRGBFBO implements an intermediate sRGB FBO
@@ -135,6 +136,70 @@ func (s *SRGBFBO) Release() {
 	s.c = nil
 }
 
+func srgbaTripleFor(ver [2]int, exts []string) (textureTriple, error) {
+	switch {
+	case ver[0] >= 3:
+		return textureTriple{gl.SRGB8_ALPHA8, gl.Enum(gl.RGBA), gl.Enum(gl.UNSIGNED_BYTE)}, nil
+	case hasExtension(exts, "GL_EXT_sRGB"):
+		return textureTriple{gl.SRGB_ALPHA_EXT, gl.Enum(gl.SRGB_ALPHA_EXT), gl.Enum(gl.UNSIGNED_BYTE)}, nil
+	default:
+		return textureTriple{}, errors.New("no sRGB texture formats found")
+	}
+}
+
+func alphaTripleFor(ver [2]int) textureTriple {
+	intf, f := gl.Enum(gl.R8), gl.Enum(gl.RED)
+	if ver[0] < 3 {
+		// R8, RED not supported on OpenGL ES 2.0.
+		intf, f = gl.LUMINANCE, gl.Enum(gl.LUMINANCE)
+	}
+	return textureTriple{intf, f, gl.UNSIGNED_BYTE}
+}
+
+// floatTripleFor determines the best texture triple for floating point FBOs.
+func floatTripleFor(f *gl.Functions, ver [2]int, exts []string) (textureTriple, error) {
+	if f == nil {
+		return textureTriple{}, errors.New("opengl: nil gl.Functions")
+	}
+	var triples []textureTriple
+	if ver[0] >= 3 {
+		triples = append(triples, textureTriple{gl.R16F, gl.Enum(gl.RED), gl.Enum(gl.HALF_FLOAT)})
+	}
+	if hasExtension(exts, "GL_OES_texture_half_float") || hasExtension(exts, "GL_EXT_color_buffer_half_float") {
+		triples = append(triples, textureTriple{gl.LUMINANCE, gl.Enum(gl.LUMINANCE), gl.Enum(gl.HALF_FLOAT_OES)})
+		triples = append(triples, textureTriple{gl.RGBA, gl.Enum(gl.RGBA), gl.Enum(gl.HALF_FLOAT_OES)})
+	}
+	if hasExtension(exts, "GL_OES_texture_float") || hasExtension(exts, "GL_EXT_color_buffer_float") {
+		triples = append(triples, textureTriple{gl.RGBA, gl.Enum(gl.RGBA), gl.Enum(gl.FLOAT)})
+	}
+	tex := f.CreateTexture()
+	defer f.DeleteTexture(tex)
+	defTex := gl.Texture(f.GetBinding(gl.TEXTURE_BINDING_2D))
+	defer f.BindTexture(gl.TEXTURE_2D, defTex)
+	f.BindTexture(gl.TEXTURE_2D, tex)
+	f.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+	f.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+	f.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+	f.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+	fbo := f.CreateFramebuffer()
+	defer f.DeleteFramebuffer(fbo)
+	defFBO := gl.Framebuffer(f.GetBinding(gl.FRAMEBUFFER_BINDING))
+	f.BindFramebuffer(gl.FRAMEBUFFER, fbo)
+	defer f.BindFramebuffer(gl.FRAMEBUFFER, defFBO)
+	var attempts []string
+	for _, tt := range triples {
+		const size = 256
+		f.TexImage2D(gl.TEXTURE_2D, 0, tt.internalFormat, size, size, tt.format, tt.typ)
+		f.FramebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+		st := f.CheckFramebufferStatus(gl.FRAMEBUFFER)
+		if st == gl.FRAMEBUFFER_COMPLETE {
+			return tt, nil
+		}
+		attempts = append(attempts, fmt.Sprintf("(0x%x, 0x%x, 0x%x): 0x%x", tt.internalFormat, tt.format, tt.typ, st))
+	}
+	return textureTriple{}, fmt.Errorf("floating point fbos not supported (attempted %s)", attempts)
+}
+
 const (
 	blitVSrc = `
 #version 100
@@ -174,3 +239,63 @@ void main() {
 }
 `
 )
+
+func hasTexBinding0(textures []shader.TextureBinding) bool {
+	for _, t := range textures {
+		if t.Name == "tex" && t.Binding == 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// injectSoftwareSRGBDecode augments texture-sampling fragment shaders with an
+// optional per-draw sRGB-to-linear decode uniform (sk_decodeSRGB). When a
+// DMABUF with ExternalFormatSRGBA cannot be imported as hardware sRGB via
+// EGL_EXT_image_gl_colorspace, setting sk_decodeSRGB = 1.0 guarantees that
+// GL_FRAMEBUFFER_SRGB never double-gamma-encodes the texture.
+func injectSoftwareSRGBDecode(glslSrc string, gles bool) string {
+	sampleCall := "texture(tex, vUV)"
+	helperSample := "texture(tex, uv)"
+	prec := ""
+	if gles {
+		sampleCall = "texture2D(tex, vUV)"
+		helperSample = "texture2D(tex, uv)"
+		prec = "highp "
+	}
+	if !strings.Contains(glslSrc, sampleCall) {
+		return glslSrc
+	}
+	mainIdx := strings.Index(glslSrc, "void main()")
+	if mainIdx < 0 {
+		return glslSrc
+	}
+	helper := fmt.Sprintf(`
+uniform %sfloat sk_decodeSRGB;
+%svec3 sk_srgbToLinear3(%svec3 srgb) {
+    %svec3 c = clamp(srgb, 0.0, 1.0);
+    %svec3 lo = c * (1.0 / 12.92);
+    %svec3 hi = pow((c + 0.055) * (1.0 / 1.055), vec3(2.4));
+    return vec3(
+        c.r <= 0.04045 ? lo.r : hi.r,
+        c.g <= 0.04045 ? lo.g : hi.g,
+        c.b <= 0.04045 ? lo.b : hi.b
+    );
+}
+%svec4 sk_sampleTex(%svec2 uv) {
+    %svec4 s = %s;
+    if (sk_decodeSRGB > 0.5) {
+        if (s.a > 0.0001) {
+            %svec3 straight = s.rgb / s.a;
+            s.rgb = sk_srgbToLinear3(straight) * s.a;
+        } else {
+            s.rgb = sk_srgbToLinear3(s.rgb);
+        }
+    }
+    return s;
+}
+`, prec, prec, prec, prec, prec, prec, prec, prec, prec, helperSample, prec)
+
+	body := strings.ReplaceAll(glslSrc[mainIdx:], sampleCall, "sk_sampleTex(vUV)")
+	return glslSrc[:mainIdx] + helper + body
+}

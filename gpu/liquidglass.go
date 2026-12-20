@@ -3,11 +3,15 @@
 package gpu
 
 import (
+	"encoding/binary"
 	"image"
+	"image/color"
 	"math"
 
 	"github.com/NullPunktsystems/santokki/gpu/internal/driver"
+	"github.com/NullPunktsystems/santokki/internal/ops"
 	"github.com/NullPunktsystems/santokki/liquidglass"
+	"github.com/NullPunktsystems/santokki/op/paint"
 )
 
 // LiquidGlassBackend identifies the GPU shading language target for Liquid Glass passes.
@@ -98,7 +102,11 @@ func PrepareLiquidGlassPass(origin, size, backdropSize image.Point, params liqui
 // and 4 optical rim strips (top, bottom, left, right) when the panel is large
 // enough for Split-Draw fast-path compositing.
 func LiquidGlassSplitRects(origin, size image.Point, radius, bevelWidth float32) (interior image.Rectangle, rimStrips [4]image.Rectangle, split bool) {
-	margin := int(math.Ceil(float64(max(max(bevelWidth, 1.0), radius))))
+	minDim := float32(min(max(size.X, 1), max(size.Y, 1)))
+	maxBevel := max(1.0, 0.24*minDim)
+	effBevel := min(max(bevelWidth, 1.0), maxBevel)
+	effRadius := min(max(radius, 0.0), 0.5*minDim)
+	margin := int(math.Ceil(float64(max(effBevel, effRadius)))) + 1
 	p := image.Rectangle{Min: origin, Max: origin.Add(size)}
 	if p.Dx() <= 2*margin+16 || p.Dy() <= 2*margin+16 {
 		return image.Rectangle{}, [4]image.Rectangle{}, false
@@ -179,4 +187,128 @@ func RenderLiquidGlassFallback(engine *liquidglass.Engine, dst, backdrop *image.
 		engine = liquidglass.NewEngine()
 	}
 	return engine.Render(dst, backdrop, origin, size, params)
+}
+
+type liquidGlassOpData struct {
+	origin        image.Point
+	drawOrigin    image.Point
+	hasDrawOrigin bool
+	size          image.Point
+	blurPasses    int
+	theme         liquidglass.ThemeMode
+	uniforms      liquidglass.Uniforms
+	handle        uint64
+	backdrop      *image.RGBA
+	extBackdrop   *paint.ExternalImageHandle
+}
+
+func getVec4(bo binary.ByteOrder, src []byte) [4]float32 {
+	if len(src) < 16 {
+		return [4]float32{}
+	}
+	return [4]float32{
+		math.Float32frombits(bo.Uint32(src[0:])),
+		math.Float32frombits(bo.Uint32(src[4:])),
+		math.Float32frombits(bo.Uint32(src[8:])),
+		math.Float32frombits(bo.Uint32(src[12:])),
+	}
+}
+
+func decodeLiquidGlassOp(data []byte, refs []any) liquidGlassOpData {
+	if len(data) < ops.TypeLiquidGlassLen || len(data) < 108 {
+		return liquidGlassOpData{}
+	}
+	bo := binary.LittleEndian
+	var backdrop *image.RGBA
+	if len(refs) > 0 {
+		r0 := refs[0]
+		if r0 != nil {
+			backdrop, _ = r0.(*image.RGBA)
+		}
+	}
+	var extBackdrop *paint.ExternalImageHandle
+	if len(refs) > 1 {
+		r1 := refs[1]
+		if r1 != nil {
+			extBackdrop, _ = r1.(*paint.ExternalImageHandle)
+		}
+	}
+	return liquidGlassOpData{
+		origin:     image.Pt(int(int32(bo.Uint32(data[4:]))), int(int32(bo.Uint32(data[8:])))),
+		size:       image.Pt(int(int32(bo.Uint32(data[12:]))), int(int32(bo.Uint32(data[16:])))),
+		blurPasses: int(data[1]),
+		theme:      liquidglass.ThemeMode(data[2]),
+		uniforms: liquidglass.Uniforms{
+			RectOriginAndSize: getVec4(bo, data[20:]),
+			BackdropAndShape:  getVec4(bo, data[36:]),
+			Optics:            getVec4(bo, data[52:]),
+			TintRGBA:          getVec4(bo, data[68:]),
+			Lighting:          getVec4(bo, data[84:]),
+		},
+		handle:      bo.Uint64(data[100:]),
+		backdrop:    backdrop,
+		extBackdrop: extBackdrop,
+	}
+}
+
+func (d liquidGlassOpData) params() liquidglass.Params {
+	u := d.uniforms
+	clampByte := func(v float32) uint8 {
+		if v <= 0 {
+			return 0
+		}
+		if v >= 1 {
+			return 255
+		}
+		return uint8(v*255.0 + 0.5)
+	}
+	return liquidglass.Params{
+		CornerRadius:     u.BackdropAndShape[2],
+		SquircleN:        u.BackdropAndShape[3],
+		BevelWidth:       u.Optics[0],
+		Thickness:        u.Optics[1],
+		IOR:              u.Optics[2],
+		Dispersion:       u.Optics[3],
+		BlurPasses:       d.blurPasses,
+		Tint:             color.NRGBA{R: clampByte(u.TintRGBA[0]), G: clampByte(u.TintRGBA[1]), B: clampByte(u.TintRGBA[2]), A: clampByte(u.TintRGBA[3])},
+		FresnelF0:        u.Lighting[0],
+		SpecularStrength: u.Lighting[1],
+		CausticStrength:  u.Lighting[2],
+		Vibrancy:         u.Lighting[3],
+		Theme:            d.theme,
+	}
+}
+
+func (d liquidGlassOpData) extImageOpData() imageOpData {
+	h := d.extBackdrop
+	if h == nil {
+		return imageOpData{}
+	}
+	return imageOpData{
+		src:        d.backdrop,
+		handle:     d.handle,
+		filter:     filterLinear,
+		external:   true,
+		generation: h.Generation,
+		extDesc: driver.ExternalTextureDesc{
+			Backend:        uint8(h.Backend),
+			Format:         uint8(h.Format),
+			VkImage:        h.VkImage,
+			VkView:         h.VkView,
+			VkFormat:       h.VkFormat,
+			VkLayout:       h.VkLayout,
+			DMABUFFD:       h.DMABUFFD,
+			DMABUFOffset:   h.DMABUFOffset,
+			DMABUFFourCC:   h.DMABUFFourCC,
+			DMABUFModifier: h.DMABUFModifier,
+			MTLTexture:     h.MTLTexture,
+			IOSurface:      h.IOSurface,
+			D3D11Texture:   h.D3D11Texture,
+			DXGIHandle:     h.DXGIHandle,
+			GLTexture:      h.GLTexture,
+			Width:          h.Size.X,
+			Height:         h.Size.Y,
+			Stride:         h.Stride,
+		},
+	}
 }

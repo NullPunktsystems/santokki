@@ -31,6 +31,12 @@ const (
 	IconLayers      IconID = "layers"
 	IconPlus        IconID = "plus"
 	IconMinus       IconID = "minus"
+	IconCursor      IconID = "cursor"
+	IconMove        IconID = "move"
+	IconScale       IconID = "scale"
+	IconRotate      IconID = "rotate"
+	IconMeasure     IconID = "measure"
+	IconComment     IconID = "comment"
 )
 
 var builtinIconSources = map[IconID]string{
@@ -132,6 +138,42 @@ var builtinIconSources = map[IconID]string{
 	IconMinus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
   <line x1="5" y1="12" x2="19" y2="12"/>
 </svg>`,
+
+	IconCursor: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+  <path d="M5.5 3.5 L18.5 11.5 L12.5 13 L10 19.5 Z"/>
+</svg>`,
+
+	IconMove: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+  <line x1="12" y1="3.5" x2="12" y2="20.5"/>
+  <line x1="3.5" y1="12" x2="20.5" y2="12"/>
+  <path d="M9 6.5 L12 3.5 L15 6.5"/>
+  <path d="M9 17.5 L12 20.5 L15 17.5"/>
+  <path d="M6.5 9 L3.5 12 L6.5 15"/>
+  <path d="M17.5 9 L20.5 12 L17.5 15"/>
+</svg>`,
+
+	IconScale: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+  <rect x="4" y="4" width="16" height="16" rx="2"/>
+  <path d="M14 10 L18 6 M18 6 H14.5 M18 6 V9.5"/>
+  <path d="M10 14 L6 18 M6 18 H9.5 M6 18 V14.5"/>
+</svg>`,
+
+	IconRotate: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+  <path d="M19.5 12 A7.5 7.5 0 1 1 17.3 6.7"/>
+  <path d="M17.5 3.5 V7.5 H13.5"/>
+</svg>`,
+
+	IconMeasure: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+  <rect x="3" y="8" width="18" height="8" rx="1.5"/>
+  <line x1="7" y1="8" x2="7" y2="12"/>
+  <line x1="11" y1="8" x2="11" y2="11"/>
+  <line x1="15" y1="8" x2="15" y2="12"/>
+  <line x1="19" y1="8" x2="19" y2="11"/>
+</svg>`,
+
+	IconComment: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+  <path d="M4 5.5 C4 4.4 4.9 3.5 6 3.5 H18 C19.1 3.5 20 4.4 20 5.5 V14.5 C20 15.6 19.1 16.5 18 16.5 H9.5 L5 20.5 V16.5 H6 C4.9 16.5 4 15.6 4 14.5 Z"/>
+</svg>`,
 }
 
 // Canonical vector paths from assets/santokki.svg (500x500 viewBox).
@@ -218,6 +260,13 @@ func Icon(id IconID) (*Document, bool) {
 	iconsOnce.Do(initIcons)
 	doc, ok := compiledIcons[id]
 	return doc, ok
+}
+
+// IconByName resolves a built-in vector icon by its string name (e.g. "cursor",
+// "move", "scale", "rotate", "measure", "grid", "comment", "check", "search",
+// "settings", "eye", "lock", "layers", "cube", "plus", "close", "chevron").
+func IconByName(name string) (*Document, bool) {
+	return Icon(IconID(name))
 }
 
 // MustIcon returns the precompiled built-in icon Document or panics if unknown.

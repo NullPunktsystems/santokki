@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+COMMON_DIR="$(cd "$ROOT" && git rev-parse --git-common-dir)"
+case "$COMMON_DIR" in
+  /*) ;;
+  *) COMMON_DIR="$ROOT/$COMMON_DIR" ;;
+esac
+MAIN_ROOT="$(cd "$COMMON_DIR/.." && pwd)"
+
+resolve_syubil() {
+  if [[ -n "${NP_SYUBIL_BIN:-}" ]]; then
+    if [[ -x "$NP_SYUBIL_BIN" ]]; then
+      printf '%s\n' "$NP_SYUBIL_BIN"
+      return 0
+    fi
+    echo "FAIL: NP_SYUBIL_BIN=$NP_SYUBIL_BIN is not executable." >&2
+    return 1
+  fi
+
+  local on_path
+  if on_path="$(command -v syubil 2>/dev/null || true)" && [[ -n "$on_path" && -x "$on_path" ]]; then
+    if [[ "$on_path" != "$ROOT/.nix-bin/syubil" && "$on_path" != "$MAIN_ROOT/.nix-bin/syubil" ]]; then
+      printf '%s\n' "$on_path"
+      return 0
+    fi
+  fi
+
+  local sibling=""
+  for cand in "$ROOT/../syubil" "$MAIN_ROOT/../syubil"; do
+    if [[ -f "$cand/go.mod" && -d "$cand/cmd/syubil" ]]; then
+      sibling="$(cd "$cand" && pwd)"
+      break
+    fi
+  done
+
+  if [[ -n "$sibling" ]]; then
+    local sha cache_dir bin tmp
+    sha="$(env -u GIT_DIR -u GIT_WORK_TREE git -C "$sibling" rev-parse --short=12 HEAD 2>/dev/null || echo dev)"
+    cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/nullpunkt"
+    bin="$cache_dir/syubil-$sha"
+    if [[ ! -x "$bin" ]]; then
+      mkdir -p "$cache_dir"
+      tmp="$bin.tmp.$$"
+      echo "syubil: building $bin from $sibling ..." >&2
+      (cd "$sibling" && CGO_ENABLED=0 go build -trimpath -o "$tmp" ./cmd/syubil)
+      chmod 0755 "$tmp"
+      mv -f "$tmp" "$bin"
+    fi
+    printf '%s\n' "$bin"
+    return 0
+  fi
+
+  echo "FAIL: syubil binary not found (checked \$NP_SYUBIL_BIN, \$PATH, and sibling ../syubil)." >&2
+  echo "Install syubil or set NP_SYUBIL_BIN=/path/to/syubil. Pushes are fail-closed without syubil." >&2
+  return 1
+}
+
+SYUBIL="$(resolve_syubil)"
+exec "$SYUBIL" hook pre-push --dir "$ROOT"

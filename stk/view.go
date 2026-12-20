@@ -6,7 +6,9 @@ import (
 	"image"
 	"image/color"
 	"sort"
+	"time"
 
+	"github.com/NullPunktsystems/santokki/anim"
 	"github.com/NullPunktsystems/santokki/layout"
 	"github.com/NullPunktsystems/santokki/liquidglass"
 	"github.com/NullPunktsystems/santokki/op"
@@ -27,23 +29,59 @@ type View struct {
 	nodes    []Node
 
 	// Pre-allocated widget state pools (allocated once during Parse).
-	clicks  []widget.Clickable
-	bools   []widget.Bool
-	floats  []widget.Float
-	editors []widget.Editor
+	clicks      []widget.Clickable
+	hoverT      []float32
+	hoverTime   []time.Time
+	bools       []widget.Bool
+	floats      []widget.Float
+	editors     []widget.Editor
 	lists       []widget.List
 	splits      []*splitter.Split
 	glasses     []paint.LiquidGlassOp
+	segX        []anim.Spring
+	segW        []anim.Spring
+	segInit     []bool
+	accOpen     []bool
 	palettes    []*commandpalette.Palette
 	paletteCmds [][]commandpalette.Command
 	grids       []*datagrid.Grid
 	menus       []*menu.Menu
 	menuItems   [][]menu.Item
+	viewports   []viewportState
+
+	// Shared backdrop handles propagated to all <glass> and <modal> nodes.
+	backdrop    *image.RGBA
+	extBackdrop *paint.ExternalImageHandle
+	vpRuntime   *viewportRuntime
 
 	// Reusable per-frame scratch buffers (0 allocs steady-state).
-	scratch     []byte
-	childMacros []op.CallOp
-	childDims   []layout.Dimensions
+	scratch        []byte
+	childMacros    []op.CallOp
+	childDims      []layout.Dimensions
+	measureOps     op.Ops
+	segMeasureOps  op.Ops
+	inGlassCapsule bool
+	capsuleRad     int
+	capsuleInnerH  int
+}
+
+// SetBackdrop sets a software RGBA backdrop image used by all <glass> and
+// <modal> nodes inside v (used for CPU/reference rendering and fallback).
+func (v *View) SetBackdrop(img *image.RGBA) {
+	if v == nil {
+		return
+	}
+	v.backdrop = img
+}
+
+// SetExternalBackdrop sets a zero-copy external GPU texture handle (e.g.
+// DMABUF) used by all <glass> and <modal> nodes inside v for native GPU
+// Liquid Glass compositing with auto-tracked screen-space PanelOrigin.
+func (v *View) SetExternalBackdrop(handle *paint.ExternalImageHandle) {
+	if v == nil {
+		return
+	}
+	v.extBackdrop = handle
 }
 
 // Defaults returns a copy of the default values parsed from the `--- data` section.
@@ -93,6 +131,12 @@ func (v *View) Schema() ViewSchema {
 		if n.IfExpr != "" {
 			bindSet[n.IfExpr] = struct{}{}
 		}
+		if n.ActiveExpr != "" && n.ActiveExpr != "true" && n.ActiveExpr != "false" {
+			bindSet[n.ActiveExpr] = struct{}{}
+		}
+		if n.OpenExpr != "" {
+			bindSet[n.OpenExpr] = struct{}{}
+		}
 		if n.Kind == TagSlot && n.SlotName != "" {
 			slotSet[n.SlotName] = struct{}{}
 		}
@@ -132,16 +176,35 @@ func (v *View) allocateWidgetPool() {
 	for i := range v.nodes {
 		n := &v.nodes[i]
 		switch n.Kind {
-		case TagButton:
+		case TagButton, TagIconBtn:
 			n.ClickIdx = int32(len(v.clicks))
 			v.clicks = append(v.clicks, widget.Clickable{})
-		case TagTabs:
+		case TagTabs, TagSegmented:
 			if len(n.Items) > 0 {
 				n.TabStart = int32(len(v.clicks))
 				for range n.Items {
 					v.clicks = append(v.clicks, widget.Clickable{})
 				}
+				n.SpringIdx = int32(len(v.segX))
+				v.segX = append(v.segX, anim.NewSpring(anim.SpringSnappy, 0))
+				v.segW = append(v.segW, anim.NewSpring(anim.SpringSnappy, 0))
+				v.segInit = append(v.segInit, false)
 			}
+		case TagAccordion:
+			n.ClickIdx = int32(len(v.clicks))
+			v.clicks = append(v.clicks, widget.Clickable{})
+			n.AccOpenIdx = int32(len(v.accOpen))
+			v.accOpen = append(v.accOpen, n.OpenDefault)
+		case TagModal:
+			n.ClickIdx = int32(len(v.clicks))
+			v.clicks = append(v.clicks, widget.Clickable{})
+			n.GlassIdx = int32(len(v.glasses))
+			rad := n.Radius
+			if !n.HasRadius {
+				rad = 16
+			}
+			p := liquidglass.ParamsForStyle(liquidglass.StyleFrosted, true, 0.25, rad)
+			v.glasses = append(v.glasses, paint.NewLiquidGlassOp(image.Point{}, image.Pt(1, 1), p))
 		case TagToggle:
 			n.BoolIdx = int32(len(v.bools))
 			v.bools = append(v.bools, widget.Bool{})
@@ -216,8 +279,16 @@ func (v *View) allocateWidgetPool() {
 				}
 			}
 			v.menuItems = append(v.menuItems, items)
+		case TagViewport:
+			n.ViewportIdx = int32(len(v.viewports))
+			v.viewports = append(v.viewports, viewportState{})
 		}
 	}
+	for i := range v.viewports {
+		v.viewports[i].initFilters()
+	}
+	v.hoverT = make([]float32, len(v.clicks))
+	v.hoverTime = make([]time.Time, len(v.clicks))
 	v.childMacros = make([]op.CallOp, 0, 16)
 	v.childDims = make([]layout.Dimensions, 0, 16)
 }

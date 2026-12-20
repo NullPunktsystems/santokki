@@ -42,7 +42,7 @@ func Rect(x0, y0, x1, y1 float32) Rectangle {
 	if y0 > y1 {
 		y0, y1 = y1, y0
 	}
-	return Rectangle{Point{x0, y0}, Point{x1, y1}}
+	return Rectangle{Min: Point{X: x0, Y: y0}, Max: Point{X: x1, Y: y1}}
 }
 
 // Pt is shorthand for Point{X: x, Y: y}.
@@ -126,16 +126,16 @@ func (r Rectangle) Empty() bool {
 // Add offsets r with the vector p.
 func (r Rectangle) Add(p Point) Rectangle {
 	return Rectangle{
-		Point{r.Min.X + p.X, r.Min.Y + p.Y},
-		Point{r.Max.X + p.X, r.Max.Y + p.Y},
+		Min: Point{X: r.Min.X + p.X, Y: r.Min.Y + p.Y},
+		Max: Point{X: r.Max.X + p.X, Y: r.Max.Y + p.Y},
 	}
 }
 
 // Sub offsets r with the vector -p.
 func (r Rectangle) Sub(p Point) Rectangle {
 	return Rectangle{
-		Point{r.Min.X - p.X, r.Min.Y - p.Y},
-		Point{r.Max.X - p.X, r.Max.Y - p.Y},
+		Min: Point{X: r.Min.X - p.X, Y: r.Min.Y - p.Y},
+		Max: Point{X: r.Max.X - p.X, Y: r.Max.Y - p.Y},
 	}
 }
 

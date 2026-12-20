@@ -39,15 +39,18 @@ type Backend struct {
 	srgbaTriple textureTriple
 	storage     [storageBindings]*buffer
 
-	outputFBO gl.Framebuffer
-	sRGBFBO   *SRGBFBO
+	outputFBO     gl.Framebuffer
+	sRGBFBO       *SRGBFBO
+	mainFBOSRGB   bool
+	activeFBOSRGB bool
 
 	// vertArray is bound during a frame. We don't need it, but
 	// core desktop OpenGL profile 3.3 requires some array bound.
 	vertArray gl.VertexArray
 
-	dmabuf dmabufLoader
-	lg     liquidGlassState
+	dmabuf    dmabufLoader
+	lg        liquidGlassState
+	boundTex0 *texture
 }
 
 // State tracking.
@@ -111,10 +114,11 @@ type texture struct {
 	width    int
 	height   int
 	mipmap   bool
-	bindings   driver.BufferBinding
-	foreign    bool
-	eglDisplay unsafe.Pointer
-	eglImage   unsafe.Pointer
+	bindings           driver.BufferBinding
+	foreign            bool
+	softwareSRGBDecode bool
+	eglDisplay         unsafe.Pointer
+	eglImage           unsafe.Pointer
 }
 
 type pipeline struct {
@@ -143,10 +147,12 @@ type glshader struct {
 }
 
 type program struct {
-	backend      *Backend
-	obj          gl.Program
-	vertUniforms uniforms
-	fragUniforms uniforms
+	backend             *Backend
+	obj                 gl.Program
+	vertUniforms        uniforms
+	fragUniforms        uniforms
+	softwareSRGBUniform gl.Uniform
+	lastSoftwareSRGB    int8
 }
 
 type uniforms struct {
@@ -274,17 +280,23 @@ func (b *Backend) BeginFrame(target driver.RenderTarget, clear bool, viewport im
 				panic(err)
 			}
 			renderFBO = b.sRGBFBO.Framebuffer()
-		} else if b.sRGBFBO != nil {
-			b.sRGBFBO.Release()
-			b.sRGBFBO = nil
+			b.mainFBOSRGB = b.sRGBFBO.format.internalFormat == gl.SRGB8_ALPHA8 || b.sRGBFBO.format.internalFormat == gl.SRGB_ALPHA_EXT
+		} else {
+			if b.sRGBFBO != nil {
+				b.sRGBFBO.Release()
+				b.sRGBFBO = nil
+			}
+			b.mainFBOSRGB = fbSRGB
 		}
 	} else {
 		b.glstate.set(b.funcs, gl.FRAMEBUFFER_SRGB, true)
+		b.mainFBOSRGB = true
 		if !b.vertArray.Valid() {
 			b.vertArray = b.funcs.CreateVertexArray()
 		}
 		b.glstate.bindVertexArray(b.funcs, b.vertArray)
 	}
+	b.activeFBOSRGB = b.mainFBOSRGB
 	b.glstate.bindFramebuffer(b.funcs, gl.FRAMEBUFFER, renderFBO)
 	if b.sRGBFBO != nil && !clear {
 		b.clearOutput(0, 0, 0, 0)
@@ -629,7 +641,7 @@ func (s *glState) setBlendFuncSeparate(f *gl.Functions, srcRGB, dstRGB, srcA, ds
 		s.blend.dstRGB = dstRGB
 		s.blend.srcA = srcA
 		s.blend.dstA = dstA
-		f.BlendFuncSeparate(srcA, dstA, srcA, dstA)
+		f.BlendFuncSeparate(srcRGB, dstRGB, srcA, dstA)
 	}
 }
 
@@ -863,6 +875,16 @@ func (b *Backend) prepareDraw() {
 	if p == nil {
 		return
 	}
+	if p.prog.softwareSRGBUniform.Valid() {
+		want := int8(0)
+		if b.boundTex0 != nil && b.boundTex0.softwareSRGBDecode && b.activeFBOSRGB {
+			want = 1
+		}
+		if p.prog.lastSoftwareSRGB != want {
+			b.funcs.Uniform1f(p.prog.softwareSRGBUniform, float32(want))
+			p.prog.lastSoftwareSRGB = want
+		}
+	}
 	b.setupVertexArrays()
 }
 
@@ -907,6 +929,9 @@ func (b *Backend) NewVertexShader(src shader.Sources) (driver.VertexShader, erro
 
 func (b *Backend) NewFragmentShader(src shader.Sources) (driver.FragmentShader, error) {
 	glslSrc := b.glslFor(src)
+	if hasTexBinding0(src.Textures) {
+		glslSrc = injectSoftwareSRGBDecode(glslSrc, b.gles)
+	}
 	sh, err := gl.CreateShader(b.funcs, gl.FRAGMENT_SHADER, glslSrc)
 	return &glshader{backend: b, obj: sh, src: src}, err
 }
@@ -980,6 +1005,8 @@ func (b *Backend) newProgram(desc driver.PipelineDesc) (*program, error) {
 	}
 	prog.vertUniforms.setup(b.funcs, p, vsh.src.Uniforms.Size, vsh.src.Uniforms.Locations)
 	prog.fragUniforms.setup(b.funcs, p, fsh.src.Uniforms.Size, fsh.src.Uniforms.Locations)
+	prog.softwareSRGBUniform = b.funcs.GetUniformLocation(p, "sk_decodeSRGB")
+	prog.lastSoftwareSRGB = -1
 	return prog, nil
 }
 
@@ -1203,7 +1230,14 @@ func (b *Backend) EndCompute() {
 }
 
 func (b *Backend) BeginRenderPass(tex driver.Texture, desc driver.LoadDesc) {
-	fbo := tex.(*texture).ensureFBO()
+	t := tex.(*texture)
+	if t.foreign {
+		b.activeFBOSRGB = b.mainFBOSRGB
+	} else {
+		isSRGB := t.triple.internalFormat == gl.SRGB8_ALPHA8 || t.triple.internalFormat == gl.SRGB_ALPHA_EXT
+		b.activeFBOSRGB = isSRGB && (b.gles || b.glstate.srgb)
+	}
+	fbo := t.ensureFBO()
 	b.glstate.bindFramebuffer(b.funcs, gl.FRAMEBUFFER, fbo)
 	switch desc.Action {
 	case driver.LoadActionClear:
@@ -1240,7 +1274,11 @@ func toTexFilter(f driver.TextureFilter) (int, bool) {
 func (b *Backend) PrepareTexture(tex driver.Texture) {}
 
 func (b *Backend) BindTexture(unit int, t driver.Texture) {
-	b.glstate.bindTexture(b.funcs, unit, t.(*texture).obj)
+	tex := t.(*texture)
+	if unit == 0 {
+		b.boundTex0 = tex
+	}
+	b.glstate.bindTexture(b.funcs, unit, tex.obj)
 }
 
 func (t *texture) Release() {
@@ -1297,73 +1335,6 @@ func (t *timer) Duration() (time.Duration, bool) {
 	}
 	nanos := t.funcs.GetQueryObjectuiv(t.obj, gl.QUERY_RESULT)
 	return time.Duration(nanos), true
-}
-
-// floatTripleFor determines the best texture triple for floating point FBOs.
-func floatTripleFor(f *gl.Functions, ver [2]int, exts []string) (textureTriple, error) {
-	var triples []textureTriple
-	if ver[0] >= 3 {
-		triples = append(triples, textureTriple{gl.R16F, gl.Enum(gl.RED), gl.Enum(gl.HALF_FLOAT)})
-	}
-	// According to the OES_texture_half_float specification, EXT_color_buffer_half_float is needed to
-	// render to FBOs. However, the Safari WebGL1 implementation does support half-float FBOs but does not
-	// report EXT_color_buffer_half_float support. The triples are verified below, so it doesn't matter if we're
-	// wrong.
-	if hasExtension(exts, "GL_OES_texture_half_float") || hasExtension(exts, "GL_EXT_color_buffer_half_float") {
-		// Try single channel.
-		triples = append(triples, textureTriple{gl.LUMINANCE, gl.Enum(gl.LUMINANCE), gl.Enum(gl.HALF_FLOAT_OES)})
-		// Fallback to 4 channels.
-		triples = append(triples, textureTriple{gl.RGBA, gl.Enum(gl.RGBA), gl.Enum(gl.HALF_FLOAT_OES)})
-	}
-	if hasExtension(exts, "GL_OES_texture_float") || hasExtension(exts, "GL_EXT_color_buffer_float") {
-		triples = append(triples, textureTriple{gl.RGBA, gl.Enum(gl.RGBA), gl.Enum(gl.FLOAT)})
-	}
-	tex := f.CreateTexture()
-	defer f.DeleteTexture(tex)
-	defTex := gl.Texture(f.GetBinding(gl.TEXTURE_BINDING_2D))
-	defer f.BindTexture(gl.TEXTURE_2D, defTex)
-	f.BindTexture(gl.TEXTURE_2D, tex)
-	f.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-	f.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-	f.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
-	f.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
-	fbo := f.CreateFramebuffer()
-	defer f.DeleteFramebuffer(fbo)
-	defFBO := gl.Framebuffer(f.GetBinding(gl.FRAMEBUFFER_BINDING))
-	f.BindFramebuffer(gl.FRAMEBUFFER, fbo)
-	defer f.BindFramebuffer(gl.FRAMEBUFFER, defFBO)
-	var attempts []string
-	for _, tt := range triples {
-		const size = 256
-		f.TexImage2D(gl.TEXTURE_2D, 0, tt.internalFormat, size, size, tt.format, tt.typ)
-		f.FramebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
-		st := f.CheckFramebufferStatus(gl.FRAMEBUFFER)
-		if st == gl.FRAMEBUFFER_COMPLETE {
-			return tt, nil
-		}
-		attempts = append(attempts, fmt.Sprintf("(0x%x, 0x%x, 0x%x): 0x%x", tt.internalFormat, tt.format, tt.typ, st))
-	}
-	return textureTriple{}, fmt.Errorf("floating point fbos not supported (attempted %s)", attempts)
-}
-
-func srgbaTripleFor(ver [2]int, exts []string) (textureTriple, error) {
-	switch {
-	case ver[0] >= 3:
-		return textureTriple{gl.SRGB8_ALPHA8, gl.Enum(gl.RGBA), gl.Enum(gl.UNSIGNED_BYTE)}, nil
-	case hasExtension(exts, "GL_EXT_sRGB"):
-		return textureTriple{gl.SRGB_ALPHA_EXT, gl.Enum(gl.SRGB_ALPHA_EXT), gl.Enum(gl.UNSIGNED_BYTE)}, nil
-	default:
-		return textureTriple{}, errors.New("no sRGB texture formats found")
-	}
-}
-
-func alphaTripleFor(ver [2]int) textureTriple {
-	intf, f := gl.Enum(gl.R8), gl.Enum(gl.RED)
-	if ver[0] < 3 {
-		// R8, RED not supported on OpenGL ES 2.0.
-		intf, f = gl.LUMINANCE, gl.Enum(gl.LUMINANCE)
-	}
-	return textureTriple{intf, f, gl.UNSIGNED_BYTE}
 }
 
 func hasExtension(exts []string, ext string) bool {

@@ -45,6 +45,11 @@ type ExternalDMABUF struct {
 	Offset   int
 	FourCC   uint32
 	Modifier uint64
+	// SRGB marks the DMABUF plane as sRGB-encoded (e.g. pre-tonemapped sRGB bytes
+	// written into VK_FORMAT_R8G8B8A8_UNORM or VK_FORMAT_R8G8B8A8_SRGB) so EGL
+	// imports it with EGL_GL_COLORSPACE_SRGB_KHR when EGL_EXT_image_gl_colorspace
+	// is available, avoiding hardware sRGB framebuffer double-gamma lift.
+	SRGB bool
 }
 
 // Validate checks that d carries a non-negative FD, positive bounded dimensions,
@@ -83,6 +88,9 @@ func (d ExternalDMABUF) Handle() (paint.ExternalImageHandle, error) {
 		return paint.ExternalImageHandle{}, err
 	}
 	extFmt, _ := dmabufFourCCToFormat(d.FourCC)
+	if d.SRGB {
+		extFmt = paint.ExternalFormatSRGBA
+	}
 	return paint.ExternalImageHandle{
 		Backend:        paint.ExternalBackendDMABUF,
 		DMABUFFD:       d.FD,

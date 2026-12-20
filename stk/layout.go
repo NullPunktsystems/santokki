@@ -5,18 +5,18 @@ package stk
 import (
 	"image"
 	"image/color"
+	"strings"
 
 	"github.com/NullPunktsystems/santokki/font"
+	"github.com/NullPunktsystems/santokki/io/pointer"
 	"github.com/NullPunktsystems/santokki/layout"
+	"github.com/NullPunktsystems/santokki/liquidglass"
 	"github.com/NullPunktsystems/santokki/op"
 	"github.com/NullPunktsystems/santokki/op/clip"
 	"github.com/NullPunktsystems/santokki/op/paint"
 	"github.com/NullPunktsystems/santokki/unit"
 	"github.com/NullPunktsystems/santokki/widget"
-	"github.com/NullPunktsystems/santokki/widget/commandpalette"
-	"github.com/NullPunktsystems/santokki/widget/datagrid"
 	"github.com/NullPunktsystems/santokki/widget/material"
-	"github.com/NullPunktsystems/santokki/widget/menu"
 )
 
 // Layout renders the compiled .stk View into gtx using th, state, actions, and slots.
@@ -28,10 +28,10 @@ func (v *View) Layout(gtx layout.Context, th *material.Theme, state State, actio
 	if th == nil {
 		return layout.Dimensions{}
 	}
-	return v.layoutNode(gtx, th, state, actions, slots, 0, "", nil)
+	return v.layoutNode(gtx, th, state, actions, slots, 0, "", nil, image.Point{})
 }
 
-func (v *View) layoutNode(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, idx int32, loopVar string, loopVal any) layout.Dimensions {
+func (v *View) layoutNode(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, idx int32, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
 	if idx < 0 || int(idx) >= len(v.nodes) {
 		return layout.Dimensions{}
 	}
@@ -42,7 +42,7 @@ func (v *View) layoutNode(gtx layout.Context, th *material.Theme, state State, a
 
 	// Handle for="item in items" repetition.
 	if n.ForVar != "" && n.ForListKey != "" && loopVar != n.ForVar {
-		return v.layoutFor(gtx, th, state, actions, slots, idx, n)
+		return v.layoutFor(gtx, th, state, actions, slots, idx, n, origin)
 	}
 
 	// Apply explicit width/height constraints if specified.
@@ -59,19 +59,29 @@ func (v *View) layoutNode(gtx layout.Context, th *material.Theme, state State, a
 
 	switch n.Kind {
 	case TagRoot:
-		return v.layoutVStack(gtx, th, state, actions, slots, n, loopVar, loopVal)
+		return v.layoutVStack(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	case TagVStack:
-		return v.layoutVStack(gtx, th, state, actions, slots, n, loopVar, loopVal)
+		return v.layoutVStack(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	case TagHStack:
-		return v.layoutHStack(gtx, th, state, actions, slots, n, loopVar, loopVal)
+		return v.layoutHStack(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	case TagZStack:
-		return v.layoutZStack(gtx, th, state, actions, slots, n, loopVar, loopVal)
+		return v.layoutZStack(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
+	case TagOverlay:
+		return v.layoutOverlay(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	case TagGlass:
-		return v.layoutGlass(gtx, th, state, actions, slots, n, loopVar, loopVal)
+		return v.layoutGlass(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	case TagCard, TagPanel:
-		return v.layoutSurface(gtx, th, state, actions, slots, n, loopVar, loopVal)
-	case TagTabs:
-		return v.layoutTabs(gtx, th, state, actions, n)
+		return v.layoutSurface(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
+	case TagTabs, TagSegmented:
+		return v.layoutSegmentedPill(gtx, th, state, actions, n)
+	case TagIcon:
+		return v.layoutIcon(gtx, th, n)
+	case TagIconBtn:
+		return v.layoutIconBtn(gtx, th, state, actions, n, loopVar, loopVal)
+	case TagAccordion:
+		return v.layoutAccordion(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
+	case TagModal:
+		return v.layoutModal(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	case TagButton:
 		return v.layoutButton(gtx, th, state, actions, n, loopVar, loopVal)
 	case TagBadge:
@@ -89,9 +99,9 @@ func (v *View) layoutNode(gtx layout.Context, th *material.Theme, state State, a
 	case TagToggle:
 		return v.layoutToggle(gtx, th, state, actions, n)
 	case TagScroll:
-		return v.layoutScroll(gtx, th, state, actions, slots, n, loopVar, loopVal)
+		return v.layoutScroll(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	case TagSplitter:
-		return v.layoutSplitter(gtx, th, state, actions, slots, n, loopVar, loopVal)
+		return v.layoutSplitter(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	case TagToast:
 		return v.layoutToast(gtx, th, state, n, loopVar, loopVal)
 	case TagCommandPalette:
@@ -107,12 +117,14 @@ func (v *View) layoutNode(gtx layout.Context, th *material.Theme, state State, a
 			}
 		}
 		return layout.Dimensions{}
+	case TagViewport:
+		return v.layoutViewport(gtx, n)
 	default:
 		return layout.Dimensions{}
 	}
 }
 
-func (v *View) layoutFor(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, idx int32, n *Node) layout.Dimensions {
+func (v *View) layoutFor(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, idx int32, n *Node, origin image.Point) layout.Dimensions {
 	raw, ok := v.lookup(state, "", nil, n.ForListKey)
 	if !ok || raw == nil {
 		return layout.Dimensions{}
@@ -129,8 +141,9 @@ func (v *View) layoutFor(gtx layout.Context, th *material.Theme, state State, ac
 			cgtx := gtx
 			cgtx.Constraints.Min = image.Point{}
 			cgtx.Constraints.Max.Y = max(0, gtx.Constraints.Max.Y-y)
-			st := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
-			dims := v.layoutNode(cgtx, th, state, actions, slots, idx, n.ForVar, item)
+			offPt := image.Pt(0, y)
+			st := op.Offset(offPt).Push(gtx.Ops)
+			dims := v.layoutNode(cgtx, th, state, actions, slots, idx, n.ForVar, item, origin.Add(offPt))
 			st.Pop()
 			if dims.Size.X > maxW {
 				maxW = dims.Size.X
@@ -145,8 +158,9 @@ func (v *View) layoutFor(gtx layout.Context, th *material.Theme, state State, ac
 			cgtx := gtx
 			cgtx.Constraints.Min = image.Point{}
 			cgtx.Constraints.Max.Y = max(0, gtx.Constraints.Max.Y-y)
-			st := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
-			dims := v.layoutNode(cgtx, th, state, actions, slots, idx, n.ForVar, item)
+			offPt := image.Pt(0, y)
+			st := op.Offset(offPt).Push(gtx.Ops)
+			dims := v.layoutNode(cgtx, th, state, actions, slots, idx, n.ForVar, item, origin.Add(offPt))
 			st.Pop()
 			if dims.Size.X > maxW {
 				maxW = dims.Size.X
@@ -157,7 +171,7 @@ func (v *View) layoutFor(gtx layout.Context, th *material.Theme, state State, ac
 	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(maxW, y))}
 }
 
-func (v *View) layoutVStack(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any) layout.Dimensions {
+func (v *View) layoutVStack(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
 	pad := gtx.Dp(unit.Dp(n.Pad))
 	gap := gtx.Dp(unit.Dp(n.Gap))
 
@@ -174,8 +188,9 @@ func (v *View) layoutVStack(gtx layout.Context, th *material.Theme, state State,
 		cgtx := gtx
 		cgtx.Constraints.Min = image.Point{}
 		cgtx.Constraints.Max = image.Pt(innerMaxW, max(0, innerMaxH-(y-pad)))
-		st := op.Offset(image.Pt(pad, y)).Push(gtx.Ops)
-		dims := v.layoutNode(cgtx, th, state, actions, slots, child, loopVar, loopVal)
+		offPt := image.Pt(pad, y)
+		st := op.Offset(offPt).Push(gtx.Ops)
+		dims := v.layoutNode(cgtx, th, state, actions, slots, child, loopVar, loopVal, origin.Add(offPt))
 		st.Pop()
 		if dims.Size.X > 0 || dims.Size.Y > 0 {
 			first = false
@@ -190,7 +205,30 @@ func (v *View) layoutVStack(gtx layout.Context, th *material.Theme, state State,
 	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(totalW, totalH))}
 }
 
-func (v *View) layoutHStack(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any) layout.Dimensions {
+func clampRadius(rad int, sz image.Point) int {
+	maxRad := min(sz.X, sz.Y) / 2
+	if maxRad < 0 {
+		maxRad = 0
+	}
+	if rad > maxRad {
+		rad = maxRad
+	}
+	if rad < 0 {
+		rad = 0
+	}
+	return rad
+}
+
+func isCompactHStackChild(k TagKind) bool {
+	switch k {
+	case TagBadge, TagButton, TagIconBtn, TagIcon, TagToggle, TagSegmented, TagTabs:
+		return true
+	default:
+		return false
+	}
+}
+
+func (v *View) layoutHStack(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
 	pad := gtx.Dp(unit.Dp(n.Pad))
 	gap := gtx.Dp(unit.Dp(n.Gap))
 	innerMaxW := max(0, gtx.Constraints.Max.X-2*pad)
@@ -203,30 +241,117 @@ func (v *View) layoutHStack(gtx layout.Context, th *material.Theme, state State,
 	maxH := 0
 	count := 0
 
+	// For justify="between", measure compact non-wrapping children (badges,
+	// buttons, icons, toggles) first so a long sibling <text> receives the
+	// remaining width and never crushes a trailing <badge>.
+	var childBuf [32]int32
+	children := childBuf[:0]
 	for child := n.FirstChild; child >= 0; child = v.nodes[child].NextSibling {
-		cgtx := gtx
-		cgtx.Constraints.Min = image.Point{}
-		remW := max(0, innerMaxW-totalW)
-		if count > 0 {
-			remW = max(0, remW-gap)
+		children = append(children, child)
+	}
+
+	if n.Justify == "between" && len(children) >= 2 && len(children) <= len(childBuf) {
+		var done [32]bool
+		var recMacros [32]op.CallOp
+		var recDims [32]layout.Dimensions
+		reservedW := 0
+		compactCount := 0
+
+		for i, child := range children {
+			if !isCompactHStackChild(v.nodes[child].Kind) {
+				continue
+			}
+			cgtx := gtx
+			cgtx.Constraints.Min = image.Point{}
+			remW := max(0, innerMaxW-reservedW)
+			if compactCount > 0 {
+				remW = max(0, remW-gap)
+			}
+			cgtx.Constraints.Max = image.Pt(remW, innerMaxH)
+			m := op.Record(gtx.Ops)
+			dims := v.layoutNode(cgtx, th, state, actions, slots, child, loopVar, loopVal, origin.Add(image.Pt(pad, pad)))
+			call := m.Stop()
+			done[i] = true
+			recMacros[i] = call
+			recDims[i] = dims
+			if dims.Size.X > 0 || dims.Size.Y > 0 {
+				if compactCount > 0 {
+					reservedW += gap
+				}
+				reservedW += dims.Size.X
+				compactCount++
+			}
 		}
-		cgtx.Constraints.Max = image.Pt(remW, innerMaxH)
-		m := op.Record(gtx.Ops)
-		dims := v.layoutNode(cgtx, th, state, actions, slots, child, loopVar, loopVal)
-		call := m.Stop()
-		if dims.Size.X == 0 && dims.Size.Y == 0 {
-			continue
+
+		flexUsedW := 0
+		flexCount := 0
+		for i, child := range children {
+			if done[i] {
+				continue
+			}
+			cgtx := gtx
+			cgtx.Constraints.Min = image.Point{}
+			used := reservedW + flexUsedW
+			gaps := compactCount + flexCount
+			remW := max(0, innerMaxW-used-gaps*gap)
+			cgtx.Constraints.Max = image.Pt(remW, innerMaxH)
+			m := op.Record(gtx.Ops)
+			dims := v.layoutNode(cgtx, th, state, actions, slots, child, loopVar, loopVal, origin.Add(image.Pt(pad+flexUsedW, pad)))
+			call := m.Stop()
+			recMacros[i] = call
+			recDims[i] = dims
+			if dims.Size.X > 0 || dims.Size.Y > 0 {
+				flexUsedW += dims.Size.X
+				flexCount++
+			}
 		}
-		v.childMacros = append(v.childMacros, call)
-		v.childDims = append(v.childDims, dims)
-		if count > 0 {
-			totalW += gap
+
+		for i := range children {
+			dims := recDims[i]
+			if dims.Size.X == 0 && dims.Size.Y == 0 {
+				continue
+			}
+			v.childMacros = append(v.childMacros, recMacros[i])
+			v.childDims = append(v.childDims, dims)
+			if count > 0 {
+				totalW += gap
+			}
+			totalW += dims.Size.X
+			if dims.Size.Y > maxH {
+				maxH = dims.Size.Y
+			}
+			count++
 		}
-		totalW += dims.Size.X
-		if dims.Size.Y > maxH {
-			maxH = dims.Size.Y
+	} else {
+		for _, child := range children {
+			cgtx := gtx
+			cgtx.Constraints.Min = image.Point{}
+			remW := max(0, innerMaxW-totalW)
+			if count > 0 {
+				remW = max(0, remW-gap)
+			}
+			cgtx.Constraints.Max = image.Pt(remW, innerMaxH)
+			estX := pad + totalW
+			if count > 0 {
+				estX += gap
+			}
+			m := op.Record(gtx.Ops)
+			dims := v.layoutNode(cgtx, th, state, actions, slots, child, loopVar, loopVal, origin.Add(image.Pt(estX, pad)))
+			call := m.Stop()
+			if dims.Size.X == 0 && dims.Size.Y == 0 {
+				continue
+			}
+			v.childMacros = append(v.childMacros, call)
+			v.childDims = append(v.childDims, dims)
+			if count > 0 {
+				totalW += gap
+			}
+			totalW += dims.Size.X
+			if dims.Size.Y > maxH {
+				maxH = dims.Size.Y
+			}
+			count++
 		}
-		count++
 	}
 
 	macros := v.childMacros[startIdx:]
@@ -246,10 +371,14 @@ func (v *View) layoutHStack(gtx layout.Context, th *material.Theme, state State,
 		x = pad + extraSpace
 	}
 
+	align := n.Align
+	if align == "" && v.inGlassCapsule {
+		align = "center"
+	}
 	for i := range macros {
 		d := dimsList[i]
 		y := pad
-		switch n.Align {
+		switch align {
 		case "center":
 			y = pad + (maxH-d.Size.Y)/2
 		case "end":
@@ -273,12 +402,12 @@ func (v *View) layoutHStack(gtx layout.Context, th *material.Theme, state State,
 	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(finalW, maxH+2*pad))}
 }
 
-func (v *View) layoutZStack(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any) layout.Dimensions {
+func (v *View) layoutZStack(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
 	maxW, maxH := 0, 0
 	for child := n.FirstChild; child >= 0; child = v.nodes[child].NextSibling {
 		cgtx := gtx
 		cgtx.Constraints.Min = image.Point{}
-		dims := v.layoutNode(cgtx, th, state, actions, slots, child, loopVar, loopVal)
+		dims := v.layoutNode(cgtx, th, state, actions, slots, child, loopVar, loopVal, origin)
 		if dims.Size.X > maxW {
 			maxW = dims.Size.X
 		}
@@ -289,12 +418,29 @@ func (v *View) layoutZStack(gtx layout.Context, th *material.Theme, state State,
 	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(maxW, maxH))}
 }
 
-func (v *View) layoutGlass(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any) layout.Dimensions {
+func (v *View) layoutGlass(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
 	pad := gtx.Dp(unit.Dp(n.Pad))
 	rad := gtx.Dp(unit.Dp(8))
 	if n.HasRadius {
 		rad = gtx.Dp(unit.Dp(n.Radius))
 	}
+
+	prevInCapsule := v.inGlassCapsule
+	prevCapsuleRad := v.capsuleRad
+	prevCapsuleInnerH := v.capsuleInnerH
+	isCapsule := n.HasRadius && n.Radius >= 18
+	if isCapsule && n.Width > 0 && n.Height > 0 {
+		minD := min(gtx.Dp(unit.Dp(n.Width)), gtx.Dp(unit.Dp(n.Height)))
+		if rad < minD/2-2 {
+			isCapsule = false
+		}
+	}
+	if isCapsule && pad < gtx.Dp(4) {
+		pad = gtx.Dp(4)
+	}
+	v.inGlassCapsule = isCapsule
+	v.capsuleRad = max(rad-pad, 0)
+	v.capsuleInnerH = gtx.Dp(28)
 
 	m := op.Record(gtx.Ops)
 	cgtx := gtx
@@ -304,40 +450,51 @@ func (v *View) layoutGlass(gtx layout.Context, th *material.Theme, state State, 
 		Kind:       TagVStack,
 		FirstChild: n.FirstChild,
 		Gap:        n.Gap,
-	}, loopVar, loopVal)
+	}, loopVar, loopVal, origin.Add(image.Pt(pad, pad)))
 	childCall := m.Stop()
+
+	v.inGlassCapsule = prevInCapsule
+	v.capsuleRad = prevCapsuleRad
+	v.capsuleInnerH = prevCapsuleInnerH
 
 	boxSize := gtx.Constraints.Constrain(image.Pt(childDims.Size.X+2*pad, childDims.Size.Y+2*pad))
 	rect := image.Rectangle{Max: boxSize}
+	rad = clampRadius(rad, boxSize)
 
-	// Native GPU Liquid Glass pass (0 CPU readback on OpenGL 3.3+/GLES 3.0+).
+	// Native GPU Liquid Glass pass via paint.NewLiquidGlassOp using auto-tracked
+	// screen-space PanelOrigin and shared ExternalBackdrop / Backdrop.
 	if n.GlassIdx >= 0 && int(n.GlassIdx) < len(v.glasses) {
 		lg := &v.glasses[n.GlassIdx]
+		style := liquidglass.StyleFrosted
+		if n.HasGlass {
+			style = n.GlassStyle
+		}
+		lg.Origin = origin
 		lg.Size = boxSize
-		lg.Params.CornerRadius = float32(rad)
+		lg.Backdrop = v.backdrop
+		lg.ExternalBackdrop = v.extBackdrop
+		lg.Params = liquidglass.ParamsForStyle(style, isDarkTheme(th), 0.25, float32(rad))
 		st := clip.UniformRRect(rect, rad).Push(gtx.Ops)
 		lg.Add(gtx.Ops)
 		paint.PaintOp{}.Add(gtx.Ops)
 		st.Pop()
 	}
 
-	// Crisp 1-physical-pixel rim hairline.
-	borderCol := color.NRGBA{R: 255, G: 255, B: 255, A: 28}
 	if n.HasBg {
 		paint.FillShape(gtx.Ops, n.Bg, clip.UniformRRect(rect, rad).Op(gtx.Ops))
 	}
-	paint.FillShape(gtx.Ops, borderCol, clip.Stroke{
-		Path:  clip.UniformRRect(rect, rad).Path(gtx.Ops),
-		Width: 1,
-	}.Op())
 
+	// Clip children strictly inside the rounded glass boundary so buttons,
+	// highlights, or text can never poke outside the curved corners.
+	cst := clip.UniformRRect(rect, rad).Push(gtx.Ops)
 	st := op.Offset(image.Pt(pad, pad)).Push(gtx.Ops)
 	childCall.Add(gtx.Ops)
 	st.Pop()
+	cst.Pop()
 	return layout.Dimensions{Size: boxSize}
 }
 
-func (v *View) layoutSurface(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any) layout.Dimensions {
+func (v *View) layoutSurface(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
 	pad := gtx.Dp(unit.Dp(n.Pad))
 	if pad == 0 {
 		pad = gtx.Dp(10)
@@ -354,11 +511,12 @@ func (v *View) layoutSurface(gtx layout.Context, th *material.Theme, state State
 		Kind:       TagVStack,
 		FirstChild: n.FirstChild,
 		Gap:        n.Gap,
-	}, loopVar, loopVal)
+	}, loopVar, loopVal, origin.Add(image.Pt(pad, pad)))
 	childCall := m.Stop()
 
 	boxSize := gtx.Constraints.Constrain(image.Pt(childDims.Size.X+2*pad, childDims.Size.Y+2*pad))
 	rect := image.Rectangle{Max: boxSize}
+	rad = clampRadius(rad, boxSize)
 	bg := th.Palette.Bg
 	if n.HasBg {
 		bg = n.Bg
@@ -455,7 +613,11 @@ func (v *View) layoutText(gtx layout.Context, th *material.Theme, state State, n
 }
 
 func drawTextRun(gtx layout.Context, th *material.Theme, txt string, f font.Font, size unit.Sp, col color.NRGBA) layout.Dimensions {
-	if th.Shaper == nil {
+	return drawTextRunLines(gtx, th, txt, f, size, col, 0)
+}
+
+func drawTextRunLines(gtx layout.Context, th *material.Theme, txt string, f font.Font, size unit.Sp, col color.NRGBA, maxLines int) layout.Dimensions {
+	if th == nil || th.Shaper == nil {
 		// Graceful sizing even in headless unit tests without loaded font faces.
 		w := len(txt) * max(gtx.Sp(size)*6/10, 6)
 		h := max(gtx.Sp(size)+4, 14)
@@ -464,27 +626,61 @@ func drawTextRun(gtx layout.Context, th *material.Theme, txt string, f font.Font
 	m := op.Record(gtx.Ops)
 	paint.ColorOp{Color: col}.Add(gtx.Ops)
 	mat := m.Stop()
-	lbl := widget.Label{MaxLines: 0}
+	lbl := widget.Label{MaxLines: maxLines}
 	return lbl.Layout(gtx, th.Shaper, f, size, txt, mat)
 }
 
+func (v *View) evalActive(state State, loopVar string, loopVal any, n *Node) bool {
+	if n == nil || n.ActiveExpr == "" {
+		return false
+	}
+	if strings.EqualFold(n.ActiveExpr, "true") {
+		return !n.ActiveNegated
+	}
+	if strings.EqualFold(n.ActiveExpr, "false") {
+		return n.ActiveNegated
+	}
+	return v.evalCond(state, loopVar, loopVal, n.ActiveExpr, n.ActiveNegated)
+}
+
 func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node, loopVar string, loopVal any) layout.Dimensions {
+	if n == nil || th == nil {
+		return layout.Dimensions{}
+	}
 	var click *widget.Clickable
 	if n.ClickIdx >= 0 && int(n.ClickIdx) < len(v.clicks) {
 		click = &v.clicks[n.ClickIdx]
-		if click.Clicked(gtx) && n.OnClick != "" && actions != nil {
-			if fn, ok := actions[n.OnClick]; ok && fn != nil {
-				fn(Event{Action: n.OnClick, Bind: n.BindKey})
-			}
+		if click.Clicked(gtx) && n.OnClick != "" {
+			v.dispatchAction(actions, n.OnClick, Event{Action: n.OnClick, Bind: n.BindKey})
 		}
 	}
+
+	active := v.evalActive(state, loopVar, loopVal, n)
+	hovered := click != nil && click.Hovered() && !n.Disabled
+	hoverT := v.stepHover(gtx, int(n.ClickIdx), hovered)
+	inCapsule := v.inGlassCapsule
+	dark := isDarkTheme(th)
 
 	txt := v.formatSpans(n.Spans, state, loopVar, loopVal)
 	padX := gtx.Dp(12)
 	padY := gtx.Dp(6)
-	rad := gtx.Dp(4)
+	minH := gtx.Dp(th.FingerSize)
+	if inCapsule {
+		padX = gtx.Dp(12)
+		padY = gtx.Dp(4)
+		minH = gtx.Dp(28)
+		if v.capsuleInnerH > 0 {
+			minH = v.capsuleInnerH
+		}
+	}
+	rad := gtx.Dp(10)
 	if n.HasRadius {
 		rad = gtx.Dp(unit.Dp(n.Radius))
+	}
+
+	weight := font.Medium
+	if active {
+		weight = font.SemiBold
 	}
 
 	bg := mixColor(th.Palette.Bg, th.Palette.Fg, 0.10)
@@ -492,8 +688,11 @@ func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State,
 	if n.Primary || n.Accent {
 		bg = th.Palette.ContrastBg
 		fg = th.Palette.ContrastFg
-	} else if n.Ghost {
+	} else if inCapsule || n.Ghost {
 		bg = color.NRGBA{}
+		if inCapsule && !active {
+			fg = mixColor(th.Palette.Fg, th.Palette.Bg, 0.14*(1-hoverT))
+		}
 	}
 	if n.HasBg {
 		bg = n.Bg
@@ -501,38 +700,86 @@ func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State,
 	if n.HasFg {
 		fg = n.Fg
 	}
-	if click != nil && click.Hovered() && !n.Disabled {
-		bg = mixColor(bg, th.Palette.Fg, 0.12)
+	if hoverT > 0.005 && bg.A > 0 {
+		bg = mixColor(bg, th.Palette.Fg, 0.12*hoverT)
 	}
 
 	m := op.Record(gtx.Ops)
 	cgtx := gtx
 	cgtx.Constraints.Min = image.Point{}
-	td := drawTextRun(cgtx, th, txt, font.Font{Typeface: th.Face, Weight: font.Medium}, th.TextSize, fg)
+	td := drawTextRunLines(cgtx, th, txt, font.Font{Typeface: th.Face, Weight: weight}, th.TextSize, fg, 1)
 	tCall := m.Stop()
 
-	btnSize := gtx.Constraints.Constrain(image.Pt(td.Size.X+2*padX, max(td.Size.Y+2*padY, gtx.Dp(th.FingerSize))))
+	btnSize := gtx.Constraints.Constrain(image.Pt(td.Size.X+2*padX, max(td.Size.Y+2*padY, minH)))
 	rect := image.Rectangle{Max: btnSize}
-	if bg.A > 0 {
-		paint.FillShape(gtx.Ops, bg, clip.UniformRRect(rect, rad).Op(gtx.Ops))
-	} else if n.Ghost {
-		border := mixColor(th.Palette.Bg, th.Palette.Fg, 0.22)
-		paint.FillShape(gtx.Ops, border, clip.Stroke{
-			Path:  clip.UniformRRect(rect, rad).Path(gtx.Ops),
-			Width: 1,
-		}.Op())
+	if inCapsule {
+		rad = btnSize.Y / 2
+		if v.capsuleRad > 0 && v.capsuleRad < rad {
+			rad = v.capsuleRad
+		}
 	}
-	off := op.Offset(image.Pt((btnSize.X-td.Size.X)/2, (btnSize.Y-td.Size.Y)/2)).Push(gtx.Ops)
-	tCall.Add(gtx.Ops)
-	off.Pop()
+	rad = clampRadius(rad, btnSize)
 
-	return layout.Dimensions{Size: btnSize}
+	drawBtn := func(bgtx layout.Context) layout.Dimensions {
+		if !n.Disabled {
+			pointer.CursorPointer.Add(bgtx.Ops)
+		}
+		if inCapsule {
+			switch {
+			case n.Primary || n.Accent || n.HasBg:
+				if bg.A > 0 {
+					paint.FillShape(bgtx.Ops, bg, clip.UniformRRect(rect, rad).Op(bgtx.Ops))
+				}
+			case active:
+				drawInsetPillHighlight(bgtx.Ops, dark, rect, rad)
+			case hoverT > 0.005:
+				drawHoverPillHighlight(bgtx.Ops, dark, rect, rad, hoverT)
+			}
+		} else {
+			if active && !n.Primary && !n.Accent && !n.HasBg {
+				drawInsetPillHighlight(bgtx.Ops, dark, rect, rad)
+			} else if hoverT > 0.005 && !n.Primary && !n.Accent && !n.HasBg {
+				drawHoverPillHighlight(bgtx.Ops, dark, rect, rad, hoverT)
+			} else if bg.A > 0 {
+				paint.FillShape(bgtx.Ops, bg, clip.UniformRRect(rect, rad).Op(bgtx.Ops))
+			} else if n.Ghost {
+				border := mixColor(th.Palette.Bg, th.Palette.Fg, 0.22)
+				paint.FillShape(bgtx.Ops, border, clip.Stroke{
+					Path:  clip.UniformRRect(rect, rad).Path(bgtx.Ops),
+					Width: 1,
+				}.Op())
+			}
+		}
+		off := op.Offset(image.Pt((btnSize.X-td.Size.X)/2, (btnSize.Y-td.Size.Y)/2)).Push(bgtx.Ops)
+		tCall.Add(bgtx.Ops)
+		off.Pop()
+		return layout.Dimensions{Size: btnSize}
+	}
+
+	if click != nil && !n.Disabled {
+		bgtx := gtx
+		bgtx.Constraints = layout.Exact(btnSize)
+		return click.Layout(bgtx, drawBtn)
+	}
+	return drawBtn(gtx)
 }
 
 func (v *View) layoutBadge(gtx layout.Context, th *material.Theme, state State, n *Node, loopVar string, loopVal any) layout.Dimensions {
+	if n == nil || th == nil {
+		return layout.Dimensions{}
+	}
 	txt := v.formatSpans(n.Spans, state, loopVar, loopVal)
 	padX := gtx.Dp(8)
 	padY := gtx.Dp(3)
+	minH := 0
+	if v.inGlassCapsule {
+		padX = gtx.Dp(10)
+		padY = gtx.Dp(4)
+		minH = gtx.Dp(28)
+		if v.capsuleInnerH > 0 {
+			minH = v.capsuleInnerH
+		}
+	}
 
 	bg := mixColor(th.Palette.Bg, th.Palette.Fg, 0.12)
 	fg := th.Palette.Fg
@@ -550,90 +797,26 @@ func (v *View) layoutBadge(gtx layout.Context, th *material.Theme, state State, 
 	m := op.Record(gtx.Ops)
 	cgtx := gtx
 	cgtx.Constraints.Min = image.Point{}
-	td := drawTextRun(cgtx, th, txt, font.Font{Typeface: th.Face, Weight: font.SemiBold}, th.TextSize, fg)
+	if cgtx.Constraints.Max.X > 2*padX {
+		cgtx.Constraints.Max.X -= 2 * padX
+	}
+	td := drawTextRunLines(cgtx, th, txt, font.Font{Typeface: th.Face, Weight: font.SemiBold}, th.TextSize, fg, 1)
 	tCall := m.Stop()
 
-	sz := gtx.Constraints.Constrain(image.Pt(td.Size.X+2*padX, td.Size.Y+2*padY))
+	sz := gtx.Constraints.Constrain(image.Pt(td.Size.X+2*padX, max(td.Size.Y+2*padY, minH)))
 	rad := sz.Y / 2
+	if n.HasRadius && !v.inGlassCapsule {
+		rad = gtx.Dp(unit.Dp(n.Radius))
+	}
+	if v.inGlassCapsule && v.capsuleRad > 0 && v.capsuleRad < rad {
+		rad = v.capsuleRad
+	}
+	rad = clampRadius(rad, sz)
 	paint.FillShape(gtx.Ops, bg, clip.UniformRRect(image.Rectangle{Max: sz}, rad).Op(gtx.Ops))
-	off := op.Offset(image.Pt(padX, padY)).Push(gtx.Ops)
+	off := op.Offset(image.Pt((sz.X-td.Size.X)/2, (sz.Y-td.Size.Y)/2)).Push(gtx.Ops)
 	tCall.Add(gtx.Ops)
 	off.Pop()
 	return layout.Dimensions{Size: sz}
-}
-
-func (v *View) layoutTabs(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node) layout.Dimensions {
-	if len(n.Items) == 0 {
-		return layout.Dimensions{}
-	}
-	activeIdx := 0
-	if n.BindKey != "" {
-		if raw, ok := v.lookup(state, "", nil, n.BindKey); ok {
-			switch x := raw.(type) {
-			case int:
-				activeIdx = x
-			case float32:
-				activeIdx = int(x)
-			}
-		}
-	}
-
-	gap := gtx.Dp(4)
-	padX := gtx.Dp(10)
-	padY := gtx.Dp(6)
-	x := 0
-	maxH := 0
-
-	for i, item := range n.Items {
-		if n.TabStart >= 0 && int(n.TabStart)+i < len(v.clicks) {
-			cl := &v.clicks[int(n.TabStart)+i]
-			if cl.Clicked(gtx) {
-				activeIdx = i
-				if state != nil && n.BindKey != "" {
-					state[n.BindKey] = i
-				}
-				if n.OnChange != "" && actions != nil {
-					if fn, ok := actions[n.OnChange]; ok && fn != nil {
-						fn(Event{Action: n.OnChange, Bind: n.BindKey, Value: i, Index: i})
-					}
-				}
-			}
-		}
-		if i > 0 {
-			x += gap
-		}
-		active := i == activeIdx
-		fg := mixColor(th.Palette.Fg, th.Palette.Bg, 0.35)
-		w := font.Normal
-		if active {
-			fg = th.Palette.Fg
-			w = font.SemiBold
-		}
-		m := op.Record(gtx.Ops)
-		cgtx := gtx
-		cgtx.Constraints.Min = image.Point{}
-		td := drawTextRun(cgtx, th, item, font.Font{Typeface: th.Face, Weight: w}, th.TextSize, fg)
-		tCall := m.Stop()
-
-		tabW := td.Size.X + 2*padX
-		tabH := td.Size.Y + 2*padY
-		st := op.Offset(image.Pt(x, 0)).Push(gtx.Ops)
-		if active {
-			paint.FillShape(gtx.Ops, mixColor(th.Palette.Bg, th.Palette.Fg, 0.10), clip.UniformRRect(image.Rect(0, 0, tabW, tabH), gtx.Dp(4)).Op(gtx.Ops))
-			barH := max(gtx.Dp(2), 2)
-			paint.FillShape(gtx.Ops, th.Palette.ContrastBg, clip.Rect(image.Rect(padX/2, tabH-barH, tabW-padX/2, tabH)).Op())
-		}
-		off := op.Offset(image.Pt(padX, padY)).Push(gtx.Ops)
-		tCall.Add(gtx.Ops)
-		off.Pop()
-		st.Pop()
-
-		x += tabW
-		if tabH > maxH {
-			maxH = tabH
-		}
-	}
-	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(x, maxH))}
 }
 
 func (v *View) layoutDivider(gtx layout.Context, th *material.Theme, n *Node) layout.Dimensions {
@@ -665,362 +848,4 @@ func (v *View) layoutSpacer(gtx layout.Context, n *Node) layout.Dimensions {
 		h = gtx.Dp(8)
 	}
 	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(w, h))}
-}
-
-func (v *View) layoutSlider(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node) layout.Dimensions {
-	if n.FloatIdx < 0 || int(n.FloatIdx) >= len(v.floats) {
-		return layout.Dimensions{}
-	}
-	fl := &v.floats[n.FloatIdx]
-	minV, maxV := n.Min, n.Max
-	if maxV <= minV {
-		maxV = minV + 100
-	}
-	if n.BindKey != "" {
-		if raw, ok := v.lookup(state, "", nil, n.BindKey); ok {
-			switch x := raw.(type) {
-			case float32:
-				fl.Value = x
-			case float64:
-				fl.Value = float32(x)
-			case int:
-				fl.Value = float32(x)
-			}
-		}
-	}
-	if fl.Update(gtx) {
-		if state != nil && n.BindKey != "" {
-			state[n.BindKey] = fl.Value
-		}
-		if n.OnChange != "" && actions != nil {
-			if fn, ok := actions[n.OnChange]; ok && fn != nil {
-				fn(Event{Action: n.OnChange, Bind: n.BindKey, Value: fl.Value})
-			}
-		}
-	}
-	var norm float32
-	if span := maxV - minV; span > 0 {
-		norm = (fl.Value - minV) / span
-	}
-	if norm < 0 {
-		norm = 0
-	}
-	if norm > 1 {
-		norm = 1
-	}
-
-	w := gtx.Constraints.Max.X
-	if w <= 0 {
-		w = gtx.Dp(160)
-	}
-	h := gtx.Dp(20)
-	trackH := max(gtx.Dp(4), 3)
-	trackY := (h - trackH) / 2
-	paint.FillShape(gtx.Ops, mixColor(th.Palette.Bg, th.Palette.Fg, 0.16), clip.UniformRRect(image.Rect(0, trackY, w, trackY+trackH), trackH/2).Op(gtx.Ops))
-	fillW := int(float32(w) * norm)
-	if fillW > 0 {
-		paint.FillShape(gtx.Ops, th.Palette.ContrastBg, clip.UniformRRect(image.Rect(0, trackY, fillW, trackY+trackH), trackH/2).Op(gtx.Ops))
-	}
-	knobR := gtx.Dp(6)
-	kx := max(knobR, min(w-knobR, fillW))
-	paint.FillShape(gtx.Ops, th.Palette.Fg, clip.Ellipse(image.Rect(kx-knobR, h/2-knobR, kx+knobR, h/2+knobR)).Op(gtx.Ops))
-	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(w, h))}
-}
-
-func (v *View) layoutToggle(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node) layout.Dimensions {
-	if n.BoolIdx < 0 || int(n.BoolIdx) >= len(v.bools) {
-		return layout.Dimensions{}
-	}
-	bl := &v.bools[n.BoolIdx]
-	if n.BindKey != "" {
-		if raw, ok := v.lookup(state, "", nil, n.BindKey); ok {
-			if bv, isBool := raw.(bool); isBool {
-				bl.Value = bv
-			}
-		}
-	}
-	if bl.Update(gtx) {
-		if state != nil && n.BindKey != "" {
-			state[n.BindKey] = bl.Value
-		}
-		if n.OnChange != "" && actions != nil {
-			if fn, ok := actions[n.OnChange]; ok && fn != nil {
-				fn(Event{Action: n.OnChange, Bind: n.BindKey, Value: bl.Value})
-			}
-		}
-	}
-
-	w := gtx.Dp(36)
-	h := gtx.Dp(20)
-	bg := mixColor(th.Palette.Bg, th.Palette.Fg, 0.18)
-	knobX := gtx.Dp(3)
-	if bl.Value {
-		bg = th.Palette.ContrastBg
-		knobX = w - h + gtx.Dp(3)
-	}
-	paint.FillShape(gtx.Ops, bg, clip.UniformRRect(image.Rect(0, 0, w, h), h/2).Op(gtx.Ops))
-	knobD := h - gtx.Dp(6)
-	paint.FillShape(gtx.Ops, th.Palette.Fg, clip.Ellipse(image.Rect(knobX, gtx.Dp(3), knobX+knobD, gtx.Dp(3)+knobD)).Op(gtx.Ops))
-	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(w, h))}
-}
-
-func (v *View) layoutInput(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node) layout.Dimensions {
-	if n.EditorIdx < 0 || int(n.EditorIdx) >= len(v.editors) {
-		return layout.Dimensions{}
-	}
-	ed := &v.editors[n.EditorIdx]
-	if n.BindKey != "" {
-		if cur, ok := v.lookup(state, "", nil, n.BindKey); ok {
-			if s, isStr := cur.(string); isStr && ed.Len() == 0 && s != "" {
-				ed.SetText(s)
-			}
-		}
-	}
-	for {
-		ev, ok := ed.Update(gtx)
-		if !ok {
-			break
-		}
-		if _, changed := ev.(widget.ChangeEvent); changed {
-			txt := ed.Text()
-			if state != nil && n.BindKey != "" {
-				state[n.BindKey] = txt
-			}
-			if n.OnChange != "" && actions != nil {
-				if fn, ok := actions[n.OnChange]; ok && fn != nil {
-					fn(Event{Action: n.OnChange, Bind: n.BindKey, Value: txt})
-				}
-			}
-		}
-	}
-
-	w := gtx.Constraints.Max.X
-	if w <= 0 {
-		w = gtx.Dp(180)
-	}
-	h := max(gtx.Dp(28), gtx.Sp(th.TextSize)+gtx.Dp(12))
-	rect := image.Rect(0, 0, w, h)
-	paint.FillShape(gtx.Ops, mixColor(th.Palette.Bg, th.Palette.Fg, 0.06), clip.UniformRRect(rect, gtx.Dp(4)).Op(gtx.Ops))
-	paint.FillShape(gtx.Ops, mixColor(th.Palette.Bg, th.Palette.Fg, 0.22), clip.Stroke{
-		Path:  clip.UniformRRect(rect, gtx.Dp(4)).Path(gtx.Ops),
-		Width: 1,
-	}.Op())
-
-	if th.Shaper != nil {
-		pad := gtx.Dp(6)
-		m := op.Record(gtx.Ops)
-		paint.ColorOp{Color: th.Palette.Fg}.Add(gtx.Ops)
-		textMat := m.Stop()
-		m2 := op.Record(gtx.Ops)
-		paint.ColorOp{Color: mixColor(th.Palette.ContrastBg, th.Palette.Bg, 0.5)}.Add(gtx.Ops)
-		selMat := m2.Stop()
-
-		egtx := gtx
-		egtx.Constraints = layout.Exact(image.Pt(max(0, w-2*pad), max(0, h-2*pad)))
-		off := op.Offset(image.Pt(pad, pad)).Push(gtx.Ops)
-		ed.Layout(egtx, th.Shaper, font.Font{Typeface: th.Face}, th.TextSize, textMat, selMat)
-		off.Pop()
-	}
-	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(w, h))}
-}
-
-func (v *View) layoutScroll(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any) layout.Dimensions {
-	// Clip to available viewport and lay out vertical stack inside.
-	st := clip.Rect(image.Rectangle{Max: gtx.Constraints.Max}).Push(gtx.Ops)
-	dims := v.layoutVStack(gtx, th, state, actions, slots, n, loopVar, loopVal)
-	st.Pop()
-	return dims
-}
-
-func (v *View) layoutSplitter(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any) layout.Dimensions {
-	first := n.FirstChild
-	if first < 0 {
-		return layout.Dimensions{}
-	}
-	second := v.nodes[first].NextSibling
-	ratio := n.Ratio
-	if n.SplitIdx >= 0 && int(n.SplitIdx) < len(v.splits) {
-		ratio = v.splits[n.SplitIdx].Ratio
-	}
-	if ratio <= 0.05 || ratio >= 0.95 {
-		ratio = 0.5
-	}
-	bar := gtx.Dp(4)
-	if n.Vertical {
-		h1 := int(float32(max(0, gtx.Constraints.Max.Y-bar)) * ratio)
-		h2 := max(0, gtx.Constraints.Max.Y-bar-h1)
-		g1 := gtx
-		g1.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, h1))
-		v.layoutNode(g1, th, state, actions, slots, first, loopVar, loopVal)
-		if second >= 0 {
-			g2 := gtx
-			g2.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, h2))
-			off := op.Offset(image.Pt(0, h1+bar)).Push(gtx.Ops)
-			v.layoutNode(g2, th, state, actions, slots, second, loopVar, loopVal)
-			off.Pop()
-		}
-		return layout.Dimensions{Size: gtx.Constraints.Max}
-	}
-	w1 := int(float32(max(0, gtx.Constraints.Max.X-bar)) * ratio)
-	w2 := max(0, gtx.Constraints.Max.X-bar-w1)
-	g1 := gtx
-	g1.Constraints = layout.Exact(image.Pt(w1, gtx.Constraints.Max.Y))
-	v.layoutNode(g1, th, state, actions, slots, first, loopVar, loopVal)
-	if second >= 0 {
-		g2 := gtx
-		g2.Constraints = layout.Exact(image.Pt(w2, gtx.Constraints.Max.Y))
-		off := op.Offset(image.Pt(w1+bar, 0)).Push(gtx.Ops)
-		v.layoutNode(g2, th, state, actions, slots, second, loopVar, loopVal)
-		off.Pop()
-	}
-	return layout.Dimensions{Size: gtx.Constraints.Max}
-}
-
-func (v *View) layoutToast(gtx layout.Context, th *material.Theme, state State, n *Node, loopVar string, loopVal any) layout.Dimensions {
-	txt := v.formatSpans(n.Spans, state, loopVar, loopVal)
-	padX := gtx.Dp(12)
-	padY := gtx.Dp(8)
-	m := op.Record(gtx.Ops)
-	cgtx := gtx
-	cgtx.Constraints.Min = image.Point{}
-	td := drawTextRun(cgtx, th, txt, font.Font{Typeface: th.Face, Weight: font.Medium}, th.TextSize, th.Palette.Fg)
-	tCall := m.Stop()
-
-	sz := gtx.Constraints.Constrain(image.Pt(td.Size.X+2*padX, td.Size.Y+2*padY))
-	bg := mixColor(th.Palette.Bg, th.Palette.Fg, 0.12)
-	paint.FillShape(gtx.Ops, bg, clip.UniformRRect(image.Rectangle{Max: sz}, gtx.Dp(6)).Op(gtx.Ops))
-	paint.FillShape(gtx.Ops, th.Palette.ContrastBg, clip.Rect(image.Rect(0, 0, gtx.Dp(3), sz.Y)).Op())
-	off := op.Offset(image.Pt(padX, padY)).Push(gtx.Ops)
-	tCall.Add(gtx.Ops)
-	off.Pop()
-	return layout.Dimensions{Size: sz}
-}
-
-func (v *View) layoutCommandPalette(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node) layout.Dimensions {
-	if n.PaletteIdx < 0 || int(n.PaletteIdx) >= len(v.palettes) {
-		return layout.Dimensions{}
-	}
-	pal := v.palettes[n.PaletteIdx]
-	cmds := v.paletteCmds[n.PaletteIdx]
-	if n.BindKey != "" {
-		if raw, ok := v.lookup(state, "", nil, n.BindKey); ok {
-			if b, isBool := raw.(bool); isBool {
-				pal.Open = b
-			}
-		}
-	}
-	if chosen, ok := pal.Update(gtx, cmds); ok {
-		if state != nil && n.BindKey != "" {
-			state[n.BindKey] = false
-		}
-		handler := n.OnChange
-		if handler == "" {
-			handler = n.OnClick
-		}
-		if handler != "" && actions != nil {
-			if fn, exists := actions[handler]; exists && fn != nil {
-				fn(Event{Action: handler, Bind: n.BindKey, Value: chosen.ID})
-			}
-		}
-	}
-	if !pal.Open {
-		return layout.Dimensions{}
-	}
-	headerText := n.Placeholder
-	if headerText == "" {
-		headerText = "Type a command..."
-	}
-	return pal.Layout(gtx, cmds,
-		func(hgtx layout.Context) layout.Dimensions {
-			return drawTextRun(hgtx, th, headerText, font.Font{Typeface: th.Face, Weight: font.Medium}, th.TextSize, th.Palette.Fg)
-		},
-		func(rgtx layout.Context, cmd commandpalette.Command, selected bool) layout.Dimensions {
-			col := th.Palette.Fg
-			if selected {
-				col = th.Palette.ContrastBg
-			}
-			return drawTextRun(rgtx, th, cmd.Title, font.Font{Typeface: th.Face}, th.TextSize, col)
-		},
-	)
-}
-
-func (v *View) layoutDataGrid(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node) layout.Dimensions {
-	if n.GridIdx < 0 || int(n.GridIdx) >= len(v.grids) {
-		return layout.Dimensions{}
-	}
-	grid := v.grids[n.GridIdx]
-	var rowData [][]string
-	if n.RowsKey != "" {
-		if raw, ok := v.lookup(state, "", nil, n.RowsKey); ok {
-			switch r := raw.(type) {
-			case [][]string:
-				rowData = r
-				grid.RowCount = len(r)
-			case []string:
-				grid.RowCount = len(r)
-			}
-		}
-	}
-	if n.BindKey != "" {
-		if raw, ok := v.lookup(state, "", nil, n.BindKey); ok {
-			if idx, ok := raw.(int); ok {
-				grid.SelectedRow = idx
-			}
-		}
-	}
-	return grid.Layout(gtx,
-		func(cgtx layout.Context, col int, c datagrid.Column, dir datagrid.SortDir) layout.Dimensions {
-			return drawTextRun(cgtx, th, c.Title, font.Font{Typeface: th.Face, Weight: font.Bold}, th.TextSize, th.Palette.Fg)
-		},
-		func(cgtx layout.Context, row, col int, selected bool) layout.Dimensions {
-			cell := ""
-			if row >= 0 && row < len(rowData) && col >= 0 && col < len(rowData[row]) {
-				cell = rowData[row][col]
-			}
-			colFg := th.Palette.Fg
-			if selected {
-				colFg = th.Palette.ContrastBg
-			}
-			return drawTextRun(cgtx, th, cell, font.Font{Typeface: th.Face}, th.TextSize, colFg)
-		},
-	)
-}
-
-func (v *View) layoutMenu(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node) layout.Dimensions {
-	if n.MenuIdx < 0 || int(n.MenuIdx) >= len(v.menus) {
-		return layout.Dimensions{}
-	}
-	m := v.menus[n.MenuIdx]
-	items := v.menuItems[n.MenuIdx]
-	if n.BindKey != "" {
-		if raw, ok := v.lookup(state, "", nil, n.BindKey); ok {
-			if b, isBool := raw.(bool); isBool {
-				m.Open = b
-			}
-		}
-	}
-	if chosen, ok := m.Update(gtx, items); ok {
-		if state != nil && n.BindKey != "" {
-			state[n.BindKey] = false
-		}
-		handler := n.OnClick
-		if handler == "" {
-			handler = n.OnChange
-		}
-		if handler != "" && actions != nil {
-			if fn, exists := actions[handler]; exists && fn != nil {
-				fn(Event{Action: handler, Bind: n.BindKey, Value: chosen.ID})
-			}
-		}
-	}
-	if !m.Open {
-		return layout.Dimensions{}
-	}
-	return m.Layout(gtx, items, func(rgtx layout.Context, item menu.Item, selected bool, hasSubmenu bool) layout.Dimensions {
-		col := th.Palette.Fg
-		if selected {
-			col = th.Palette.ContrastBg
-		}
-		return drawTextRun(rgtx, th, item.Label, font.Font{Typeface: th.Face}, th.TextSize, col)
-	})
 }

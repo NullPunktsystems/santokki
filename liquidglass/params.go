@@ -71,48 +71,48 @@ func DefaultParams(dark, clear bool, tint color.NRGBA, radius float32) Params {
 	if tint.A == 0 {
 		if dark {
 			if clear {
-				tint = color.NRGBA{R: 14, G: 18, B: 26, A: 10} // ~96% crystal clear, pure black on black
+				tint = color.NRGBA{R: 42, G: 49, B: 64, A: 110} // rgba(42, 49, 64, 0.43) luminous dark crystal
 			} else {
-				tint = color.NRGBA{R: 18, G: 20, B: 28, A: 22} // ~91% crystal clear soft-blur glass
+				tint = color.NRGBA{R: 34, G: 40, B: 52, A: 146} // rgba(34, 40, 52, 0.57) frosted dark slate
 			}
 		} else {
 			if clear {
-				tint = color.NRGBA{R: 255, G: 255, B: 255, A: 14} // ~95% crystal clear
+				tint = color.NRGBA{R: 255, G: 255, B: 255, A: 122}
 			} else {
-				tint = color.NRGBA{R: 255, G: 253, B: 250, A: 36} // ~86% soft daylight crystal
+				tint = color.NRGBA{R: 252, G: 251, B: 248, A: 144}
 			}
 		}
 	}
-	blurPasses := 1
-	bevel := float32(30.0)
-	thickness := float32(42.0)
-	disp := float32(0.052)
-	spec := float32(1.05)
-	caustic := float32(0.12)
-	vib := float32(1.36)
+	blurPasses := 2
+	bevel := float32(15.0)
+	thickness := float32(34.0)
+	disp := float32(0.008)
+	spec := float32(0.84)
+	caustic := float32(0.14)
+	vib := float32(1.32)
 	if clear {
 		blurPasses = 0
-		bevel = 36.0
-		thickness = 50.0
-		disp = 0.062
-		spec = 1.15
-		caustic = 0.15
+		bevel = 15.0
+		thickness = 34.0
+		disp = 0.008
+		spec = 0.92
+		caustic = 0.14
 		vib = 1.38
 	}
 	if !dark {
 		spec *= 0.94
-		caustic += 0.02
+		caustic += 0.01
 	}
 	return Params{
 		CornerRadius:     radius,
 		SquircleN:        4.0,
 		BevelWidth:       bevel,
 		Thickness:        thickness,
-		IOR:              1.50,
+		IOR:              1.46,
 		Dispersion:       disp,
 		BlurPasses:       blurPasses,
 		Tint:             tint,
-		FresnelF0:        0.05,
+		FresnelF0:        0.048,
 		SpecularStrength: spec,
 		CausticStrength:  caustic,
 		Vibrancy:         vib,
@@ -128,15 +128,15 @@ func AdaptiveParams(dark bool, backdropLuma, radius float32) Params {
 	luma := clamp32(finite32(backdropLuma, 0.5), 0, 1)
 	p := DefaultParams(dark, false, color.NRGBA{}, radius)
 	if dark {
-		// On darker backdrops keep absorption minimal and sharpen rim specular;
+		// On darker backdrops keep absorption balanced and sharpen rim catchlight;
 		// on bright colorful backdrops slightly deepen smoked contrast for legibility.
-		p.Tint.A = uint8(12 + luma*20)
-		p.SpecularStrength = clamp32(0.88+0.24*(1-luma), 0.7, 1.2)
-		p.Dispersion = clamp32(0.052+0.018*luma, 0.04, 0.08)
+		p.Tint.A = uint8(96 + luma*32)
+		p.SpecularStrength = clamp32(0.56+0.14*(1-luma), 0.52, 0.72)
+		p.Dispersion = clamp32(0.010+0.004*luma, 0.008, 0.016)
 	} else {
-		p.Tint.A = uint8(18 + (1-luma)*22)
-		p.SpecularStrength = clamp32(0.84+0.22*luma, 0.7, 1.15)
-		p.Dispersion = clamp32(0.048+0.016*(1-luma), 0.04, 0.075)
+		p.Tint.A = uint8(116 + (1-luma)*30)
+		p.SpecularStrength = clamp32(0.54+0.12*luma, 0.50, 0.68)
+		p.Dispersion = clamp32(0.009+0.004*(1-luma), 0.008, 0.015)
 	}
 	return p
 }
@@ -149,7 +149,7 @@ func finite32(v, fallback float32) float32 {
 }
 
 func clamp32(v, lo, hi float32) float32 {
-	if v < lo {
+	if math.IsNaN(float64(v)) || v < lo {
 		return lo
 	}
 	if v > hi {
@@ -179,14 +179,14 @@ func (p Params) Sanitize(sz image.Point) Params {
 			p.SquircleN = 2.0 + (p.SquircleN-2.0)*(1.0-tPill)
 		}
 	}
-	rawBevel := max(finite32(p.BevelWidth, 16.0), 1.0)
-	maxBevel := max(1.0, minDim*0.48)
+	rawBevel := max(finite32(p.BevelWidth, 12.0), 1.0)
+	maxBevel := max(1.0, minDim*0.26)
 	p.BevelWidth = clamp32(rawBevel, 1.0, maxBevel)
-	rawThick := clamp32(finite32(p.Thickness, 18.0), 0.0, 180.0)
+	rawThick := clamp32(finite32(p.Thickness, 34.0), 0.0, 180.0)
 	if rawBevel > p.BevelWidth && rawBevel > 1e-3 {
 		rawThick *= p.BevelWidth / rawBevel
 	}
-	p.Thickness = rawThick
+	p.Thickness = min(rawThick, max(1.0, minDim*0.85))
 	p.IOR = clamp32(finite32(p.IOR, 1.48), 1.0, 2.5)
 	p.Dispersion = clamp32(finite32(p.Dispersion, 0.0), 0.0, 0.40)
 	if p.BlurPasses < 0 {

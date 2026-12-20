@@ -27,6 +27,8 @@ enum {
 	SK_EGL_NONE                           = 0x3038,
 	SK_EGL_HEIGHT                         = 0x3056,
 	SK_EGL_WIDTH                          = 0x3057,
+	SK_EGL_GL_COLORSPACE_KHR              = 0x309D,
+	SK_EGL_GL_COLORSPACE_SRGB_KHR         = 0x3089,
 	SK_EGL_LINUX_DMA_BUF_EXT              = 0x3270,
 	SK_EGL_LINUX_DRM_FOURCC_EXT           = 0x3271,
 	SK_EGL_DMA_BUF_PLANE0_FD_EXT          = 0x3272,
@@ -163,10 +165,11 @@ import (
 )
 
 type dmabufLoader struct {
-	supported    bool
-	hasModifiers bool
-	dpy          unsafe.Pointer
-	procs        C.sk_dmabuf_procs
+	supported     bool
+	hasModifiers  bool
+	hasColorspace bool
+	dpy           unsafe.Pointer
+	procs         C.sk_dmabuf_procs
 }
 
 func initDMABUFLoader(glExts []string) dmabufLoader {
@@ -184,10 +187,11 @@ func initDMABUFLoader(glExts []string) dmabufLoader {
 		return dmabufLoader{}
 	}
 	return dmabufLoader{
-		supported:    true,
-		hasModifiers: hasExtToken(eglExts, "EGL_EXT_image_dma_buf_import_modifiers"),
-		dpy:          dpy,
-		procs:        procs,
+		supported:     true,
+		hasModifiers:  hasExtToken(eglExts, "EGL_EXT_image_dma_buf_import_modifiers"),
+		hasColorspace: hasExtToken(eglExts, "EGL_EXT_image_gl_colorspace"),
+		dpy:           dpy,
+		procs:         procs,
 	}
 }
 
@@ -201,7 +205,7 @@ func (l *dmabufLoader) destroyImage(dpy, img unsafe.Pointer) {
 func (b *Backend) importDMABUF(desc driver.ExternalTextureDesc) (driver.Texture, error) {
 	glErr(b.funcs)
 
-	var attribs [17]C.sk_EGLint
+	var attribs [19]C.sk_EGLint
 	n := 0
 	put := func(k, v C.sk_EGLint) {
 		attribs[n] = k
@@ -218,22 +222,45 @@ func (b *Backend) importDMABUF(desc driver.ExternalTextureDesc) (driver.Texture,
 		put(C.SK_EGL_DMA_BUF_PLANE0_MODIFIER_LO_EXT, C.sk_EGLint(int32(uint32(desc.DMABUFModifier))))
 		put(C.SK_EGL_DMA_BUF_PLANE0_MODIFIER_HI_EXT, C.sk_EGLint(int32(uint32(desc.DMABUFModifier>>32))))
 	}
+	baseN := n
+	wantSRGB := desc.Format == driver.ExternalFormatSRGBA && b.dmabuf.hasColorspace
+	if wantSRGB {
+		put(C.SK_EGL_GL_COLORSPACE_KHR, C.SK_EGL_GL_COLORSPACE_SRGB_KHR)
+	}
 	attribs[n] = C.SK_EGL_NONE
 
 	var eglErr C.sk_EGLint
 	eglImg := C.sk_dmabuf_create_image(&b.dmabuf.procs, C.sk_EGLDisplay(b.dmabuf.dpy), &attribs[0], &eglErr)
+	isSRGB := wantSRGB && eglImg != nil
+	if eglImg == nil && wantSRGB {
+		// Retry without EGL_GL_COLORSPACE_KHR if the driver rejects sRGB on this fourcc/modifier.
+		attribs[baseN] = C.SK_EGL_NONE
+		eglErr = 0
+		eglImg = C.sk_dmabuf_create_image(&b.dmabuf.procs, C.sk_EGLDisplay(b.dmabuf.dpy), &attribs[0], &eglErr)
+	}
 	if eglImg == nil {
 		return nil, fmt.Errorf("opengl: eglCreateImageKHR(DMABUF) failed (eglError=0x%x)", uint32(eglErr))
 	}
 
+	triple := textureTriple{gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE}
+	if isSRGB && b.srgbaTriple.internalFormat != 0 {
+		triple = b.srgbaTriple
+	}
+	// Guarantee sRGB decode when ExternalFormatSRGBA is requested: if the EGL
+	// driver lacks EGL_EXT_image_gl_colorspace or rejects EGL_GL_COLORSPACE_SRGB_KHR
+	// on this DMABUF fourcc/modifier, enable the shader srgbToLinear fallback so
+	// GL_FRAMEBUFFER_SRGB never double-gamma-encodes the texture.
+	softwareSRGB := desc.Format == driver.ExternalFormatSRGBA && !isSRGB
 	tex := &texture{
-		backend:    b,
-		obj:        b.funcs.CreateTexture(),
-		width:      desc.Width,
-		height:     desc.Height,
-		bindings:   driver.BufferBindingTexture,
-		eglDisplay: b.dmabuf.dpy,
-		eglImage:   unsafe.Pointer(eglImg),
+		backend:            b,
+		obj:                b.funcs.CreateTexture(),
+		triple:             triple,
+		width:              desc.Width,
+		height:             desc.Height,
+		bindings:           driver.BufferBindingTexture,
+		softwareSRGBDecode: softwareSRGB,
+		eglDisplay:         b.dmabuf.dpy,
+		eglImage:           unsafe.Pointer(eglImg),
 	}
 	b.BindTexture(0, tex)
 	minFilter := gl.LINEAR

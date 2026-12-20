@@ -76,11 +76,11 @@ func TestPrepareLiquidGlassPassAndShaders(t *testing.T) {
 	if spec.Scissor != image.Rect(100, 50, 420, 950) {
 		t.Fatalf("unexpected scissor: %+v", spec.Scissor)
 	}
-	if spec.BlurPasses != 1 || spec.BlurHalfSize.X <= 0 || spec.BlurHalfSize.Y <= 0 {
+	if spec.BlurPasses != p.BlurPasses || spec.BlurHalfSize.X <= 0 || spec.BlurHalfSize.Y <= 0 {
 		t.Fatalf("expected non-empty Dual-Kawase half-res target, got %+v", spec)
 	}
-	if spec.Uniforms.Optics[2] != 1.50 {
-		t.Fatalf("expected IOR 1.50 in Uniforms, got %v", spec.Uniforms.Optics[2])
+	if spec.Uniforms.Optics[2] != p.IOR {
+		t.Fatalf("expected IOR %v in Uniforms, got %v", p.IOR, spec.Uniforms.Optics[2])
 	}
 
 	// Verify Split-Draw decomposition covers exact panel area without overlap.
@@ -110,7 +110,7 @@ func TestPrepareLiquidGlassPassAndShaders(t *testing.T) {
 	plan.Reset(LiquidGlassOpenGLES, image.Pt(1920, 1080))
 	plan.Add(image.Pt(100, 50), image.Pt(320, 900), p)
 	plan.Add(image.Pt(500, 100), image.Pt(400, 60), liquidglass.DefaultParams(true, true, color.NRGBA{}, 20))
-	if len(plan.Passes) != 2 || plan.MaxBlurPass != 1 || plan.MaxBlurSize.X <= 0 || plan.ShaderSource == "" || plan.InteriorShader == "" || plan.BlurShader == "" {
+	if len(plan.Passes) != 2 || plan.MaxBlurPass != p.BlurPasses || plan.MaxBlurSize.X <= 0 || plan.ShaderSource == "" || plan.InteriorShader == "" || plan.BlurShader == "" {
 		t.Fatalf("unexpected GPU frame plan: %+v", plan)
 	}
 }
@@ -134,7 +134,7 @@ func TestLiquidGlassOpGPUNativeAndCPUFallback(t *testing.T) {
 		t.Fatalf("expected TypeLiquidGlass op, got ok=%v", ok)
 	}
 	lgData := decodeLiquidGlassOp(enc.Data, enc.Refs)
-	if lgData.origin != image.Pt(20, 30) || lgData.size != image.Pt(160, 120) || lgData.blurPasses != 1 {
+	if lgData.origin != image.Pt(20, 30) || lgData.size != image.Pt(160, 120) || lgData.blurPasses != p.BlurPasses {
 		t.Fatalf("decoded LiquidGlassOp mismatch: %+v", lgData)
 	}
 
@@ -321,4 +321,68 @@ func TestLiquidGlassParamsDriverUniformParity(t *testing.T) {
 		}
 	}
 	wg.Wait()
+}
+
+// TestLiquidGlassOffsetNoDoubleOrigin verifies that a LiquidGlassOp drawn under
+// op.Offset(origin) (or drawOps with non-zero opOff) when lg.Origin == origin
+// never double-offsets screenOrigin into an empty scissor rect.
+func TestLiquidGlassOffsetNoDoubleOrigin(t *testing.T) {
+	t.Parallel()
+
+	viewport := image.Pt(1920, 1080)
+	origin := image.Pt(1400, 900)
+	size := image.Pt(240, 44)
+	wantScissor := image.Rect(1400, 900, 1640, 944)
+	p := liquidglass.ParamsForStyle(liquidglass.StyleClear, true, 0.25, 22)
+
+	// 1. Full collect -> drawOps path with op.Offset(origin) AND lg.Origin = origin.
+	var frameOps op.Ops
+	st := op.Offset(origin).Push(&frameOps)
+	lg := paint.NewLiquidGlassOp(origin, size, p)
+	lg.Add(&frameOps)
+	paint.PaintOp{}.Add(&frameOps)
+	st.Pop()
+
+	var d drawOps
+	d.reset(viewport)
+	d.collect(&frameOps, viewport)
+	if len(d.imageOps) != 1 {
+		t.Fatalf("collect produced %d imageOps, want 1", len(d.imageOps))
+	}
+	dev1 := &mockLGDevice{allowLG: true}
+	r1 := &renderer{ctx: dev1}
+	r1.drawOps(false, image.Point{}, viewport, d.imageOps)
+	if dev1.lgDraws != 1 {
+		t.Fatalf("collected offset LiquidGlassOp lgDraws = %d, want 1", dev1.lgDraws)
+	}
+	if dev1.lastLG.Scissor != wantScissor {
+		t.Fatalf("collected offset LiquidGlassOp Scissor = %v, want %v", dev1.lastLG.Scissor, wantScissor)
+	}
+
+	// 2. Direct drawOps path with non-zero opOff == origin and hasDrawOrigin == false.
+	var rawOps op.Ops
+	lg.Add(&rawOps)
+	var reader ops.Reader
+	reader.Reset(&rawOps.Internal)
+	enc, ok := reader.Decode()
+	if !ok || ops.OpType(enc.Data[0]) != ops.TypeLiquidGlass {
+		t.Fatalf("failed to decode TypeLiquidGlass")
+	}
+	lgData := decodeLiquidGlassOp(enc.Data, enc.Refs)
+	dev2 := &mockLGDevice{allowLG: true}
+	r2 := &renderer{ctx: dev2}
+	imgOps := []imageOp{{
+		clip: image.Rect(0, 0, size.X, size.Y),
+		material: material{
+			material: materialLiquidGlass,
+			lg:       lgData,
+		},
+	}}
+	r2.drawOps(false, origin, viewport, imgOps)
+	if dev2.lgDraws != 1 {
+		t.Fatalf("direct opOff LiquidGlassOp lgDraws = %d, want 1", dev2.lgDraws)
+	}
+	if dev2.lastLG.Scissor != wantScissor {
+		t.Fatalf("direct opOff LiquidGlassOp Scissor = %v, want %v", dev2.lastLG.Scissor, wantScissor)
+	}
 }

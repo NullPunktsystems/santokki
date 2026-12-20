@@ -78,3 +78,73 @@ func TestCapsuleCircleContinuityAndConvexDomeProfile(t *testing.T) {
 		t.Fatalf("expected full convex mid-dome tilt at u=0.5, got nx=%v nz=%v u=%v", nxMid, nzMid, uMid)
 	}
 }
+
+func TestThinPillOpticalClampingAndWhisperDispersion(t *testing.T) {
+	t.Parallel()
+
+	// Thin 34px-tall toolbar pill: effective bevel <= 0.26*34 = 8.84px,
+	// effective thickness <= 0.85*34 = 28.9px, calm undistorted center,
+	// 1-pass silky micro-frost, linear-sRGB dark tint rgba(140,168,210,12),
+	// crisp 1.15 specular rim, and subtle 0.008 dispersion.
+	clearDark := ParamsForStyle(StyleClear, true, 0.20, 17)
+	if clearDark.Dispersion != 0.008 {
+		t.Fatalf("StyleClear dispersion = %v, want 0.008", clearDark.Dispersion)
+	}
+	if clearDark.BlurPasses != 1 {
+		t.Fatalf("StyleClear BlurPasses = %d, want 1", clearDark.BlurPasses)
+	}
+	if clearDark.Tint != (color.NRGBA{R: 140, G: 168, B: 210, A: 12}) {
+		t.Fatalf("StyleClear dark tint = %+v, want rgba(140,168,210,12)", clearDark.Tint)
+	}
+	if clearDark.SpecularStrength != 1.15 {
+		t.Fatalf("StyleClear SpecularStrength = %v, want 1.15", clearDark.SpecularStrength)
+	}
+	if clearDark.Vibrancy != 1.30 {
+		t.Fatalf("StyleClear Vibrancy = %v, want 1.30", clearDark.Vibrancy)
+	}
+	if clearDark.IOR != 1.42 || clearDark.BevelWidth != 12.0 || clearDark.Thickness != 18.0 || clearDark.CausticStrength != 0.14 {
+		t.Fatalf("StyleClear optics = (IOR=%v Bevel=%v Thick=%v Caustic=%v), want (1.42, 12, 18, 0.14)",
+			clearDark.IOR, clearDark.BevelWidth, clearDark.Thickness, clearDark.CausticStrength)
+	}
+
+	frostedDark := ParamsForStyle(StyleFrosted, true, 0.2, 16)
+	if frostedDark.Tint != (color.NRGBA{R: 24, G: 30, B: 44, A: 38}) {
+		t.Fatalf("StyleFrosted dark tint = %+v, want rgba(24,30,44,38)", frostedDark.Tint)
+	}
+	if frostedDark.BlurPasses != 3 || frostedDark.Vibrancy != 1.28 || frostedDark.SpecularStrength != 0.95 {
+		t.Fatalf("StyleFrosted params = (Blur=%d Vib=%v Spec=%v), want (3, 1.28, 0.95)",
+			frostedDark.BlurPasses, frostedDark.Vibrancy, frostedDark.SpecularStrength)
+	}
+	if frostedDark.Dispersion != 0.008 {
+		t.Fatalf("StyleFrosted dispersion = %v, want 0.008", frostedDark.Dispersion)
+	}
+	if d := ParamsForStyle(StyleDarkObsidian, true, 0.2, 16).Dispersion; d != 0.014 {
+		t.Fatalf("StyleDarkObsidian dispersion = %v, want 0.014", d)
+	}
+	// Light-mode StyleDarkObsidian must adapt to bright frosted quartz (never dark charcoal).
+	if obsLight := ParamsForStyle(StyleDarkObsidian, false, 0.8, 16); obsLight.Tint.R < 220 || obsLight.Theme != ThemeTechnicalDaylight {
+		t.Fatalf("StyleDarkObsidian light mode must render bright frosted glass, got %+v theme=%v", obsLight.Tint, obsLight.Theme)
+	}
+	if d := ParamsForStyle(StyleUltraThin, true, 0.2, 14).Dispersion; d != 0.008 {
+		t.Fatalf("StyleUltraThin dispersion = %v, want 0.008", d)
+	}
+
+	// Even an oversized custom hero preset (BevelWidth=44, Thickness=115) must
+	// clamp proportionally to minDim on a 220x34px toolbar pill so Snell shift
+	// stays a gentle lip meniscus with zero S-loop grid inversion.
+	oversized := clearDark
+	oversized.BevelWidth = 44.0
+	oversized.Thickness = 115.0
+	sanPill := oversized.Sanitize(image.Pt(220, 34))
+	if sanPill.BevelWidth > 0.26*34.0+1e-4 {
+		t.Fatalf("34px pill BevelWidth = %v, want <= %v", sanPill.BevelWidth, 0.26*34.0)
+	}
+	if sanPill.Thickness > 0.85*34.0+1e-4 {
+		t.Fatalf("34px pill Thickness = %v, want <= %v", sanPill.Thickness, 0.85*34.0)
+	}
+	// Center row y=17 must have zero vertical Snell displacement (calm text band).
+	nxC, nyC, nzC, uC, _, _, _ := EvalBevelOptics(-17.0, 0, 1, sanPill)
+	if nxC != 0 || nyC != 0 || nzC != 1 || uC != 0 {
+		t.Fatalf("34px pill center row expected flat normal, got (%v,%v,%v) u=%v", nxC, nyC, nzC, uC)
+	}
+}
