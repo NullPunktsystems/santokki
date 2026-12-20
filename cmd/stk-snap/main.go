@@ -54,12 +54,13 @@ type ShotEntry struct {
 	Crops    []CropEntry `json:"crops,omitempty"`
 }
 
-// CropEntry describes one auto-extracted 2x close-up crop of a glass/overlay surface.
+// CropEntry describes one auto-extracted zoomed close-up crop of a glass/overlay surface.
 type CropEntry struct {
 	Index      int             `json:"index"`
 	Path       string          `json:"path"`
 	Rect       image.Rectangle `json:"rect"`
 	CropRect   image.Rectangle `json:"crop_rect"`
+	Zoom       int             `json:"zoom"`
 	BlurPasses uint8           `json:"blur_passes"`
 }
 
@@ -78,6 +79,7 @@ type config struct {
 	sizeStr  string
 	backdrop BackdropMode
 	crops    bool
+	zoom     int
 	video    bool
 	fps      int
 	frames   int
@@ -92,7 +94,8 @@ func main() {
 	flag.StringVar(&cfg.outDir, "out", "./stk_shots", "Output directory for PNGs, crops, MP4s, and index.json")
 	flag.StringVar(&cfg.sizeStr, "size", "1440x900", "Viewport dimensions WxH")
 	flag.StringVar(&backdropStr, "backdrop", "both", "Backdrop theme: dark, light, or both")
-	flag.BoolVar(&cfg.crops, "crops", true, "Auto-extract 2x close-up PNG crops of every <glass>/<overlay> element")
+	flag.BoolVar(&cfg.crops, "crops", true, "Auto-extract zoomed close-up PNG crops of every <glass>/<overlay> element (4x for capsules h<=80px, 2x for panels)")
+	flag.IntVar(&cfg.zoom, "zoom", 0, "Force nearest-neighbor crop zoom factor (0 = auto: 4x for capsules h<=80px, 2x for panels)")
 	flag.BoolVar(&cfg.video, "video", true, "Render 60 FPS spring-animation transition videos via ffmpeg")
 	flag.IntVar(&cfg.fps, "fps", 60, "Video framerate (FPS)")
 	flag.IntVar(&cfg.frames, "frames", 150, "Number of video frames to render per theme")
@@ -214,8 +217,13 @@ func run(ctx context.Context, cfg config) error {
 						return fmt.Errorf("create crops dir: %w", err)
 					}
 					for _, el := range elems {
-						cropImg, cropRect := CropAndScale2x(frameImg, el.Rect, 20)
-						cropName := fmt.Sprintf("%s_%s_glass_%02d.png", safeName, themeName, el.Index)
+						zoom := resolveCropZoom(cfg.zoom, el.Rect)
+						cropImg, cropRect := CropAndScaleNx(frameImg, el.Rect, 20, zoom)
+						suffix := ""
+						if zoom >= 4 {
+							suffix = fmt.Sprintf("_%dx", zoom)
+						}
+						cropName := fmt.Sprintf("%s_%s_glass_%02d%s.png", safeName, themeName, el.Index, suffix)
 						cropPath := filepath.Join(cropDir, cropName)
 						if err := writePNG(cropPath, cropImg); err != nil {
 							return err
@@ -225,6 +233,7 @@ func run(ctx context.Context, cfg config) error {
 							Path:       cropPath,
 							Rect:       el.Rect,
 							CropRect:   cropRect,
+							Zoom:       zoom,
 							BlurPasses: el.BlurPasses,
 						})
 					}
@@ -355,6 +364,16 @@ func pickVideoScreen(proj *stk.Project, screens []string) string {
 		}
 	}
 	return best
+}
+
+func resolveCropZoom(override int, rect image.Rectangle) int {
+	if override >= 1 && override <= 8 {
+		return override
+	}
+	if rect.Dy() <= 80 {
+		return 4
+	}
+	return 2
 }
 
 func resolveThemes(mode BackdropMode) []bool {

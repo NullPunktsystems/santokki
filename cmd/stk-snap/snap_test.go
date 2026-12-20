@@ -94,6 +94,19 @@ func TestExtractGlassElementsAndCrop2x(t *testing.T) {
 	if cropImg.Bounds().Dx() != wantCrop.Dx()*2 || cropImg.Bounds().Dy() != wantCrop.Dy()*2 {
 		t.Fatalf("cropImg size = %v, want %dx%d", cropImg.Bounds().Size(), wantCrop.Dx()*2, wantCrop.Dy()*2)
 	}
+
+	// Small capsule (h <= 80px) must auto-select 4x nearest-neighbor zoom.
+	pillRect := image.Rect(100, 20, 320, 56) // 220x36px capsule
+	if z := resolveCropZoom(0, pillRect); z != 4 {
+		t.Fatalf("resolveCropZoom(0, 220x36) = %d, want 4", z)
+	}
+	if z := resolveCropZoom(0, elems[1].Rect); z != 2 {
+		t.Fatalf("resolveCropZoom(0, 300x200) = %d, want 2", z)
+	}
+	crop4x, cropRect4x := CropAndScaleNx(src, pillRect, 20, 4)
+	if crop4x.Bounds().Dx() != cropRect4x.Dx()*4 || crop4x.Bounds().Dy() != cropRect4x.Dy()*4 {
+		t.Fatalf("crop4x size = %v, want %dx%d", crop4x.Bounds().Size(), cropRect4x.Dx()*4, cropRect4x.Dy()*4)
+	}
 }
 
 func TestHeadlessGPUEndToEndShowcase(t *testing.T) {

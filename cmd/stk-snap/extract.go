@@ -105,11 +105,21 @@ func ExtractGlassElements(frame *op.Ops, viewport image.Rectangle) []GlassElemen
 }
 
 // CropAndScale2x extracts rect expanded by margin pixels (clamped to src bounds)
-// and returns a crisp 2x integer pixel-doubled RGBA image so 1px hairlines,
-// specular rims, and anti-aliased glyphs are unmistakable on inspection.
+// and returns a crisp 2x integer pixel-doubled RGBA image.
 func CropAndScale2x(src *image.RGBA, rect image.Rectangle, margin int) (*image.RGBA, image.Rectangle) {
+	return CropAndScaleNx(src, rect, margin, 2)
+}
+
+// CropAndScaleNx extracts rect expanded by margin pixels (clamped to src bounds)
+// and returns a crisp nearest-neighbor integer-scaled RGBA image at factor scale
+// (e.g. 2x for panels, 4x for pills/capsules with h <= 80px) so 1px hairlines,
+// concentric margins, and specular rims are unmistakable on inspection.
+func CropAndScaleNx(src *image.RGBA, rect image.Rectangle, margin, scale int) (*image.RGBA, image.Rectangle) {
+	if scale < 1 {
+		scale = 1
+	}
 	if src == nil {
-		return image.NewRGBA(image.Rect(0, 0, 2, 2)), image.Rectangle{}
+		return image.NewRGBA(image.Rect(0, 0, scale, scale)), image.Rectangle{}
 	}
 	b := src.Bounds()
 	crop := image.Rect(
@@ -119,25 +129,27 @@ func CropAndScale2x(src *image.RGBA, rect image.Rectangle, margin int) (*image.R
 		rect.Max.Y+margin,
 	).Intersect(b)
 	if crop.Empty() {
-		return image.NewRGBA(image.Rect(0, 0, 2, 2)), crop
+		return image.NewRGBA(image.Rect(0, 0, scale, scale)), crop
 	}
 	cw, ch := crop.Dx(), crop.Dy()
-	dst := image.NewRGBA(image.Rect(0, 0, cw*2, ch*2))
+	dst := image.NewRGBA(image.Rect(0, 0, cw*scale, ch*scale))
 	for y := range ch {
 		sy := crop.Min.Y + y
 		srcRow := sy * src.Stride
-		dstRow0 := (y * 2) * dst.Stride
-		dstRow1 := (y*2 + 1) * dst.Stride
 		for x := range cw {
 			sx := crop.Min.X + x
 			so := srcRow + sx*4
 			r, g, bl, a := src.Pix[so], src.Pix[so+1], src.Pix[so+2], src.Pix[so+3]
-			do0 := dstRow0 + (x*2)*4
-			do1 := dstRow1 + (x*2)*4
-			dst.Pix[do0+0], dst.Pix[do0+1], dst.Pix[do0+2], dst.Pix[do0+3] = r, g, bl, a
-			dst.Pix[do0+4], dst.Pix[do0+5], dst.Pix[do0+6], dst.Pix[do0+7] = r, g, bl, a
-			dst.Pix[do1+0], dst.Pix[do1+1], dst.Pix[do1+2], dst.Pix[do1+3] = r, g, bl, a
-			dst.Pix[do1+4], dst.Pix[do1+5], dst.Pix[do1+6], dst.Pix[do1+7] = r, g, bl, a
+			for dy := range scale {
+				dstRow := (y*scale + dy) * dst.Stride
+				for dx := range scale {
+					do := dstRow + (x*scale+dx)*4
+					dst.Pix[do+0] = r
+					dst.Pix[do+1] = g
+					dst.Pix[do+2] = bl
+					dst.Pix[do+3] = a
+				}
+			}
 		}
 	}
 	return dst, crop
