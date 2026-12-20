@@ -120,6 +120,26 @@ func TestWaylandClampDamageRects(t *testing.T) {
 	}
 }
 
+func TestWaylandFractionalScaleMath(t *testing.T) {
+	t.Parallel()
+
+	// Integer fallback (no wp_viewport).
+	if sf := computeScaleFactor(2, 0, false); sf != 2 {
+		t.Fatalf("integer scaleFactor = %v, want 2", sf)
+	}
+	if sz := computeScaledSize(image.Pt(1280, 720), 2, 0, false); sz != image.Pt(2560, 1440) {
+		t.Fatalf("integer scaleSize = %v, want (2560, 1440)", sz)
+	}
+
+	// Fractional scale 1.3333x (160/120, matching Hyprland 2560x1440 @ 1.33).
+	if sz := computeScaledSize(image.Pt(1920, 1080), 2, 160, true); sz != image.Pt(2560, 1440) {
+		t.Fatalf("fractional 160/120 scaleSize(1920x1080) = %v, want (2560, 1440)", sz)
+	}
+	if un := computeUnscaledSize(image.Pt(2560, 1440), 2, 160, true); un != image.Pt(1920, 1080) {
+		t.Fatalf("fractional 160/120 unscaleSize(2560x1440) = %v, want (1920, 1080)", un)
+	}
+}
+
 func TestWaylandClampDamageRectsZeroAllocs(t *testing.T) {
 	bounds := image.Rect(0, 0, 1920, 1080)
 	in := []image.Rectangle{

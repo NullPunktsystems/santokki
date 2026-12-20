@@ -50,12 +50,14 @@ func drawInsetPillHighlight(ops *op.Ops, dark bool, rect image.Rectangle, rad in
 	}
 	paint.FillShape(ops, fill, clip.UniformRRect(rect, rad).Op(ops))
 	if rect.Dx() > 4 && rect.Dy() > 2 {
-		st := clip.UniformRRect(rect, rad).Push(ops)
+		// Inset by 1px so the 1.0px analytical AA stroke renders cleanly without
+		// half-clipping aliasing artifacts on circular <iconbtn> capsules.
+		inRect := rect.Inset(1)
+		inRad := max(0, rad-1)
 		paint.FillShape(ops, rim, clip.Stroke{
-			Path:  clip.UniformRRect(rect, rad).Path(ops),
-			Width: 1.2,
+			Path:  clip.UniformRRect(inRect, inRad).Path(ops),
+			Width: 1.0,
 		}.Op())
-		st.Pop()
 	}
 }
 
@@ -79,12 +81,12 @@ func drawHoverPillHighlight(ops *op.Ops, dark bool, rect image.Rectangle, rad in
 		paint.FillShape(ops, fill, clip.UniformRRect(rect, rad).Op(ops))
 	}
 	if rim.A > 0 && rect.Dx() > 4 && rect.Dy() > 2 {
-		st := clip.UniformRRect(rect, rad).Push(ops)
+		inRect := rect.Inset(1)
+		inRad := max(0, rad-1)
 		paint.FillShape(ops, rim, clip.Stroke{
-			Path:  clip.UniformRRect(rect, rad).Path(ops),
-			Width: 1.2,
+			Path:  clip.UniformRRect(inRect, inRad).Path(ops),
+			Width: 1.0,
 		}.Op())
-		st.Pop()
 	}
 }
 
@@ -662,12 +664,10 @@ func (v *View) layoutModal(gtx layout.Context, th *material.Theme, state State, 
 	}
 
 	var backdropClick *widget.Clickable
+	backdropClicked := false
 	if n.ClickIdx >= 0 && int(n.ClickIdx) < len(v.clicks) {
 		backdropClick = &v.clicks[n.ClickIdx]
-		if backdropClick.Clicked(gtx) {
-			closeModal()
-			return layout.Dimensions{}
-		}
+		backdropClicked = backdropClick.Clicked(gtx)
 	}
 
 	// Dim backdrop scrim covering the full viewport (clickable to dismiss).
@@ -725,9 +725,18 @@ func (v *View) layoutModal(gtx layout.Context, th *material.Theme, state State, 
 	rect := image.Rectangle{Max: boxSize}
 	rad = clampRadius(rad, boxSize)
 
-	// Absorb pointer clicks inside the card so they do not dismiss the backdrop.
+	// Absorb pointer clicks inside the card so they do not dismiss the backdrop
+	// or leak to underlying <viewport> nodes.
 	cardArea := clip.Rect(rect).Push(gtx.Ops)
 	event.Op(gtx.Ops, n)
+	for {
+		if _, ok := gtx.Event(pointer.Filter{
+			Target: n,
+			Kinds:  pointer.Press | pointer.Release | pointer.Move | pointer.Drag | pointer.Scroll,
+		}); !ok {
+			break
+		}
+	}
 	cardArea.Pop()
 
 	// Centered frosted glass 16dp squircle with exact screen-space PanelOrigin
@@ -773,6 +782,9 @@ func (v *View) layoutModal(gtx layout.Context, th *material.Theme, state State, 
 		v.inGlass = prevInGlass
 	}
 	st.Pop()
+	if backdropClicked {
+		closeModal()
+	}
 	return layout.Dimensions{Size: avail}
 }
 
@@ -836,12 +848,10 @@ func (v *View) layoutPopover(gtx layout.Context, th *material.Theme, state State
 	}
 
 	var backdropClick *widget.Clickable
+	backdropClicked := false
 	if n.ClickIdx >= 0 && int(n.ClickIdx) < len(v.clicks) {
 		backdropClick = &v.clicks[n.ClickIdx]
-		if backdropClick.Clicked(gtx) {
-			closePop()
-			return layout.Dimensions{}
-		}
+		backdropClicked = backdropClick.Clicked(gtx)
 	}
 	if backdropClick != nil {
 		sgtx := gtx
@@ -890,8 +900,18 @@ func (v *View) layoutPopover(gtx layout.Context, th *material.Theme, state State
 	rect := image.Rectangle{Max: boxSize}
 	rad = clampRadius(rad, boxSize)
 
+	// Capture all pointer events inside the popover bounding rect so clicks on
+	// the popover card never fall through to backdropClick or <viewport>.
 	cardArea := clip.Rect(rect).Push(gtx.Ops)
 	event.Op(gtx.Ops, n)
+	for {
+		if _, ok := gtx.Event(pointer.Filter{
+			Target: n,
+			Kinds:  pointer.Press | pointer.Release | pointer.Move | pointer.Drag | pointer.Scroll,
+		}); !ok {
+			break
+		}
+	}
 	cardArea.Pop()
 
 	if n.GlassIdx >= 0 && int(n.GlassIdx) < len(v.glasses) {
@@ -926,5 +946,8 @@ func (v *View) layoutPopover(gtx layout.Context, th *material.Theme, state State
 		v.inGlass = prevInGlass
 	}
 	st.Pop()
+	if backdropClicked {
+		closePop()
+	}
 	return layout.Dimensions{Size: avail}
 }

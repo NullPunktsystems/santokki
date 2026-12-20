@@ -81,10 +81,10 @@ void main() {
     vec2 invBackdrop = 1.0 / max(uBackdropAndShape.xy, vec2(1.0));
     vec2 basePx = uRectOriginAndSize.xy + vLocalPx;
 
-    // Subtle internal overhead studio dome reflection sheen (topGlow + bottom bounce).
+    // Subtle internal overhead studio dome reflection sheen (0.08 -> 0.00 over top 28% + bottom bounce).
     float vY = clamp((vLocalPx.y + 0.5) / max(size.y, 1.0), 0.0, 1.0);
-    float topGlow = pow(max(1.0 - vY * 2.1, 0.0), 2.0) * 0.075;
-    float botBounce = pow(max((vY - 0.55) / 0.45, 0.0), 2.2) * 0.028;
+    float topGlow = pow(max(1.0 - vY * 3.5714, 0.0), 1.8) * 0.08;
+    float botBounce = pow(max((vY - 0.60) / 0.40, 0.0), 2.2) * 0.025;
     vec3 domeSheen = vec3(0.86, 0.92, 1.0) * topGlow + vec3(0.78, 0.86, 0.98) * botBounce;
 
     // Pre-SDF flat-interior fast-path: skips evalSDF, discard, refraction,

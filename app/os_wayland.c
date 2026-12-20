@@ -6,6 +6,8 @@
 #include "wayland_xdg_shell.h"
 #include "wayland_xdg_decoration.h"
 #include "wayland_text_input.h"
+#include "wayland_fractional_scale.h"
+#include "wayland_viewporter.h"
 #include "_cgo_export.h"
 
 const struct wl_registry_listener gio_registry_listener = {
@@ -30,6 +32,10 @@ const struct xdg_toplevel_listener gio_xdg_toplevel_listener = {
 
 const struct zxdg_toplevel_decoration_v1_listener gio_zxdg_toplevel_decoration_v1_listener = {
 	.configure = gio_onToplevelDecorationConfigure,
+};
+
+const struct wp_fractional_scale_v1_listener gio_fractional_scale_listener = {
+	.preferred_scale = gio_onFractionalScalePreferred,
 };
 
 static void xdg_wm_base_handle_ping(void *data, struct xdg_wm_base *wm, uint32_t serial) {

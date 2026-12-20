@@ -93,8 +93,8 @@ func TestThinPillOpticalClampingAndWhisperDispersion(t *testing.T) {
 	if clearDark.BlurPasses != 1 {
 		t.Fatalf("StyleClear BlurPasses = %d, want 1", clearDark.BlurPasses)
 	}
-	if clearDark.Tint != (color.NRGBA{R: 28, G: 36, B: 52, A: 42}) {
-		t.Fatalf("StyleClear dark tint = %+v, want rgba(28,36,52,42)", clearDark.Tint)
+	if clearDark.Tint != (color.NRGBA{R: 16, G: 21, B: 30, A: 108}) {
+		t.Fatalf("StyleClear dark tint = %+v, want rgba(16,21,30,108)", clearDark.Tint)
 	}
 	if clearDark.SpecularStrength != 1.15 {
 		t.Fatalf("StyleClear SpecularStrength = %v, want 1.15", clearDark.SpecularStrength)
@@ -108,15 +108,21 @@ func TestThinPillOpticalClampingAndWhisperDispersion(t *testing.T) {
 	}
 
 	frostedDark := ParamsForStyle(StyleFrosted, true, 0.2, 16)
-	if frostedDark.Tint != (color.NRGBA{R: 130, G: 152, B: 190, A: 26}) {
-		t.Fatalf("StyleFrosted dark tint = %+v, want rgba(130,152,190,26)", frostedDark.Tint)
+	if frostedDark.Tint != (color.NRGBA{R: 12, G: 15, B: 22, A: 145}) {
+		t.Fatalf("StyleFrosted dark tint = %+v, want rgba(12,15,22,145)", frostedDark.Tint)
 	}
-	if frostedDark.BlurPasses != 4 || frostedDark.Vibrancy != 1.28 || frostedDark.SpecularStrength != 0.95 {
-		t.Fatalf("StyleFrosted params = (Blur=%d Vib=%v Spec=%v), want (4, 1.28, 0.95)",
+	if frostedDark.BlurPasses != 4 || frostedDark.Vibrancy != 1.28 || frostedDark.SpecularStrength != 1.05 {
+		t.Fatalf("StyleFrosted params = (Blur=%d Vib=%v Spec=%v), want (4, 1.28, 1.05)",
 			frostedDark.BlurPasses, frostedDark.Vibrancy, frostedDark.SpecularStrength)
 	}
-	if frostedDark.Dispersion != 0.008 {
-		t.Fatalf("StyleFrosted dispersion = %v, want 0.008", frostedDark.Dispersion)
+	if frostedDark.IOR != 1.46 || frostedDark.Dispersion != 0.010 {
+		t.Fatalf("StyleFrosted optics = (IOR=%v Disp=%v), want (1.46, 0.010)", frostedDark.IOR, frostedDark.Dispersion)
+	}
+	if frostedLight := ParamsForStyle(StyleFrosted, false, 0.8, 16); frostedLight.Tint != (color.NRGBA{R: 248, G: 250, B: 252, A: 165}) {
+		t.Fatalf("StyleFrosted light tint = %+v, want rgba(248,250,252,165)", frostedLight.Tint)
+	}
+	if clearLight := ParamsForStyle(StyleClear, false, 0.8, 17); clearLight.Tint != (color.NRGBA{R: 255, G: 255, B: 255, A: 120}) {
+		t.Fatalf("StyleClear light tint = %+v, want rgba(255,255,255,120)", clearLight.Tint)
 	}
 	if d := ParamsForStyle(StyleDarkObsidian, true, 0.2, 16).Dispersion; d != 0.014 {
 		t.Fatalf("StyleDarkObsidian dispersion = %v, want 0.014", d)

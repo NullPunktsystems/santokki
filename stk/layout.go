@@ -48,7 +48,7 @@ func (v *View) layoutNode(gtx layout.Context, th *material.Theme, state State, a
 	// Apply explicit width/height constraints if specified (except for <modal>
 	// and <popover>, which apply Width/Height to their inner floating card while
 	// preserving full-viewport Constraints.Max for dead-center positioning).
-	if n.Kind != TagModal && n.Kind != TagPopover {
+	if n.Kind != TagModal && n.Kind != TagPopover && n.Kind != TagMarquee {
 		if n.Width > 0 {
 			w := gtx.Dp(unit.Dp(n.Width))
 			gtx.Constraints.Min.X = min(w, gtx.Constraints.Max.X)
@@ -125,6 +125,10 @@ func (v *View) layoutNode(gtx layout.Context, th *material.Theme, state State, a
 		return layout.Dimensions{}
 	case TagViewport:
 		return v.layoutViewport(gtx, n)
+	case TagSwatch:
+		return v.layoutSwatch(gtx, th, state, actions, n, loopVar, loopVal)
+	case TagMarquee:
+		return v.layoutMarquee(gtx, th, state, n, loopVar, loopVal)
 	default:
 		return layout.Dimensions{}
 	}
@@ -227,7 +231,7 @@ func clampRadius(rad int, sz image.Point) int {
 
 func isCompactHStackChild(k TagKind) bool {
 	switch k {
-	case TagBadge, TagButton, TagIconBtn, TagIcon, TagToggle, TagSegmented, TagTabs:
+	case TagBadge, TagButton, TagIconBtn, TagIcon, TagToggle, TagSegmented, TagTabs, TagSwatch:
 		return true
 	default:
 		return false

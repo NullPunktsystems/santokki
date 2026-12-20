@@ -51,6 +51,8 @@ const (
 	TagInclude
 	TagViewport
 	TagPopover
+	TagSwatch
+	TagMarquee
 )
 
 // SpanStyle represents inline Markdown styling inside text nodes.
@@ -161,8 +163,14 @@ type Node struct {
 	IncludeSrc    string
 	XExpr         string
 	YExpr         string
+	WExpr         string
+	HExpr         string
 	PosX          float32
 	PosY          float32
+	Label         string
+	ValueExpr     string
+	ValueDefault  float32
+	HasValueAttr  bool
 
 	// Pre-compiled text spans (for text/h1..h3/button/badge/toast).
 	Spans []TextSpan
@@ -409,6 +417,10 @@ func tagKindFromName(name string) (TagKind, bool) {
 		return TagViewport, true
 	case "popover":
 		return TagPopover, true
+	case "swatch":
+		return TagSwatch, true
+	case "marquee":
+		return TagMarquee, true
 	default:
 		return TagRoot, false
 	}
@@ -648,7 +660,7 @@ func (v *View) parseUIFragment(src string, rootParent int32, resolve includeReso
 
 func isVoidTag(k TagKind) bool {
 	switch k {
-	case TagDivider, TagSpacer, TagSlot, TagSlider, TagInput, TagToggle, TagTabs, TagSegmented, TagIcon, TagIconBtn, TagInclude, TagCommandPalette, TagDataGrid, TagMenu, TagViewport:
+	case TagDivider, TagSpacer, TagSlot, TagSlider, TagInput, TagToggle, TagTabs, TagSegmented, TagIcon, TagIconBtn, TagInclude, TagCommandPalette, TagDataGrid, TagMenu, TagViewport, TagSwatch, TagMarquee:
 		return true
 	default:
 		return false
@@ -791,12 +803,22 @@ func parseAttrs(s string, node *Node, styles map[string]StyleRule) {
 				node.HasRadius = true
 			}
 		case "width", "w":
-			if f, err := strconv.ParseFloat(val, 32); err == nil {
+			expr := strings.TrimSpace(val)
+			if strings.HasPrefix(expr, "{{") && strings.HasSuffix(expr, "}}") {
+				node.WExpr = strings.TrimSpace(expr[2 : len(expr)-2])
+			} else if f, err := strconv.ParseFloat(expr, 32); err == nil {
 				node.Width = float32(f)
+			} else if expr != "" {
+				node.WExpr = expr
 			}
 		case "height", "h":
-			if f, err := strconv.ParseFloat(val, 32); err == nil {
+			expr := strings.TrimSpace(val)
+			if strings.HasPrefix(expr, "{{") && strings.HasSuffix(expr, "}}") {
+				node.HExpr = strings.TrimSpace(expr[2 : len(expr)-2])
+			} else if f, err := strconv.ParseFloat(expr, 32); err == nil {
 				node.Height = float32(f)
+			} else if expr != "" {
+				node.HExpr = expr
 			}
 		case "justify":
 			node.Justify = strings.ToLower(val)
@@ -828,9 +850,9 @@ func parseAttrs(s string, node *Node, styles map[string]StyleRule) {
 			}
 		case "bind":
 			node.BindKey = strings.TrimSpace(val)
-		case "on:click":
+		case "on:click", "onclick":
 			node.OnClick = strings.TrimSpace(val)
-		case "on:change", "on:select":
+		case "on:change", "on:select", "onchange", "onselect":
 			node.OnChange = strings.TrimSpace(val)
 		case "on:close", "onclose":
 			node.OnClose = strings.TrimSpace(val)
@@ -919,6 +941,18 @@ func parseAttrs(s string, node *Node, styles map[string]StyleRule) {
 		case "step":
 			if f, err := strconv.ParseFloat(val, 32); err == nil {
 				node.Step = float32(f)
+			}
+		case "label":
+			node.Label = val
+		case "value":
+			node.HasValueAttr = true
+			expr := strings.TrimSpace(val)
+			if strings.HasPrefix(expr, "{{") && strings.HasSuffix(expr, "}}") {
+				node.ValueExpr = strings.TrimSpace(expr[2 : len(expr)-2])
+			} else if f, err := strconv.ParseFloat(expr, 32); err == nil {
+				node.ValueDefault = float32(f)
+			} else if expr != "" {
+				node.ValueExpr = expr
 			}
 		case "ratio":
 			if f, err := strconv.ParseFloat(val, 32); err == nil {

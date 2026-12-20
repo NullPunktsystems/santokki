@@ -337,7 +337,11 @@ func (v *View) layoutViewport(gtx layout.Context, n *Node) layout.Dimensions {
 			if activeBtns == 0 {
 				activeBtns = vp.pressButtons
 			}
-			if activeBtns.Contain(ButtonTertiary) || (activeBtns.Contain(ButtonPrimary) && (mods.Contain(ModShift) || vp.pressMods.Contain(ModShift))) {
+			dragMods := mods
+			if dragMods == 0 {
+				dragMods = vp.pressMods
+			}
+			if activeBtns.Contain(ButtonTertiary) || (activeBtns.Contain(ButtonPrimary) && (dragMods.Contain(ModShift) || dragMods.Contain(ModAlt))) {
 				cadAct = CADPan
 			} else if activeBtns.Contain(ButtonPrimary) || activeBtns.Contain(ButtonSecondary) {
 				cadAct = CADOrbit
@@ -345,6 +349,12 @@ func (v *View) layoutViewport(gtx layout.Context, n *Node) layout.Dimensions {
 		case pointer.Cancel:
 			vp.dragging = false
 			vp.pressButtons = 0
+			vp.pressMods = 0
+		}
+
+		evMods := mods
+		if (pe.Kind == pointer.Drag || pe.Kind == pointer.Release) && evMods == 0 {
+			evMods = vp.pressMods
 		}
 
 		if rt != nil && rt.onPointer != nil {
@@ -360,11 +370,12 @@ func (v *View) layoutViewport(gtx layout.Context, n *Node) layout.Dimensions {
 				PxPerDp:   pxPerDp,
 				Buttons:   btns,
 				Button:    vp.pressButtons,
-				Modifiers: mods,
+				Modifiers: evMods,
 				IsDrag:    vp.dragging,
 			})
 			// Emit high-level click events when pointer releases within <= 4px of press.
 			if pe.Kind == pointer.Release && !vp.dragging && vp.pressButtons != 0 {
+				clickMods := mods | vp.pressMods
 				if vp.pressButtons.Contain(ButtonSecondary) {
 					rt.onPointer(rt.app, id, PointerEvent{
 						Kind:      PointerSecondaryClick,
@@ -375,7 +386,7 @@ func (v *View) layoutViewport(gtx layout.Context, n *Node) layout.Dimensions {
 						PxPerDp:   pxPerDp,
 						Buttons:   vp.pressButtons,
 						Button:    ButtonSecondary,
-						Modifiers: mods,
+						Modifiers: clickMods,
 					})
 				} else if vp.pressButtons.Contain(ButtonPrimary) {
 					clickKind := PointerPrimaryClick
@@ -398,7 +409,7 @@ func (v *View) layoutViewport(gtx layout.Context, n *Node) layout.Dimensions {
 						PxPerDp:   pxPerDp,
 						Buttons:   vp.pressButtons,
 						Button:    ButtonPrimary,
-						Modifiers: mods,
+						Modifiers: clickMods,
 					})
 				}
 			}
@@ -406,6 +417,7 @@ func (v *View) layoutViewport(gtx layout.Context, n *Node) layout.Dimensions {
 		if pe.Kind == pointer.Release {
 			vp.dragging = false
 			vp.pressButtons = 0
+			vp.pressMods = 0
 		}
 	}
 
