@@ -2,11 +2,24 @@
   "version": "1",
   "entries": [
     {
+      "fingerprint": "2de250795ea7df86",
+      "rule_id": "SYUBIL035",
+      "file": "anim/timeline.go",
+      "function": "(Timeline).Reset",
+      "message": "incomplete Reset() on Timeline: resets 4/7 mutable fields but misses Duration, Delay, Curve"
+    },
+    {
       "fingerprint": "69446fc8edc08cc7",
       "rule_id": "SYUBIL005",
       "file": "app/app.go",
       "function": "NewContext",
       "message": "unguarded field access ops.Reset on pointer parameter"
+    },
+    {
+      "fingerprint": "4f366a4356b9caa5",
+      "rule_id": "SYUBIL037",
+      "file": "app/egl_x11.go",
+      "message": "field x11Context.win is written (1 times) but never read"
     },
     {
       "fingerprint": "1e4018e0b485f7f0",
@@ -84,6 +97,12 @@
       "file": "app/livehud.go",
       "function": "(liveHUDController).setRate",
       "message": "error return value of Lock() is ignored"
+    },
+    {
+      "fingerprint": "4afcf6c8f01f423a",
+      "rule_id": "SYUBIL037",
+      "file": "app/os.go",
+      "message": "field windowAndConfig.window is read (3 times) but never written (always zero value)"
     },
     {
       "fingerprint": "f73eaa4ebe83f32a",
@@ -534,13 +553,6 @@
       "message": "unsynchronized write of struct field repeatState.now without holding mutex (protected under lock in other methods)"
     },
     {
-      "fingerprint": "2cd5558f45885ed5",
-      "rule_id": "SYUBIL030",
-      "file": "app/os_wayland.go",
-      "function": "(wlDisplay).writeClipboard",
-      "message": "C.CString result passed directly to C.wl_data_source_offer without being stored or freed"
-    },
-    {
       "fingerprint": "46dad2a3bb15a7ac",
       "rule_id": "SYUBIL031",
       "file": "app/os_wayland.go",
@@ -588,6 +600,68 @@
       "file": "app/os_wayland.go",
       "function": "(window).ReadClipboard$func",
       "message": "error return value of Close() is ignored"
+    },
+    {
+      "fingerprint": "151183c9963d7ebc",
+      "rule_id": "SYUBIL037",
+      "file": "app/os_wayland.go",
+      "message": "field wlSeat.imState is read (34 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "7dd704c80bbec91c",
+      "rule_id": "SYUBIL037",
+      "file": "app/os_wayland.go",
+      "message": "field wlDisplay.notify is read (11 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "7e3578093d5dc2a0",
+      "rule_id": "SYUBIL037",
+      "file": "app/os_wayland.go",
+      "message": "field wlDisplay.poller is read (2 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "83030a4eca652d13",
+      "rule_id": "SYUBIL037",
+      "file": "app/os_wayland.go",
+      "message": "field window.motion is read (4 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "902da92b8f4bce94",
+      "rule_id": "SYUBIL037",
+      "file": "app/os_wayland.go",
+      "message": "field window.fling is read (18 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "9611ae775ca81d5c",
+      "rule_id": "SYUBIL037",
+      "file": "app/os_wayland.go",
+      "message": "field wlDisplay.repeat is read (11 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "d9b2b2915fe69feb",
+      "rule_id": "SYUBIL037",
+      "file": "app/os_wayland.go",
+      "message": "field window.scroll is read (21 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "df1d8df164e2a922",
+      "rule_id": "SYUBIL037",
+      "file": "app/os_wayland.go",
+      "message": "field window.config is read (52 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "e7a5120c8e87fb9a",
+      "rule_id": "SYUBIL037",
+      "file": "app/os_wayland.go",
+      "function": "window.Configure",
+      "message": "non-exhaustive switch on enum WindowMode: missing Windowed (no default case)"
+    },
+    {
+      "fingerprint": "4717a1074c04cf4f",
+      "rule_id": "SYUBIL010",
+      "file": "app/os_wayland_scale.go",
+      "function": "gio_onFractionalScalePreferred",
+      "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
     },
     {
       "fingerprint": "b8470876c8bb141a",
@@ -639,6 +713,37 @@
       "message": "composite literal of external type C.XClassHint uses unkeyed fields"
     },
     {
+      "fingerprint": "2431632da0cb6096",
+      "rule_id": "SYUBIL037",
+      "file": "app/os_x11.go",
+      "message": "field x11Window.buf is read (2 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "4c7a01ce10738f06",
+      "rule_id": "SYUBIL037",
+      "file": "app/os_x11.go",
+      "message": "field x11EventHandler.text is written (1 times) but never read"
+    },
+    {
+      "fingerprint": "8308fe0b3c2ddb04",
+      "rule_id": "SYUBIL037",
+      "file": "app/os_x11.go",
+      "message": "field x11Window.notify is read (11 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "99db35f59a70f258",
+      "rule_id": "SYUBIL037",
+      "file": "app/os_x11.go",
+      "function": "x11Window.Configure",
+      "message": "non-exhaustive switch on enum WindowMode: missing Windowed (no default case)"
+    },
+    {
+      "fingerprint": "d8f52c849e590059",
+      "rule_id": "SYUBIL037",
+      "file": "app/os_x11.go",
+      "message": "field x11Window.atoms is read (48 times) but never written (always zero value)"
+    },
+    {
       "fingerprint": "5ae6e76d2f93521b",
       "rule_id": "SYUBIL031",
       "file": "app/present.go",
@@ -665,6 +770,12 @@
       "file": "app/vulkan.go",
       "function": "(vkContext).refresh",
       "message": "if-init short declaration shadows outer err variable that is later referenced or returned"
+    },
+    {
+      "fingerprint": "34693ac12f760c86",
+      "rule_id": "SYUBIL037",
+      "file": "app/vulkan.go",
+      "message": "field vkContext.inst is written (1 times) but never read"
     },
     {
       "fingerprint": "8f206ed3239fbf9b",
@@ -814,6 +925,76 @@
       "message": "error return value of fmt.Fprintf() is ignored"
     },
     {
+      "fingerprint": "a1866ea03d5e31b4",
+      "rule_id": "SYUBIL011",
+      "file": "cmd/stk-snap/main.go",
+      "function": "run",
+      "message": "fmt.Sprintf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "189124e9be3e022d",
+      "rule_id": "SYUBIL021",
+      "file": "cmd/stk-snap/main.go",
+      "function": "run",
+      "message": "fmt.Sprintf(\"%s_%s.png\", ...) inside loop allocates via reflection on every iteration"
+    },
+    {
+      "fingerprint": "58fa43137dc05a3c",
+      "rule_id": "SYUBIL021",
+      "file": "cmd/stk-snap/main.go",
+      "function": "run",
+      "message": "fmt.Sprintf(\"_%dx\", ...) inside loop allocates via reflection on every iteration"
+    },
+    {
+      "fingerprint": "ae2f338cd2d521a5",
+      "rule_id": "SYUBIL021",
+      "file": "cmd/stk-snap/main.go",
+      "function": "run",
+      "message": "fmt.Sprintf(\"transitions_%s.mp4\", ...) inside loop allocates via reflection on every iteration"
+    },
+    {
+      "fingerprint": "e5d4b05ca59efddb",
+      "rule_id": "SYUBIL022",
+      "file": "cmd/stk-snap/main.go",
+      "function": "writePNG",
+      "message": "fmt.Errorf formats error argument with %v instead of %w, breaking errors.Is/errors.As"
+    },
+    {
+      "fingerprint": "b5a65af94db731f5",
+      "rule_id": "SYUBIL034",
+      "file": "cmd/stk-snap/main.go",
+      "function": "run",
+      "message": "if-init short declaration shadows outer err variable that is later referenced or returned"
+    },
+    {
+      "fingerprint": "29ad29e531684e77",
+      "rule_id": "SYUBIL011",
+      "file": "cmd/stk-snap/renderer_linux.go",
+      "function": "NewRenderer",
+      "message": "fmt.Errorf() allocates a formatted string and boxes arguments on every iteration"
+    },
+    {
+      "fingerprint": "ff57b6ace56a6f15",
+      "rule_id": "SYUBIL022",
+      "file": "cmd/stk-snap/renderer_linux.go",
+      "function": "NewRenderer",
+      "message": "fmt.Errorf formats error argument with %s instead of %w, breaking errors.Is/errors.As"
+    },
+    {
+      "fingerprint": "951cdfe41b875474",
+      "rule_id": "SYUBIL035",
+      "file": "cmd/stk-snap/renderer_linux.go",
+      "function": "(eglRenderer).Release",
+      "message": "unguarded close(r.quitCh) in Release() panics if called more than once"
+    },
+    {
+      "fingerprint": "66ae2d84a2ee518f",
+      "rule_id": "SYUBIL034",
+      "file": "cmd/stk-snap/video.go",
+      "function": "RenderTransitionVideo",
+      "message": "if-init short declaration shadows outer err variable that is later referenced or returned"
+    },
+    {
       "fingerprint": "91a6091ab72f33d2",
       "rule_id": "SYUBIL009",
       "file": "f32/affine.go",
@@ -854,6 +1035,32 @@
       "file": "gesture/gesture.go",
       "function": "(Scroll).Update",
       "message": "error return value of Start() is ignored"
+    },
+    {
+      "fingerprint": "32e1223bba6d47d0",
+      "rule_id": "SYUBIL038",
+      "file": "gesture/gesture.go",
+      "function": "Scroll.Update",
+      "message": "use after release: s.estimator accessed after s.Stop()"
+    },
+    {
+      "fingerprint": "359e0050407f2f6b",
+      "rule_id": "SYUBIL038",
+      "file": "gesture/gesture.go",
+      "function": "Scroll.Update",
+      "message": "use after release: s.val() called after s.Stop()"
+    },
+    {
+      "fingerprint": "4f42b7afe63a2a55",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/caches.go",
+      "message": "field textureCacheKey.external is written (1 times) but never read"
+    },
+    {
+      "fingerprint": "f5f2ed3ddd4f7118",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/caches.go",
+      "message": "field textureCacheKey.filter is written (1 times) but never read"
     },
     {
       "fingerprint": "9dfcdbf8f9234ed8",
@@ -1129,6 +1336,98 @@
       "message": "short variable declaration := shadows outer err variable"
     },
     {
+      "fingerprint": "23ca0789e01b94c0",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/gpu.go",
+      "message": "field blitUniforms.uvTransformR2 is written (4 times) but never read"
+    },
+    {
+      "fingerprint": "2403972cdd8ccaad",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/gpu.go",
+      "message": "field blitUniforms.fbo is written (2 times) but never read"
+    },
+    {
+      "fingerprint": "28fe97a38848c047",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/gpu.go",
+      "message": "field renderer.intersections is read (8 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "335a4da8c1cb868b",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/gpu.go",
+      "message": "field opKey.sy is written (1 times) but never read"
+    },
+    {
+      "fingerprint": "380696e1fc8b5655",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/gpu.go",
+      "function": "renderer.uploadImages",
+      "message": "non-exhaustive switch on enum materialType: missing materialColor, materialLinearGradient (no default case)"
+    },
+    {
+      "fingerprint": "38497d7d42c0c4d8",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/gpu.go",
+      "message": "field gpu.drawOps is read (28 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "4db4878bb1e22672",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/gpu.go",
+      "message": "field opKey.hy is written (1 times) but never read"
+    },
+    {
+      "fingerprint": "635880bdf32d4db0",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/gpu.go",
+      "message": "field blitUniforms.transform is written (2 times) but never read"
+    },
+    {
+      "fingerprint": "6881194fad6fe579",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/gpu.go",
+      "message": "field opKey.hx is written (1 times) but never read"
+    },
+    {
+      "fingerprint": "88770bc2b014cd85",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/gpu.go",
+      "message": "field texture.src is written (3 times) but never read"
+    },
+    {
+      "fingerprint": "d22379d26a8b47a0",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/gpu.go",
+      "message": "field renderer.packer is read (6 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "d84f21ef6d8b6bb4",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/gpu.go",
+      "function": "blitter.blit",
+      "message": "non-exhaustive switch on enum materialType: missing materialLiquidGlass (no default case)"
+    },
+    {
+      "fingerprint": "e4bcfe45fb738fed",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/gpu.go",
+      "message": "field blitUniforms.uvTransformR1 is written (4 times) but never read"
+    },
+    {
+      "fingerprint": "e8855c23fcc8dca0",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/gpu.go",
+      "message": "field renderer.layerFBOs is read (6 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "ee133416bca98088",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/gpu.go",
+      "message": "field opKey.sx is written (1 times) but never read"
+    },
+    {
       "fingerprint": "1b95a8a726185b6f",
       "rule_id": "SYUBIL031",
       "file": "gpu/headless/headless.go",
@@ -1204,6 +1503,48 @@
       "file": "gpu/internal/opengl/liquidglass.go",
       "function": "(*lgRenderTarget).release",
       "message": "unguarded field access b.glstate on pointer parameter"
+    },
+    {
+      "fingerprint": "319fa729cb18d05c",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/internal/opengl/liquidglass.go",
+      "message": "field liquidGlassState.blurB is read (4 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "513198a98f2d71e1",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/internal/opengl/liquidglass.go",
+      "message": "field liquidGlassState.kawaseLocs is read (21 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "696dc647e40c7ba7",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/internal/opengl/liquidglass.go",
+      "message": "field liquidGlassState.rimLocs is read (31 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "755d2b60abbdf559",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/internal/opengl/liquidglass.go",
+      "message": "field liquidGlassState.interiorLocs is read (10 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "77e3e9863b113c40",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/internal/opengl/liquidglass.go",
+      "message": "field liquidGlassState.preTint is read (1 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "8429416a53743575",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/internal/opengl/liquidglass.go",
+      "message": "field liquidGlassState.blurA is read (9 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "b1d229bdf5919c82",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/internal/opengl/liquidglass.go",
+      "message": "field liquidGlassState.capture is read (4 times) but never written (always zero value)"
     },
     {
       "fingerprint": "0e33feab5253b3fe",
@@ -1528,6 +1869,55 @@
       "message": "if srgbErr == nil branch has no else clause and srgbErr is never handled afterwards"
     },
     {
+      "fingerprint": "1faa159352cfb2a1",
+      "rule_id": "SYUBIL036",
+      "file": "gpu/internal/opengl/opengl.go",
+      "function": "Backend.Release",
+      "message": "deviant guard: argument to *.release is guarded (nil/len check) in 4/5 (80%) call sites, but b is passed unguarded here"
+    },
+    {
+      "fingerprint": "0a9ecc60dca48b19",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/internal/opengl/opengl.go",
+      "message": "field glState.storeBufs is read (7 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "6b6261096731869b",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/internal/opengl/opengl.go",
+      "message": "field glState.texUnits is read (13 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "91b52daca1320f47",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/internal/opengl/opengl.go",
+      "message": "field program.vertUniforms is read (2 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "9da912dd740f8928",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/internal/opengl/opengl.go",
+      "message": "field glState.blend is read (25 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "bb88f1644b2578aa",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/internal/opengl/opengl.go",
+      "message": "field program.fragUniforms is read (2 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "cdf27bffbd31f075",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/internal/opengl/opengl.go",
+      "message": "field glState.uniBufs is read (7 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "ef8c6cd7ce78ae94",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/internal/opengl/opengl.go",
+      "message": "field glState.vertAttribs is read (6 times) but never written (always zero value)"
+    },
+    {
       "fingerprint": "5a0d0f98eca30a93",
       "rule_id": "SYUBIL005",
       "file": "gpu/internal/opengl/srgb.go",
@@ -1696,11 +2086,69 @@
       "message": "fmt.Errorf formats error argument with %v instead of %w, breaking errors.Is/errors.As"
     },
     {
+      "fingerprint": "155d8da83756d3d9",
+      "rule_id": "SYUBIL036",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "Backend.NewFragmentShader",
+      "message": "deviant guard: argument to mapErr is guarded (nil/len check) in 14/17 (82%) call sites, but err is passed unguarded here"
+    },
+    {
+      "fingerprint": "3e3a895d263f7634",
+      "rule_id": "SYUBIL036",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "Backend.NewBuffer",
+      "message": "deviant guard: argument to mapErr is guarded (nil/len check) in 14/17 (82%) call sites, but err is passed unguarded here"
+    },
+    {
+      "fingerprint": "afc74ef853f8a573",
+      "rule_id": "SYUBIL036",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "function": "Backend.NewVertexShader",
+      "message": "deviant guard: argument to mapErr is guarded (nil/len check) in 14/17 (82%) call sites, but err is passed unguarded here"
+    },
+    {
+      "fingerprint": "0eb2b1dd233c002d",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "message": "field passKey.finalLayout is written (1 times) but never read"
+    },
+    {
+      "fingerprint": "15a7f5703d024018",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "message": "field passKey.initLayout is written (1 times) but never read"
+    },
+    {
+      "fingerprint": "7bbeeee97852877c",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "message": "field passKey.loadAct is written (1 times) but never read"
+    },
+    {
+      "fingerprint": "f5f6afee304166df",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/internal/vulkan/vulkan.go",
+      "message": "field passKey.fmt is written (1 times) but never read"
+    },
+    {
       "fingerprint": "7ace4156d494ae4b",
       "rule_id": "SYUBIL005",
       "file": "gpu/liquidglass.go",
       "function": "RenderLiquidGlassFallback",
       "message": "unguarded field access engine.Render on pointer parameter"
+    },
+    {
+      "fingerprint": "4e4ee6bcc61d2375",
+      "rule_id": "SYUBIL036",
+      "file": "gpu/pack.go",
+      "function": "packer.tryAdd",
+      "message": "deviant paired call: Dx() is followed by Dy() in 11/12 (92%) functions, but Dy() is missing here"
+    },
+    {
+      "fingerprint": "be1a60a680412738",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/pack.go",
+      "message": "field packer.pos is written (1 times) but never read"
     },
     {
       "fingerprint": "885e3b76626f1c21",
@@ -1736,6 +2184,80 @@
       "file": "gpu/path.go",
       "function": "newStenciler",
       "message": "slice allocation size multiplies unguarded variables (risk of integer overflow or OOM)"
+    },
+    {
+      "fingerprint": "172ca9d3d4fcdbab",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/path.go",
+      "message": "field stenciler.intersections is read (5 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "471246f33925702f",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/path.go",
+      "message": "field stenciler.ipipeline is read (8 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "560d9f3767bea41e",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/path.go",
+      "message": "field coverUniforms.uvCoverTransform is written (1 times) but never read"
+    },
+    {
+      "fingerprint": "6ce631a95bdf43e2",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/path.go",
+      "message": "field coverUniforms.fbo is written (2 times) but never read"
+    },
+    {
+      "fingerprint": "8a3537777da526fb",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/path.go",
+      "function": "coverer.cover",
+      "message": "non-exhaustive switch on enum materialType: missing materialLiquidGlass (no default case)"
+    },
+    {
+      "fingerprint": "a24442b1344ac47d",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/path.go",
+      "message": "field coverUniforms.uvTransformR2 is written (2 times) but never read"
+    },
+    {
+      "fingerprint": "a53024c012b18b23",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/path.go",
+      "message": "field coverUniforms.uvTransformR1 is written (2 times) but never read"
+    },
+    {
+      "fingerprint": "c72be28350a695f2",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/path.go",
+      "message": "field pather.ctx is written (1 times) but never read"
+    },
+    {
+      "fingerprint": "d245973a70d9fc23",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/path.go",
+      "message": "field stenciler.fbos is read (11 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "f40b0b335c4bbbd5",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/path.go",
+      "message": "field coverUniforms.transform is written (2 times) but never read"
+    },
+    {
+      "fingerprint": "403b32bc3428560f",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/timer.go",
+      "function": "timers.ready",
+      "message": "non-exhaustive switch on enum timerState: missing timerWaiting (no default case)"
+    },
+    {
+      "fingerprint": "c8c789aebbdd9cd6",
+      "rule_id": "SYUBIL037",
+      "file": "gpu/timer.go",
+      "message": "field timer.backend is written (1 times) but never read"
     },
     {
       "fingerprint": "da2db5c8ea7a79e0",
@@ -2137,6 +2659,31 @@
       "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
     },
     {
+      "fingerprint": "34be4ae55bde79c5",
+      "rule_id": "SYUBIL037",
+      "file": "internal/ops/reader.go",
+      "message": "field macroOp.end is read (3 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "5536edb1027d426b",
+      "rule_id": "SYUBIL037",
+      "file": "internal/ops/reader.go",
+      "message": "field opMacroDef.endpc is read (4 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "64d57e1c9d530a0d",
+      "rule_id": "SYUBIL037",
+      "file": "internal/ops/reader.go",
+      "function": "Reader.Decode",
+      "message": "non-exhaustive switch on enum OpType: missing TypeActionInput, TypeClip, TypeColor, TypeCursor, TypeExternalImage, TypeImage, TypeInput, TypeKeyInputHint, TypeLinearGradient, TypeLiquidGlass, TypeLoad, TypePaint, TypePass, TypePath, TypePopClip, TypePopOpacity, TypePopPass, TypePopTransform, TypePushOpacity, TypeSave, TypeSemanticClass, TypeSemanticDesc, TypeSemanticEnabled, TypeSemanticLabel, TypeSemanticSelected, TypeStroke, TypeTransform (no default case)"
+    },
+    {
+      "fingerprint": "d938460d8927a320",
+      "rule_id": "SYUBIL037",
+      "file": "internal/ops/reader.go",
+      "message": "field macroOp.start is read (3 times) but never written (always zero value)"
+    },
+    {
       "fingerprint": "2f9f78da096ec254",
       "rule_id": "SYUBIL001",
       "file": "internal/stroke/stroke.go",
@@ -2256,6 +2803,13 @@
       "message": "slice \"o\" is appended inside a loop with known bound (len(qs)) without preallocated capacity"
     },
     {
+      "fingerprint": "ab674ba1174fdf02",
+      "rule_id": "SYUBIL036",
+      "file": "internal/stroke/stroke.go",
+      "function": "StrokeQuads.offset",
+      "message": "swapped arguments in call to strokePathRoundJoin: passed (n1, n0) for parameters (n0, n1)"
+    },
+    {
       "fingerprint": "044935ffa76c4174",
       "rule_id": "SYUBIL004",
       "file": "internal/vk/vulkan.go",
@@ -2338,6 +2892,20 @@
       "file": "internal/vk/vulkan.go",
       "function": "CreateSwapchainWithPresentMode",
       "message": "if-init short declaration shadows outer err variable that is later referenced or returned"
+    },
+    {
+      "fingerprint": "3e480e415c9585d5",
+      "rule_id": "SYUBIL036",
+      "file": "internal/vk/vulkan.go",
+      "function": "mallocCStringArr",
+      "message": "deviant paired call: CString() is followed by free() in 4/5 (80%) functions, but free() is missing here"
+    },
+    {
+      "fingerprint": "1e28c6ca0a6a2453",
+      "rule_id": "SYUBIL037",
+      "file": "internal/vk/vulkan.go",
+      "function": "choosePresentMode",
+      "message": "non-exhaustive switch on enum PresentMode: missing PresentModeDefault (no default case)"
     },
     {
       "fingerprint": "74653845b6df2b0b",
@@ -2459,6 +3027,20 @@
       "message": "unguarded field access k.dirOrder on pointer parameter"
     },
     {
+      "fingerprint": "6ee599525c8954bb",
+      "rule_id": "SYUBIL035",
+      "file": "io/input/key.go",
+      "function": "(keyQueue).Reset",
+      "message": "incomplete Reset() on keyQueue: resets 2/3 mutable fields but misses hint"
+    },
+    {
+      "fingerprint": "6fe3e379f4385878",
+      "rule_id": "SYUBIL035",
+      "file": "io/input/key.go",
+      "function": "(keyHandler).Reset",
+      "message": "incomplete Reset() on keyHandler: resets 3/6 mutable fields but misses reset, dirOrder, trans"
+    },
+    {
       "fingerprint": "d4de5ad844b88841",
       "rule_id": "SYUBIL001",
       "file": "io/input/pointer.go",
@@ -2520,6 +3102,18 @@
       "file": "io/input/pointer.go",
       "function": "firstMimeMatch",
       "message": "slices.Contains inside loop causes accidental O(N*M) / O(N^2) linear scans"
+    },
+    {
+      "fingerprint": "663ca2b0463fb076",
+      "rule_id": "SYUBIL037",
+      "file": "io/input/pointer.go",
+      "message": "field areaNode.semantic is read (26 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "e2bc7d50b7e85101",
+      "rule_id": "SYUBIL037",
+      "file": "io/input/pointer.go",
+      "message": "field pointerQueue.semantic is read (39 times) but never written (always zero value)"
     },
     {
       "fingerprint": "2479f0cd657fc073",
@@ -2606,11 +3200,30 @@
       "message": "unguarded field access o.Internal on pointer parameter"
     },
     {
+      "fingerprint": "573386363e3641e6",
+      "rule_id": "SYUBIL037",
+      "file": "io/shortcut/shortcut.go",
+      "message": "field lookupKey.scope is written (3 times) but never read"
+    },
+    {
+      "fingerprint": "f5d0b17b4cf9b79a",
+      "rule_id": "SYUBIL037",
+      "file": "io/shortcut/shortcut.go",
+      "message": "field lookupKey.chord is written (3 times) but never read"
+    },
+    {
       "fingerprint": "75c899b30819de89",
       "rule_id": "SYUBIL005",
       "file": "io/system/decoration.go",
       "function": "(ActionInputOp).Add",
       "message": "unguarded field access o.Internal on pointer parameter"
+    },
+    {
+      "fingerprint": "65be9355279ca06c",
+      "rule_id": "SYUBIL037",
+      "file": "io/system/decoration.go",
+      "function": "Action.string",
+      "message": "non-exhaustive switch on enum Action: missing ActionCenter, ActionFullscreen, ActionRaise (no default case)"
     },
     {
       "fingerprint": "ecba6fe4ee63c702",
@@ -2634,6 +3247,48 @@
       "message": "always-true guard: condition is mathematically always true (tautology) under current bounds/path constraints"
     },
     {
+      "fingerprint": "3f283cb1e518e07b",
+      "rule_id": "SYUBIL037",
+      "file": "layout/flex.go",
+      "function": "Flex.layoutWithScratch",
+      "message": "non-exhaustive switch on enum Alignment: missing Start (no default case)"
+    },
+    {
+      "fingerprint": "78985f34bba0cf9f",
+      "rule_id": "SYUBIL037",
+      "file": "layout/flex.go",
+      "function": "Flex.layoutWithScratch",
+      "message": "non-exhaustive switch on enum Spacing: missing SpaceBetween, SpaceStart (no default case)"
+    },
+    {
+      "fingerprint": "b3efff188bcf2594",
+      "rule_id": "SYUBIL037",
+      "file": "layout/flex.go",
+      "function": "Flex.layoutWithScratch",
+      "message": "non-exhaustive switch on enum Spacing: missing SpaceEnd, SpaceSides, SpaceStart (no default case)"
+    },
+    {
+      "fingerprint": "c58aca29fe5ee2c9",
+      "rule_id": "SYUBIL037",
+      "file": "layout/flex.go",
+      "function": "Flex.layoutWithScratch",
+      "message": "non-exhaustive switch on enum Spacing: missing SpaceBetween, SpaceEnd (no default case)"
+    },
+    {
+      "fingerprint": "888154b90c9a75d1",
+      "rule_id": "SYUBIL037",
+      "file": "layout/layout.go",
+      "function": "Direction.Position",
+      "message": "non-exhaustive switch on enum Direction: missing N, NE, NW (no default case)"
+    },
+    {
+      "fingerprint": "adcc631948cc0fba",
+      "rule_id": "SYUBIL037",
+      "file": "layout/layout.go",
+      "function": "Direction.Position",
+      "message": "non-exhaustive switch on enum Direction: missing NW, SW, W (no default case)"
+    },
+    {
       "fingerprint": "6877baca83d6aac3",
       "rule_id": "SYUBIL001",
       "file": "layout/list.go",
@@ -2646,6 +3301,34 @@
       "file": "layout/list.go",
       "function": "(List).layout",
       "message": "reslicing children while ranging over children causes inconsistent iteration"
+    },
+    {
+      "fingerprint": "c1d0c3f82490aa88",
+      "rule_id": "SYUBIL036",
+      "file": "layout/list.go",
+      "function": "List.Layout",
+      "message": "deviant paired call: Record() is followed by Offset() in 4/5 (80%) functions, but Offset() is missing here"
+    },
+    {
+      "fingerprint": "c74f8aa166dd2dfb",
+      "rule_id": "SYUBIL037",
+      "file": "layout/list.go",
+      "function": "List.emitChild",
+      "message": "non-exhaustive switch on enum Alignment: missing Baseline, Start (no default case)"
+    },
+    {
+      "fingerprint": "beee1d7300ac99dd",
+      "rule_id": "SYUBIL037",
+      "file": "layout/stack.go",
+      "function": "Stack.Layout",
+      "message": "non-exhaustive switch on enum Direction: missing NW, SW, W (no default case)"
+    },
+    {
+      "fingerprint": "e093e88c69d9dfe8",
+      "rule_id": "SYUBIL037",
+      "file": "layout/stack.go",
+      "function": "Stack.Layout",
+      "message": "non-exhaustive switch on enum Direction: missing N, NE, NW (no default case)"
     },
     {
       "fingerprint": "293c6cc7bab589f0",
@@ -2774,6 +3457,12 @@
       "message": "unsafe.Slice called with unguarded length expression (risk of len < 0 or len > MaxInt/sizeof(T) overflow)"
     },
     {
+      "fingerprint": "3f8a8bcdceb36144",
+      "rule_id": "SYUBIL037",
+      "file": "liquidglass/blur.go",
+      "message": "field blurRowCfg.dh is written (6 times) but never read"
+    },
+    {
       "fingerprint": "3d90f7804b57e3e4",
       "rule_id": "SYUBIL001",
       "file": "liquidglass/engine.go",
@@ -2849,6 +3538,24 @@
       "file": "liquidglass/engine.go",
       "function": "(*Engine).Render",
       "message": "unguarded field access dst.Pix on pointer parameter"
+    },
+    {
+      "fingerprint": "092fb246bd1bd145",
+      "rule_id": "SYUBIL037",
+      "file": "liquidglass/engine.go",
+      "message": "field planKey.w is written (1 times) but never read"
+    },
+    {
+      "fingerprint": "0fec2695d129f6a6",
+      "rule_id": "SYUBIL037",
+      "file": "liquidglass/engine.go",
+      "message": "field planKey.params is written (1 times) but never read"
+    },
+    {
+      "fingerprint": "40da020de7296097",
+      "rule_id": "SYUBIL037",
+      "file": "liquidglass/engine.go",
+      "message": "field planKey.h is written (1 times) but never read"
     },
     {
       "fingerprint": "1589002c665fb90b",
@@ -2961,6 +3668,13 @@
       "file": "op/clip/clip.go",
       "function": "(Path).Begin",
       "message": "unchecked type assertion `v.(T)` panics if dynamic type does not match"
+    },
+    {
+      "fingerprint": "4401db11602404f6",
+      "rule_id": "SYUBIL038",
+      "file": "op/clip/clip.go",
+      "function": "Op.add",
+      "message": "double release: rect.End() called after rect.Close() already closed the resource"
     },
     {
       "fingerprint": "50d22dd310e3ca6e",
@@ -3089,18 +3803,66 @@
       "message": "mutating r.bindings with key other than range key \"i\" during range iteration is non-deterministic for maps"
     },
     {
+      "fingerprint": "254902a2e3719202",
+      "rule_id": "SYUBIL037",
+      "file": "shortcut/shortcut.go",
+      "message": "field twoLookupKey.mods1 is written (4 times) but never read"
+    },
+    {
+      "fingerprint": "273e0c01b5e21a47",
+      "rule_id": "SYUBIL037",
+      "file": "shortcut/shortcut.go",
+      "message": "field twoLookupKey.mods2 is written (4 times) but never read"
+    },
+    {
+      "fingerprint": "50f1aa24b7da84b1",
+      "rule_id": "SYUBIL037",
+      "file": "shortcut/shortcut.go",
+      "message": "field twoLookupKey.name2 is written (4 times) but never read"
+    },
+    {
+      "fingerprint": "80f2abb387e8c5cb",
+      "rule_id": "SYUBIL037",
+      "file": "shortcut/shortcut.go",
+      "message": "field twoLookupKey.scope is written (4 times) but never read"
+    },
+    {
+      "fingerprint": "bd0a369d460ea099",
+      "rule_id": "SYUBIL037",
+      "file": "shortcut/shortcut.go",
+      "message": "field lookupKey.scope is written (8 times) but never read"
+    },
+    {
+      "fingerprint": "cd138f9233fa4918",
+      "rule_id": "SYUBIL037",
+      "file": "shortcut/shortcut.go",
+      "message": "field lookupKey.mods is written (8 times) but never read"
+    },
+    {
+      "fingerprint": "e8cdfb6fae6ee18e",
+      "rule_id": "SYUBIL037",
+      "file": "shortcut/shortcut.go",
+      "message": "field lookupKey.name is written (8 times) but never read"
+    },
+    {
+      "fingerprint": "fccd2b0a562118d1",
+      "rule_id": "SYUBIL037",
+      "file": "shortcut/shortcut.go",
+      "message": "field twoLookupKey.name1 is written (4 times) but never read"
+    },
+    {
+      "fingerprint": "a0aa3df1c0ef4f73",
+      "rule_id": "SYUBIL038",
+      "file": "stk/app.go",
+      "function": "Run",
+      "message": "resource leak on early return: a (from NewApp()) is not released via Close() before returning"
+    },
+    {
       "fingerprint": "cd907bd960c321ee",
       "rule_id": "SYUBIL001",
       "file": "stk/layout.go",
       "function": "(*View).layoutHStack",
       "message": "unguarded division/modulo by denominator"
-    },
-    {
-      "fingerprint": "0e2cd06eb6d4815d",
-      "rule_id": "SYUBIL005",
-      "file": "stk/layout.go",
-      "function": "(*View).layoutBadge",
-      "message": "unguarded field access th.Palette on pointer parameter"
     },
     {
       "fingerprint": "5cb6bd33a5f8f15d",
@@ -3187,11 +3949,46 @@
       "message": "unguarded field access n.Pad on pointer parameter"
     },
     {
-      "fingerprint": "ed74a1d29fff56f6",
-      "rule_id": "SYUBIL005",
+      "fingerprint": "a6aee335d9162ee4",
+      "rule_id": "SYUBIL036",
       "file": "stk/layout.go",
-      "function": "(*View).layoutBadge",
-      "message": "unguarded field access n.Spans on pointer parameter"
+      "function": "View.layoutGlass",
+      "message": "deviant guard: argument to isDarkTheme is guarded (nil/len check) in 5/6 (83%) call sites, but th is passed unguarded here"
+    },
+    {
+      "fingerprint": "6846f4ad6ce936d8",
+      "rule_id": "SYUBIL037",
+      "file": "stk/layout.go",
+      "function": "View.layoutText",
+      "message": "non-exhaustive switch on enum TagKind: missing TagAccordion, TagBadge, TagButton, TagCard, TagCommandPalette, TagDataGrid, TagDivider, TagGlass, TagHStack, TagIcon, TagIconBtn, TagInclude, TagInput, TagMarquee, TagMenu, TagModal, TagOverlay, TagPanel, TagPopover, TagRoot, TagScroll, TagSegmented, TagSlider, TagSlot, TagSpacer, TagSplitter, TagSwatch, TagTabs, TagText, TagToast, TagToggle, TagVStack, TagViewport, TagZStack (no default case)"
+    },
+    {
+      "fingerprint": "9338dac6ee40645a",
+      "rule_id": "SYUBIL037",
+      "file": "stk/layout.go",
+      "function": "View.layoutText",
+      "message": "non-exhaustive switch on enum SpanStyle: missing SpanCode, SpanPlain (no default case)"
+    },
+    {
+      "fingerprint": "9568f8343512b031",
+      "rule_id": "SYUBIL037",
+      "file": "stk/layout.go",
+      "function": "View.layoutText",
+      "message": "non-exhaustive switch on enum SpanStyle: missing SpanPlain (no default case)"
+    },
+    {
+      "fingerprint": "16b919291a4d762d",
+      "rule_id": "SYUBIL040",
+      "file": "stk/layout_v2.go",
+      "function": "View.layoutIconBtn",
+      "message": "pointer \"click\" is checked against nil here after already being dereferenced on line 478"
+    },
+    {
+      "fingerprint": "f9c04025c06bc914",
+      "rule_id": "SYUBIL040",
+      "file": "stk/layout_v2.go",
+      "function": "View.layoutAccordion",
+      "message": "pointer \"click\" is checked against nil here after already being dereferenced on line 571"
     },
     {
       "fingerprint": "005cd6301227b26e",
@@ -3278,6 +4075,13 @@
       "message": "error return value of strconv.Atoi() is explicitly discarded with _"
     },
     {
+      "fingerprint": "b6fb0d4272eea515",
+      "rule_id": "SYUBIL036",
+      "file": "stk/state.go",
+      "function": "State.Float",
+      "message": "deviant return check: strconv.ParseFloat is checked in 20/21 (95%) call sites, but its result is ignored here"
+    },
+    {
       "fingerprint": "6f13a1d1eaea7e74",
       "rule_id": "SYUBIL011",
       "file": "stk/view.go",
@@ -3290,6 +4094,13 @@
       "file": "stk/view.go",
       "function": "(View).allocateWidgetPool",
       "message": "always-true guard: condition is mathematically always true (tautology) under current bounds/path constraints"
+    },
+    {
+      "fingerprint": "d3dae1596bbd5bf3",
+      "rule_id": "SYUBIL037",
+      "file": "stk/view.go",
+      "function": "View.allocateWidgetPool",
+      "message": "non-exhaustive switch on enum TagKind: missing TagBadge, TagCard, TagDivider, TagH1, TagH2, TagH3, TagHStack, TagIcon, TagInclude, TagMarquee, TagOverlay, TagPanel, TagRoot, TagSlot, TagSpacer, TagText, TagToast, TagVStack, TagZStack (no default case)"
     },
     {
       "fingerprint": "0229b9d5b050b59d",
@@ -3311,6 +4122,32 @@
       "file": "stk/viewport.go",
       "function": "(View).presentViewportFrame",
       "message": "if err == nil branch has no else clause and err is never handled afterwards"
+    },
+    {
+      "fingerprint": "64ea995a84bc5a32",
+      "rule_id": "SYUBIL037",
+      "file": "stk/viewport.go",
+      "message": "field viewportState.keyFilter is read (2 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "c55d6745118cd67a",
+      "rule_id": "SYUBIL037",
+      "file": "stk/viewport.go",
+      "message": "field viewportState.ptrFilter is read (2 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "31de464bbbb6204d",
+      "rule_id": "SYUBIL040",
+      "file": "stk/viewport.go",
+      "function": "View.publishExternalBackdrop",
+      "message": "pointer \"rt\" is checked against nil here after already being dereferenced on line 511"
+    },
+    {
+      "fingerprint": "7cb71d7bd4f6bfd9",
+      "rule_id": "SYUBIL040",
+      "file": "stk/viewport.go",
+      "function": "View.publishRGBABackdrop",
+      "message": "pointer \"rt\" is checked against nil here after already being dereferenced on line 525"
     },
     {
       "fingerprint": "1e0a5bc88ac4561d",
@@ -3425,6 +4262,12 @@
       "message": "error return value of emitProcessed() is ignored"
     },
     {
+      "fingerprint": "47e2469c42fea377",
+      "rule_id": "SYUBIL037",
+      "file": "text/family_parser.go",
+      "message": "field parser.lexer is read (1 times) but never written (always zero value)"
+    },
+    {
       "fingerprint": "abc482a10a179817",
       "rule_id": "SYUBIL005",
       "file": "text/fastascii.go",
@@ -3446,11 +4289,83 @@
       "message": "unguarded field access t.populated on pointer parameter"
     },
     {
+      "fingerprint": "26c074a69c28d839",
+      "rule_id": "SYUBIL037",
+      "file": "text/fastascii.go",
+      "message": "field fastASCIITable.eligible is read (6 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "4b42a169c9e44be7",
+      "rule_id": "SYUBIL037",
+      "file": "text/fastascii.go",
+      "message": "field fastASCIITable.glyphs is read (4 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "a3c6d73ccee8ffdc",
+      "rule_id": "SYUBIL037",
+      "file": "text/fastascii.go",
+      "message": "field fastASCIITable.populated is read (4 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "d012f1f3b587f134",
+      "rule_id": "SYUBIL037",
+      "file": "text/fastascii.go",
+      "message": "field fastASCIITable.pairBlocked is read (2 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "f3e006663483eb8f",
+      "rule_id": "SYUBIL037",
+      "file": "text/fastascii.go",
+      "message": "field fastASCIITable.charBlocked is read (5 times) but never written (always zero value)"
+    },
+    {
       "fingerprint": "b7be4c9cf365999a",
       "rule_id": "SYUBIL005",
       "file": "text/fastdigits.go",
       "function": "(*Shaper).populateFastSlot",
       "message": "unguarded field access t.populated on pointer parameter"
+    },
+    {
+      "fingerprint": "6a7793a3bb7df6cb",
+      "rule_id": "SYUBIL037",
+      "file": "text/fastdigits.go",
+      "message": "field fastTableKey.lineHeightScale is written (2 times) but never read"
+    },
+    {
+      "fingerprint": "a7fd7bd949c4c95d",
+      "rule_id": "SYUBIL037",
+      "file": "text/fastdigits.go",
+      "message": "field fastTableKey.font is written (2 times) but never read"
+    },
+    {
+      "fingerprint": "ade3ef6fa7e850a8",
+      "rule_id": "SYUBIL037",
+      "file": "text/fastdigits.go",
+      "message": "field fastTableKey.ppem is written (2 times) but never read"
+    },
+    {
+      "fingerprint": "b826f0f2bf3d1299",
+      "rule_id": "SYUBIL037",
+      "file": "text/fastdigits.go",
+      "message": "field fastDigitTable.glyphs is read (4 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "be4f67d575ffa99d",
+      "rule_id": "SYUBIL037",
+      "file": "text/fastdigits.go",
+      "message": "field fastDigitTable.populated is read (4 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "cd6b7a9c5bbaae0d",
+      "rule_id": "SYUBIL037",
+      "file": "text/fastdigits.go",
+      "message": "field fastTableKey.locale is written (2 times) but never read"
+    },
+    {
+      "fingerprint": "f675fb88fb541bfa",
+      "rule_id": "SYUBIL037",
+      "file": "text/fastdigits.go",
+      "message": "field fastDigitTable.eligible is read (6 times) but never written (always zero value)"
     },
     {
       "fingerprint": "f9b2d19056820667",
@@ -3495,11 +4410,31 @@
       "message": "unguarded field access e.next on pointer parameter"
     },
     {
+      "fingerprint": "45dd30c9a9057566",
+      "rule_id": "SYUBIL036",
+      "file": "text/lru.go",
+      "function": "glyphLRU.Get",
+      "message": "deviant paired call: Get() is followed by Put() in 4/5 (80%) functions, but Put() is missing here"
+    },
+    {
+      "fingerprint": "4ae21a3d3ceeb4a0",
+      "rule_id": "SYUBIL037",
+      "file": "text/lru.go",
+      "message": "field glyphLRU.cache is read (2 times) but never written (always zero value)"
+    },
+    {
       "fingerprint": "65d6d02379af7d86",
       "rule_id": "SYUBIL005",
       "file": "text/shaper.go",
       "function": "hotLayoutSlot",
       "message": "unguarded field access lk.str on pointer parameter"
+    },
+    {
+      "fingerprint": "7d76a421a8bb6019",
+      "rule_id": "SYUBIL037",
+      "file": "text/text.go",
+      "function": "Alignment.Align",
+      "message": "non-exhaustive switch on enum Alignment: missing Middle (no default case)"
     },
     {
       "fingerprint": "0a2f252d87c3daf5",
@@ -3607,6 +4542,13 @@
       "message": "unguarded division/modulo by spanY"
     },
     {
+      "fingerprint": "a90f22b426796019",
+      "rule_id": "SYUBIL038",
+      "file": "widget/chart/chart.go",
+      "function": "Sparkline.Layout",
+      "message": "unbalanced protocol: p.Begin() is not paired with p.Commit/End/Rollback() before exit"
+    },
+    {
       "fingerprint": "2586de18b0c250cd",
       "rule_id": "SYUBIL001",
       "file": "widget/codeview/codeview.go",
@@ -3647,6 +4589,13 @@
       "file": "widget/codeview/codeview.go",
       "function": "(*CodeView).SetText",
       "message": "unguarded slice index src[index]"
+    },
+    {
+      "fingerprint": "f80ce1121dad499b",
+      "rule_id": "SYUBIL037",
+      "file": "widget/codeview/codeview.go",
+      "function": "classifyWord",
+      "message": "non-exhaustive switch on enum Lang: missing LangDiff, LangPlain, LangSTK (no default case)"
     },
     {
       "fingerprint": "0bedc111f87f0b9d",
@@ -3710,6 +4659,13 @@
       "file": "widget/commandpalette/commandpalette.go",
       "function": "(*Palette).EmitA11y",
       "message": "unguarded slice index cmds[index]"
+    },
+    {
+      "fingerprint": "43e61d8163693b14",
+      "rule_id": "SYUBIL038",
+      "file": "widget/commandpalette/commandpalette.go",
+      "function": "Palette.EmitA11y",
+      "message": "double release: col.End() called after col.End() already closed the resource"
     },
     {
       "fingerprint": "d67f7fd965e4e559",
@@ -3824,6 +4780,26 @@
       "message": "error return value of ReadAt() is explicitly discarded with _"
     },
     {
+      "fingerprint": "cdcd7f0cab287e8b",
+      "rule_id": "SYUBIL035",
+      "file": "widget/editor.go",
+      "function": "(maskReader).Reset",
+      "message": "incomplete Reset() on maskReader: resets 2/4 mutable fields but misses maskBuf, overflow"
+    },
+    {
+      "fingerprint": "3e33859673b7a089",
+      "rule_id": "SYUBIL037",
+      "file": "widget/editor.go",
+      "message": "field maskReader.maskBuf is read (2 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "f5fdd165f36ff0e3",
+      "rule_id": "SYUBIL037",
+      "file": "widget/fit.go",
+      "function": "Fit.scale",
+      "message": "non-exhaustive switch on enum Fit: missing Unscaled (no default case)"
+    },
+    {
       "fingerprint": "dc3cf84fc6a6a39c",
       "rule_id": "SYUBIL001",
       "file": "widget/icon.go",
@@ -3836,6 +4812,12 @@
       "file": "widget/index.go",
       "function": "(*glyphIndex).Glyph",
       "message": "unguarded division/modulo by denominator"
+    },
+    {
+      "fingerprint": "1100c896efdfdf06",
+      "rule_id": "SYUBIL037",
+      "file": "widget/index.go",
+      "message": "field combinedPos.lineCol is read (24 times) but never written (always zero value)"
     },
     {
       "fingerprint": "20b92a29f8171648",
@@ -3852,11 +4834,24 @@
       "message": "unguarded field access lt.LayoutString on pointer parameter"
     },
     {
+      "fingerprint": "f749dc10be6d4aed",
+      "rule_id": "SYUBIL037",
+      "file": "widget/label.go",
+      "message": "field textIterator.padding is read (12 times) but never written (always zero value)"
+    },
+    {
       "fingerprint": "f8735fece5371334",
       "rule_id": "SYUBIL001",
       "file": "widget/list.go",
       "function": "(*Scrollbar).Update",
       "message": "unguarded division/modulo by trackHeight"
+    },
+    {
+      "fingerprint": "df30c90007ad9f1b",
+      "rule_id": "SYUBIL037",
+      "file": "widget/markdown/markdown.go",
+      "function": "Renderer.EmitA11y",
+      "message": "non-exhaustive switch on enum BlockKind: missing BlockBlockquote, BlockCodeFence, BlockParagraph (no default case)"
     },
     {
       "fingerprint": "d0e446b0c1c18fc8",
@@ -4083,6 +5078,13 @@
       "message": "unguarded field access th.Palette on pointer parameter"
     },
     {
+      "fingerprint": "d9e8a37aac86e4b0",
+      "rule_id": "SYUBIL036",
+      "file": "widget/material/switch.go",
+      "function": "SwitchStyle.Layout",
+      "message": "deviant return check: *.Layout is checked in 8/9 (89%) call sites, but its result is ignored here"
+    },
+    {
       "fingerprint": "f7854e2cf3fbaba8",
       "rule_id": "SYUBIL023",
       "file": "widget/splitter/splitter.go",
@@ -4186,6 +5188,24 @@
       "file": "widget/text.go",
       "function": "(textView).WriteTo",
       "message": "error return value of Seek() is ignored"
+    },
+    {
+      "fingerprint": "39e9a8f1ca291c39",
+      "rule_id": "SYUBIL037",
+      "file": "widget/text.go",
+      "message": "field textView.paragraphReader is read (3 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "b3de3a99713750ec",
+      "rule_id": "SYUBIL037",
+      "file": "widget/text.go",
+      "message": "field textView.index is read (14 times) but never written (always zero value)"
+    },
+    {
+      "fingerprint": "dcd82db305459fd7",
+      "rule_id": "SYUBIL037",
+      "file": "widget/text.go",
+      "message": "field textView.params is read (27 times) but never written (always zero value)"
     },
     {
       "fingerprint": "34f202bb2043e2d2",
