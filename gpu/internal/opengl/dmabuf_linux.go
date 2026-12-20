@@ -246,15 +246,21 @@ func (b *Backend) importDMABUF(desc driver.ExternalTextureDesc) (driver.Texture,
 	if isSRGB && b.srgbaTriple.internalFormat != 0 {
 		triple = b.srgbaTriple
 	}
+	// Guarantee sRGB decode when ExternalFormatSRGBA is requested: if the EGL
+	// driver lacks EGL_EXT_image_gl_colorspace or rejects EGL_GL_COLORSPACE_SRGB_KHR
+	// on this DMABUF fourcc/modifier, enable the shader srgbToLinear fallback so
+	// GL_FRAMEBUFFER_SRGB never double-gamma-encodes the texture.
+	softwareSRGB := desc.Format == driver.ExternalFormatSRGBA && !isSRGB
 	tex := &texture{
-		backend:    b,
-		obj:        b.funcs.CreateTexture(),
-		triple:     triple,
-		width:      desc.Width,
-		height:     desc.Height,
-		bindings:   driver.BufferBindingTexture,
-		eglDisplay: b.dmabuf.dpy,
-		eglImage:   unsafe.Pointer(eglImg),
+		backend:            b,
+		obj:                b.funcs.CreateTexture(),
+		triple:             triple,
+		width:              desc.Width,
+		height:             desc.Height,
+		bindings:           driver.BufferBindingTexture,
+		softwareSRGBDecode: softwareSRGB,
+		eglDisplay:         b.dmabuf.dpy,
+		eglImage:           unsafe.Pointer(eglImg),
 	}
 	b.BindTexture(0, tex)
 	minFilter := gl.LINEAR

@@ -75,11 +75,17 @@ void main() {
     vec2 halfSize = size * 0.5;
     float minDim = min(size.x, size.y);
     float radius = clamp(uBackdropAndShape.z, 0.0, minDim * 0.5);
-    float maxBevel = max(1.0, 0.24 * minDim);
+    float maxBevel = max(1.0, 0.34 * minDim);
     float bevelW = clamp(min(uOptics.x, maxBevel), 1.0, maxBevel);
-    float thickness = min(uOptics.y, max(1.0, 0.55 * minDim));
+    float thickness = min(uOptics.y, max(1.0, 0.85 * minDim));
     vec2 invBackdrop = 1.0 / max(uBackdropAndShape.xy, vec2(1.0));
     vec2 basePx = uRectOriginAndSize.xy + vLocalPx;
+
+    // Subtle internal overhead studio dome reflection sheen (topGlow + bottom bounce).
+    float vY = clamp((vLocalPx.y + 0.5) / max(size.y, 1.0), 0.0, 1.0);
+    float topGlow = pow(max(1.0 - vY * 2.1, 0.0), 2.0) * 0.075;
+    float botBounce = pow(max((vY - 0.55) / 0.45, 0.0), 2.2) * 0.028;
+    vec3 domeSheen = vec3(0.86, 0.92, 1.0) * topGlow + vec3(0.78, 0.86, 0.98) * botBounce;
 
     // Pre-SDF flat-interior fast-path: skips evalSDF, discard, refraction,
     // dispersion, rim ALU, and mip derivatives for 95%+ of 1080p/4K/8K pixels.
@@ -91,7 +97,7 @@ void main() {
         float luma = dot(bg, vec3(0.2126, 0.7152, 0.0722));
         float vib = uLighting.w;
         bg = clamp(bg * vib + luma * (1.0 - vib), 0.0, 1.0);
-        vec3 col = mix(bg, uTintRGBA.rgb, uTintRGBA.a);
+        vec3 col = clamp(mix(bg, uTintRGBA.rgb, uTintRGBA.a) + domeSheen, 0.0, 1.0);
         if (uOutputLinear > 0.5) {
             col = srgbToLinear(col);
         }
@@ -155,15 +161,15 @@ void main() {
     float keyPos = max(align, 0.0);
     float bncPos = max(-align, 0.0);
     float keyCatch = keyPos * sqrt(keyPos);
-    float bounceCatch = bncPos * bncPos * 0.45;
-    float dirCatch = keyCatch + bounceCatch;
+    float bounceCatch = bncPos * bncPos;
+    float dirCatch = 0.54 * keyCatch + 0.32 * bounceCatch;
 
-    // Razor-crisp 1.0-1.3px directional specular catchlight (zero wide fuzzy halo).
+    // Razor-crisp 1.0-1.3px Apple directional specular rim (zero wide fuzzy halo).
     float rimWire = exp2(-edgeDist * edgeDist * 1.659099);
-    float fresnelSheen = grazingFresnel * (0.14 + 0.34 * keyCatch + 0.12 * bounceCatch);
+    float fresnelSheen = grazingFresnel * (0.12 + 0.54 * keyCatch + 0.32 * bounceCatch);
     float gate = smoothstep(0.03, 0.72, rawLuma);
-    float rimAmb = min(((0.10 + 0.42 * dirCatch) * rimWire + fresnelSheen * 0.22) * uLighting.y, 0.52);
-    float rimAdapt = min(((0.20 + 0.44 * dirCatch) * rimWire + fresnelSheen * 0.36) * uLighting.y, 0.48);
+    float rimAmb = min(((0.12 + 0.62 * dirCatch) * rimWire + fresnelSheen * 0.24) * uLighting.y, 0.68);
+    float rimAdapt = min(((0.18 + 0.56 * dirCatch) * rimWire + fresnelSheen * 0.36) * uLighting.y, 0.56);
     float rimTotal = rimAmb + rimAdapt * gate;
 
     float focusBell = 4.0 * domeU * (1.0 - domeU);
@@ -172,7 +178,7 @@ void main() {
     float depthDark = uLighting.z * 0.95 * wallBell * (0.72 + 0.28 * bncPos);
     float causticMod = clamp(1.0 + causticGlow - depthDark, 0.65, 1.35);
 
-    vec3 baseCol = clamp(tinted * causticMod, 0.0, 1.0);
+    vec3 baseCol = clamp(tinted * causticMod + domeSheen, 0.0, 1.0);
     float dither = (fract(52.9829189 * fract(dot(vLocalPx, vec2(0.06711056, 0.00583715)))) - 0.5) * (1.0 / 255.0);
     vec3 col = clamp(baseCol + rimTotal * mix(vec3(1.0), baseCol, 0.28) + vec3(dither), 0.0, 1.0);
     if (uOutputLinear > 0.5) {

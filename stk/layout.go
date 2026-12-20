@@ -8,6 +8,7 @@ import (
 
 	"github.com/NullPunktsystems/santokki/font"
 	"github.com/NullPunktsystems/santokki/layout"
+	"github.com/NullPunktsystems/santokki/liquidglass"
 	"github.com/NullPunktsystems/santokki/op"
 	"github.com/NullPunktsystems/santokki/op/clip"
 	"github.com/NullPunktsystems/santokki/op/paint"
@@ -28,10 +29,10 @@ func (v *View) Layout(gtx layout.Context, th *material.Theme, state State, actio
 	if th == nil {
 		return layout.Dimensions{}
 	}
-	return v.layoutNode(gtx, th, state, actions, slots, 0, "", nil)
+	return v.layoutNode(gtx, th, state, actions, slots, 0, "", nil, image.Point{})
 }
 
-func (v *View) layoutNode(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, idx int32, loopVar string, loopVal any) layout.Dimensions {
+func (v *View) layoutNode(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, idx int32, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
 	if idx < 0 || int(idx) >= len(v.nodes) {
 		return layout.Dimensions{}
 	}
@@ -42,7 +43,7 @@ func (v *View) layoutNode(gtx layout.Context, th *material.Theme, state State, a
 
 	// Handle for="item in items" repetition.
 	if n.ForVar != "" && n.ForListKey != "" && loopVar != n.ForVar {
-		return v.layoutFor(gtx, th, state, actions, slots, idx, n)
+		return v.layoutFor(gtx, th, state, actions, slots, idx, n, origin)
 	}
 
 	// Apply explicit width/height constraints if specified.
@@ -59,19 +60,29 @@ func (v *View) layoutNode(gtx layout.Context, th *material.Theme, state State, a
 
 	switch n.Kind {
 	case TagRoot:
-		return v.layoutVStack(gtx, th, state, actions, slots, n, loopVar, loopVal)
+		return v.layoutVStack(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	case TagVStack:
-		return v.layoutVStack(gtx, th, state, actions, slots, n, loopVar, loopVal)
+		return v.layoutVStack(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	case TagHStack:
-		return v.layoutHStack(gtx, th, state, actions, slots, n, loopVar, loopVal)
+		return v.layoutHStack(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	case TagZStack:
-		return v.layoutZStack(gtx, th, state, actions, slots, n, loopVar, loopVal)
+		return v.layoutZStack(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
+	case TagOverlay:
+		return v.layoutOverlay(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	case TagGlass:
-		return v.layoutGlass(gtx, th, state, actions, slots, n, loopVar, loopVal)
+		return v.layoutGlass(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	case TagCard, TagPanel:
-		return v.layoutSurface(gtx, th, state, actions, slots, n, loopVar, loopVal)
-	case TagTabs:
-		return v.layoutTabs(gtx, th, state, actions, n)
+		return v.layoutSurface(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
+	case TagTabs, TagSegmented:
+		return v.layoutSegmentedPill(gtx, th, state, actions, n)
+	case TagIcon:
+		return v.layoutIcon(gtx, th, n)
+	case TagIconBtn:
+		return v.layoutIconBtn(gtx, th, state, actions, n, loopVar, loopVal)
+	case TagAccordion:
+		return v.layoutAccordion(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
+	case TagModal:
+		return v.layoutModal(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	case TagButton:
 		return v.layoutButton(gtx, th, state, actions, n, loopVar, loopVal)
 	case TagBadge:
@@ -89,9 +100,9 @@ func (v *View) layoutNode(gtx layout.Context, th *material.Theme, state State, a
 	case TagToggle:
 		return v.layoutToggle(gtx, th, state, actions, n)
 	case TagScroll:
-		return v.layoutScroll(gtx, th, state, actions, slots, n, loopVar, loopVal)
+		return v.layoutScroll(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	case TagSplitter:
-		return v.layoutSplitter(gtx, th, state, actions, slots, n, loopVar, loopVal)
+		return v.layoutSplitter(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	case TagToast:
 		return v.layoutToast(gtx, th, state, n, loopVar, loopVal)
 	case TagCommandPalette:
@@ -112,7 +123,7 @@ func (v *View) layoutNode(gtx layout.Context, th *material.Theme, state State, a
 	}
 }
 
-func (v *View) layoutFor(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, idx int32, n *Node) layout.Dimensions {
+func (v *View) layoutFor(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, idx int32, n *Node, origin image.Point) layout.Dimensions {
 	raw, ok := v.lookup(state, "", nil, n.ForListKey)
 	if !ok || raw == nil {
 		return layout.Dimensions{}
@@ -129,8 +140,9 @@ func (v *View) layoutFor(gtx layout.Context, th *material.Theme, state State, ac
 			cgtx := gtx
 			cgtx.Constraints.Min = image.Point{}
 			cgtx.Constraints.Max.Y = max(0, gtx.Constraints.Max.Y-y)
-			st := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
-			dims := v.layoutNode(cgtx, th, state, actions, slots, idx, n.ForVar, item)
+			offPt := image.Pt(0, y)
+			st := op.Offset(offPt).Push(gtx.Ops)
+			dims := v.layoutNode(cgtx, th, state, actions, slots, idx, n.ForVar, item, origin.Add(offPt))
 			st.Pop()
 			if dims.Size.X > maxW {
 				maxW = dims.Size.X
@@ -145,8 +157,9 @@ func (v *View) layoutFor(gtx layout.Context, th *material.Theme, state State, ac
 			cgtx := gtx
 			cgtx.Constraints.Min = image.Point{}
 			cgtx.Constraints.Max.Y = max(0, gtx.Constraints.Max.Y-y)
-			st := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
-			dims := v.layoutNode(cgtx, th, state, actions, slots, idx, n.ForVar, item)
+			offPt := image.Pt(0, y)
+			st := op.Offset(offPt).Push(gtx.Ops)
+			dims := v.layoutNode(cgtx, th, state, actions, slots, idx, n.ForVar, item, origin.Add(offPt))
 			st.Pop()
 			if dims.Size.X > maxW {
 				maxW = dims.Size.X
@@ -157,7 +170,7 @@ func (v *View) layoutFor(gtx layout.Context, th *material.Theme, state State, ac
 	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(maxW, y))}
 }
 
-func (v *View) layoutVStack(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any) layout.Dimensions {
+func (v *View) layoutVStack(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
 	pad := gtx.Dp(unit.Dp(n.Pad))
 	gap := gtx.Dp(unit.Dp(n.Gap))
 
@@ -174,8 +187,9 @@ func (v *View) layoutVStack(gtx layout.Context, th *material.Theme, state State,
 		cgtx := gtx
 		cgtx.Constraints.Min = image.Point{}
 		cgtx.Constraints.Max = image.Pt(innerMaxW, max(0, innerMaxH-(y-pad)))
-		st := op.Offset(image.Pt(pad, y)).Push(gtx.Ops)
-		dims := v.layoutNode(cgtx, th, state, actions, slots, child, loopVar, loopVal)
+		offPt := image.Pt(pad, y)
+		st := op.Offset(offPt).Push(gtx.Ops)
+		dims := v.layoutNode(cgtx, th, state, actions, slots, child, loopVar, loopVal, origin.Add(offPt))
 		st.Pop()
 		if dims.Size.X > 0 || dims.Size.Y > 0 {
 			first = false
@@ -190,7 +204,7 @@ func (v *View) layoutVStack(gtx layout.Context, th *material.Theme, state State,
 	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(totalW, totalH))}
 }
 
-func (v *View) layoutHStack(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any) layout.Dimensions {
+func (v *View) layoutHStack(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
 	pad := gtx.Dp(unit.Dp(n.Pad))
 	gap := gtx.Dp(unit.Dp(n.Gap))
 	innerMaxW := max(0, gtx.Constraints.Max.X-2*pad)
@@ -211,8 +225,12 @@ func (v *View) layoutHStack(gtx layout.Context, th *material.Theme, state State,
 			remW = max(0, remW-gap)
 		}
 		cgtx.Constraints.Max = image.Pt(remW, innerMaxH)
+		estX := pad + totalW
+		if count > 0 {
+			estX += gap
+		}
 		m := op.Record(gtx.Ops)
-		dims := v.layoutNode(cgtx, th, state, actions, slots, child, loopVar, loopVal)
+		dims := v.layoutNode(cgtx, th, state, actions, slots, child, loopVar, loopVal, origin.Add(image.Pt(estX, pad)))
 		call := m.Stop()
 		if dims.Size.X == 0 && dims.Size.Y == 0 {
 			continue
@@ -273,12 +291,12 @@ func (v *View) layoutHStack(gtx layout.Context, th *material.Theme, state State,
 	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(finalW, maxH+2*pad))}
 }
 
-func (v *View) layoutZStack(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any) layout.Dimensions {
+func (v *View) layoutZStack(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
 	maxW, maxH := 0, 0
 	for child := n.FirstChild; child >= 0; child = v.nodes[child].NextSibling {
 		cgtx := gtx
 		cgtx.Constraints.Min = image.Point{}
-		dims := v.layoutNode(cgtx, th, state, actions, slots, child, loopVar, loopVal)
+		dims := v.layoutNode(cgtx, th, state, actions, slots, child, loopVar, loopVal, origin)
 		if dims.Size.X > maxW {
 			maxW = dims.Size.X
 		}
@@ -289,7 +307,7 @@ func (v *View) layoutZStack(gtx layout.Context, th *material.Theme, state State,
 	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(maxW, maxH))}
 }
 
-func (v *View) layoutGlass(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any) layout.Dimensions {
+func (v *View) layoutGlass(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
 	pad := gtx.Dp(unit.Dp(n.Pad))
 	rad := gtx.Dp(unit.Dp(8))
 	if n.HasRadius {
@@ -304,32 +322,34 @@ func (v *View) layoutGlass(gtx layout.Context, th *material.Theme, state State, 
 		Kind:       TagVStack,
 		FirstChild: n.FirstChild,
 		Gap:        n.Gap,
-	}, loopVar, loopVal)
+	}, loopVar, loopVal, origin.Add(image.Pt(pad, pad)))
 	childCall := m.Stop()
 
 	boxSize := gtx.Constraints.Constrain(image.Pt(childDims.Size.X+2*pad, childDims.Size.Y+2*pad))
 	rect := image.Rectangle{Max: boxSize}
 
-	// Native GPU Liquid Glass pass (0 CPU readback on OpenGL 3.3+/GLES 3.0+).
+	// Native GPU Liquid Glass pass via paint.NewLiquidGlassOp using auto-tracked
+	// screen-space PanelOrigin and shared ExternalBackdrop / Backdrop.
 	if n.GlassIdx >= 0 && int(n.GlassIdx) < len(v.glasses) {
 		lg := &v.glasses[n.GlassIdx]
+		style := liquidglass.StyleFrosted
+		if n.HasGlass {
+			style = n.GlassStyle
+		}
+		lg.Origin = origin
 		lg.Size = boxSize
-		lg.Params.CornerRadius = float32(rad)
+		lg.Backdrop = v.backdrop
+		lg.ExternalBackdrop = v.extBackdrop
+		lg.Params = liquidglass.ParamsForStyle(style, isDarkTheme(th), 0.25, float32(rad))
 		st := clip.UniformRRect(rect, rad).Push(gtx.Ops)
 		lg.Add(gtx.Ops)
 		paint.PaintOp{}.Add(gtx.Ops)
 		st.Pop()
 	}
 
-	// Crisp 1-physical-pixel rim hairline.
-	borderCol := color.NRGBA{R: 255, G: 255, B: 255, A: 28}
 	if n.HasBg {
 		paint.FillShape(gtx.Ops, n.Bg, clip.UniformRRect(rect, rad).Op(gtx.Ops))
 	}
-	paint.FillShape(gtx.Ops, borderCol, clip.Stroke{
-		Path:  clip.UniformRRect(rect, rad).Path(gtx.Ops),
-		Width: 1,
-	}.Op())
 
 	st := op.Offset(image.Pt(pad, pad)).Push(gtx.Ops)
 	childCall.Add(gtx.Ops)
@@ -337,7 +357,7 @@ func (v *View) layoutGlass(gtx layout.Context, th *material.Theme, state State, 
 	return layout.Dimensions{Size: boxSize}
 }
 
-func (v *View) layoutSurface(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any) layout.Dimensions {
+func (v *View) layoutSurface(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
 	pad := gtx.Dp(unit.Dp(n.Pad))
 	if pad == 0 {
 		pad = gtx.Dp(10)
@@ -354,7 +374,7 @@ func (v *View) layoutSurface(gtx layout.Context, th *material.Theme, state State
 		Kind:       TagVStack,
 		FirstChild: n.FirstChild,
 		Gap:        n.Gap,
-	}, loopVar, loopVal)
+	}, loopVar, loopVal, origin.Add(image.Pt(pad, pad)))
 	childCall := m.Stop()
 
 	boxSize := gtx.Constraints.Constrain(image.Pt(childDims.Size.X+2*pad, childDims.Size.Y+2*pad))
@@ -562,80 +582,6 @@ func (v *View) layoutBadge(gtx layout.Context, th *material.Theme, state State, 
 	return layout.Dimensions{Size: sz}
 }
 
-func (v *View) layoutTabs(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node) layout.Dimensions {
-	if len(n.Items) == 0 {
-		return layout.Dimensions{}
-	}
-	activeIdx := 0
-	if n.BindKey != "" {
-		if raw, ok := v.lookup(state, "", nil, n.BindKey); ok {
-			switch x := raw.(type) {
-			case int:
-				activeIdx = x
-			case float32:
-				activeIdx = int(x)
-			}
-		}
-	}
-
-	gap := gtx.Dp(4)
-	padX := gtx.Dp(10)
-	padY := gtx.Dp(6)
-	x := 0
-	maxH := 0
-
-	for i, item := range n.Items {
-		if n.TabStart >= 0 && int(n.TabStart)+i < len(v.clicks) {
-			cl := &v.clicks[int(n.TabStart)+i]
-			if cl.Clicked(gtx) {
-				activeIdx = i
-				if state != nil && n.BindKey != "" {
-					state[n.BindKey] = i
-				}
-				if n.OnChange != "" && actions != nil {
-					if fn, ok := actions[n.OnChange]; ok && fn != nil {
-						fn(Event{Action: n.OnChange, Bind: n.BindKey, Value: i, Index: i})
-					}
-				}
-			}
-		}
-		if i > 0 {
-			x += gap
-		}
-		active := i == activeIdx
-		fg := mixColor(th.Palette.Fg, th.Palette.Bg, 0.35)
-		w := font.Normal
-		if active {
-			fg = th.Palette.Fg
-			w = font.SemiBold
-		}
-		m := op.Record(gtx.Ops)
-		cgtx := gtx
-		cgtx.Constraints.Min = image.Point{}
-		td := drawTextRun(cgtx, th, item, font.Font{Typeface: th.Face, Weight: w}, th.TextSize, fg)
-		tCall := m.Stop()
-
-		tabW := td.Size.X + 2*padX
-		tabH := td.Size.Y + 2*padY
-		st := op.Offset(image.Pt(x, 0)).Push(gtx.Ops)
-		if active {
-			paint.FillShape(gtx.Ops, mixColor(th.Palette.Bg, th.Palette.Fg, 0.10), clip.UniformRRect(image.Rect(0, 0, tabW, tabH), gtx.Dp(4)).Op(gtx.Ops))
-			barH := max(gtx.Dp(2), 2)
-			paint.FillShape(gtx.Ops, th.Palette.ContrastBg, clip.Rect(image.Rect(padX/2, tabH-barH, tabW-padX/2, tabH)).Op())
-		}
-		off := op.Offset(image.Pt(padX, padY)).Push(gtx.Ops)
-		tCall.Add(gtx.Ops)
-		off.Pop()
-		st.Pop()
-
-		x += tabW
-		if tabH > maxH {
-			maxH = tabH
-		}
-	}
-	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(x, maxH))}
-}
-
 func (v *View) layoutDivider(gtx layout.Context, th *material.Theme, n *Node) layout.Dimensions {
 	col := mixColor(th.Palette.Bg, th.Palette.Fg, 0.14)
 	if n.HasFg {
@@ -824,15 +770,15 @@ func (v *View) layoutInput(gtx layout.Context, th *material.Theme, state State, 
 	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(w, h))}
 }
 
-func (v *View) layoutScroll(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any) layout.Dimensions {
+func (v *View) layoutScroll(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
 	// Clip to available viewport and lay out vertical stack inside.
 	st := clip.Rect(image.Rectangle{Max: gtx.Constraints.Max}).Push(gtx.Ops)
-	dims := v.layoutVStack(gtx, th, state, actions, slots, n, loopVar, loopVal)
+	dims := v.layoutVStack(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	st.Pop()
 	return dims
 }
 
-func (v *View) layoutSplitter(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any) layout.Dimensions {
+func (v *View) layoutSplitter(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
 	first := n.FirstChild
 	if first < 0 {
 		return layout.Dimensions{}
@@ -851,12 +797,13 @@ func (v *View) layoutSplitter(gtx layout.Context, th *material.Theme, state Stat
 		h2 := max(0, gtx.Constraints.Max.Y-bar-h1)
 		g1 := gtx
 		g1.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, h1))
-		v.layoutNode(g1, th, state, actions, slots, first, loopVar, loopVal)
+		v.layoutNode(g1, th, state, actions, slots, first, loopVar, loopVal, origin)
 		if second >= 0 {
 			g2 := gtx
 			g2.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, h2))
-			off := op.Offset(image.Pt(0, h1+bar)).Push(gtx.Ops)
-			v.layoutNode(g2, th, state, actions, slots, second, loopVar, loopVal)
+			offPt := image.Pt(0, h1+bar)
+			off := op.Offset(offPt).Push(gtx.Ops)
+			v.layoutNode(g2, th, state, actions, slots, second, loopVar, loopVal, origin.Add(offPt))
 			off.Pop()
 		}
 		return layout.Dimensions{Size: gtx.Constraints.Max}
@@ -865,12 +812,13 @@ func (v *View) layoutSplitter(gtx layout.Context, th *material.Theme, state Stat
 	w2 := max(0, gtx.Constraints.Max.X-bar-w1)
 	g1 := gtx
 	g1.Constraints = layout.Exact(image.Pt(w1, gtx.Constraints.Max.Y))
-	v.layoutNode(g1, th, state, actions, slots, first, loopVar, loopVal)
+	v.layoutNode(g1, th, state, actions, slots, first, loopVar, loopVal, origin)
 	if second >= 0 {
 		g2 := gtx
 		g2.Constraints = layout.Exact(image.Pt(w2, gtx.Constraints.Max.Y))
-		off := op.Offset(image.Pt(w1+bar, 0)).Push(gtx.Ops)
-		v.layoutNode(g2, th, state, actions, slots, second, loopVar, loopVal)
+		offPt := image.Pt(w1+bar, 0)
+		off := op.Offset(offPt).Push(gtx.Ops)
+		v.layoutNode(g2, th, state, actions, slots, second, loopVar, loopVal, origin.Add(offPt))
 		off.Pop()
 	}
 	return layout.Dimensions{Size: gtx.Constraints.Max}

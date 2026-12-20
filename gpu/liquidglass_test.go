@@ -76,11 +76,11 @@ func TestPrepareLiquidGlassPassAndShaders(t *testing.T) {
 	if spec.Scissor != image.Rect(100, 50, 420, 950) {
 		t.Fatalf("unexpected scissor: %+v", spec.Scissor)
 	}
-	if spec.BlurPasses != 1 || spec.BlurHalfSize.X <= 0 || spec.BlurHalfSize.Y <= 0 {
+	if spec.BlurPasses != p.BlurPasses || spec.BlurHalfSize.X <= 0 || spec.BlurHalfSize.Y <= 0 {
 		t.Fatalf("expected non-empty Dual-Kawase half-res target, got %+v", spec)
 	}
-	if spec.Uniforms.Optics[2] != 1.50 {
-		t.Fatalf("expected IOR 1.50 in Uniforms, got %v", spec.Uniforms.Optics[2])
+	if spec.Uniforms.Optics[2] != p.IOR {
+		t.Fatalf("expected IOR %v in Uniforms, got %v", p.IOR, spec.Uniforms.Optics[2])
 	}
 
 	// Verify Split-Draw decomposition covers exact panel area without overlap.
@@ -110,7 +110,7 @@ func TestPrepareLiquidGlassPassAndShaders(t *testing.T) {
 	plan.Reset(LiquidGlassOpenGLES, image.Pt(1920, 1080))
 	plan.Add(image.Pt(100, 50), image.Pt(320, 900), p)
 	plan.Add(image.Pt(500, 100), image.Pt(400, 60), liquidglass.DefaultParams(true, true, color.NRGBA{}, 20))
-	if len(plan.Passes) != 2 || plan.MaxBlurPass != 1 || plan.MaxBlurSize.X <= 0 || plan.ShaderSource == "" || plan.InteriorShader == "" || plan.BlurShader == "" {
+	if len(plan.Passes) != 2 || plan.MaxBlurPass != p.BlurPasses || plan.MaxBlurSize.X <= 0 || plan.ShaderSource == "" || plan.InteriorShader == "" || plan.BlurShader == "" {
 		t.Fatalf("unexpected GPU frame plan: %+v", plan)
 	}
 }
@@ -134,7 +134,7 @@ func TestLiquidGlassOpGPUNativeAndCPUFallback(t *testing.T) {
 		t.Fatalf("expected TypeLiquidGlass op, got ok=%v", ok)
 	}
 	lgData := decodeLiquidGlassOp(enc.Data, enc.Refs)
-	if lgData.origin != image.Pt(20, 30) || lgData.size != image.Pt(160, 120) || lgData.blurPasses != 1 {
+	if lgData.origin != image.Pt(20, 30) || lgData.size != image.Pt(160, 120) || lgData.blurPasses != p.BlurPasses {
 		t.Fatalf("decoded LiquidGlassOp mismatch: %+v", lgData)
 	}
 

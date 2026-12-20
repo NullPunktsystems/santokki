@@ -5,6 +5,7 @@ package opengl
 import (
 	"errors"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/NullPunktsystems/santokki/gpu/internal/driver"
@@ -127,5 +128,56 @@ func TestDMABUFDescValidation(t *testing.T) {
 				t.Fatalf("expected validation error before ErrUnsupported for %s, got %v", tc.name, err)
 			}
 		})
+	}
+}
+
+func TestSoftwareSRGBDecodeShaderInjection(t *testing.T) {
+	t.Parallel()
+
+	blit150 := `#version 150
+
+uniform sampler2D tex;
+
+out vec4 fragColor;
+in float opacity;
+in vec2 vUV;
+
+void main()
+{
+    fragColor = texture(tex, vUV) * opacity;
+}
+`
+	got150 := injectSoftwareSRGBDecode(blit150, false)
+	for _, want := range []string{"uniform float sk_decodeSRGB;", "sk_srgbToLinear3", "sk_sampleTex(vUV)"} {
+		if !strings.Contains(got150, want) {
+			t.Fatalf("GLSL 150 injected shader missing %q:\n%s", want, got150)
+		}
+	}
+
+	blit100es := `#version 100
+precision highp float;
+precision highp int;
+
+uniform mediump sampler2D tex;
+
+varying highp float opacity;
+varying highp vec2 vUV;
+
+void main()
+{
+    gl_FragData[0] = texture2D(tex, vUV) * opacity;
+}
+`
+	got100es := injectSoftwareSRGBDecode(blit100es, true)
+	for _, want := range []string{"uniform highp float sk_decodeSRGB;", "sk_srgbToLinear3", "sk_sampleTex(vUV)"} {
+		if !strings.Contains(got100es, want) {
+			t.Fatalf("GLSL 100 ES injected shader missing %q:\n%s", want, got100es)
+		}
+	}
+
+	// Non-texture shaders must pass through untouched.
+	solid := "#version 150\nout vec4 fragColor;\nvoid main() { fragColor = vec4(1.0); }\n"
+	if got := injectSoftwareSRGBDecode(solid, false); got != solid {
+		t.Fatalf("non-texture shader was unexpectedly modified:\n%s", got)
 	}
 }

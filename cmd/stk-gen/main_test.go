@@ -86,3 +86,50 @@ func TestRunCheckAndWrite(t *testing.T) {
 		t.Fatalf("unexpected generated output:\n%s", string(data))
 	}
 }
+
+func TestGenerateProjectDirectory(t *testing.T) {
+	dir := t.TempDir()
+	screensDir := filepath.Join(dir, "screens")
+	if err := os.MkdirAll(screensDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "theme.stk"), []byte("--- style\ncapsule: radius=18 pad=6 glass=clear\n---\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "inspector.stk"), []byte("--- data\npart: Wing\n---\n--- ui\n<text>{{part}}</text>\n---\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "shell.stk"), []byte("--- data\nmodeIdx: 0\n---\n--- ui\n<zstack><segmented bind=\"modeIdx\" items=\"Design, Studio\" on:change=\"switchMode\" /><include src=\"inspector.stk\" /></zstack>\n---\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(screensDir, "design.stk"), []byte("--- ui\n<vstack><button primary on:click=\"buildMesh\">Build</button></vstack>\n---\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Validate directory with trailing /... pattern.
+	if err := run("", "", "ui", "", true, []string{dir + "/..."}); err != nil {
+		t.Fatalf("-check dir/... failed: %v", err)
+	}
+
+	outPath := filepath.Join(dir, "ui_gen.go")
+	if err := run(dir+"/...", outPath, "ui", "App", false, nil); err != nil {
+		t.Fatalf("generate dir/... failed: %v", err)
+	}
+	data, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatalf("read generated project file: %v", err)
+	}
+	got := strings.Join(strings.Fields(string(data)), " ")
+	for _, want := range []string{
+		`AppScreenShell = "shell"`,
+		`AppScreenScreensDesign = "screens/design"`,
+		`AppActionSwitchMode = "switchMode"`,
+		`AppActionBuildMesh = "buildMesh"`,
+		`type AppState struct`,
+		`type AppActions struct`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("generated project code missing %q:\n%s", want, string(data))
+		}
+	}
+}

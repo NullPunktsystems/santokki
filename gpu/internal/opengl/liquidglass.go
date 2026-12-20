@@ -517,7 +517,8 @@ func (b *Backend) DrawLiquidGlass(desc driver.LiquidGlassPassDesc) error {
 			}
 		}
 		needSubCrop = capRect != image.Rect(0, 0, t.width, t.height)
-		if b.activeFBOSRGB {
+		isHWSRGB := t.triple.internalFormat == gl.SRGB8_ALPHA8 || t.triple.internalFormat == gl.SRGB_ALPHA_EXT
+		if isHWSRGB || (b.activeFBOSRGB && !t.softwareSRGBDecode) {
 			srcLinear = 1.0
 		}
 	} else {
@@ -597,7 +598,7 @@ func (b *Backend) DrawLiquidGlass(desc driver.LiquidGlassPassDesc) error {
 	// Step 3: Split-Draw interior fast-path + optical rim composite into origDrawFBO.
 	minDim := min(panelW, panelH)
 	radius := min(max(desc.BackdropAndShape[2], 0.0), minDim*0.5)
-	maxBevel := max(1.0, 0.24*minDim)
+	maxBevel := max(1.0, 0.34*minDim)
 	bevelW := min(max(desc.Optics[0], 1.0), maxBevel)
 	margin := int(math.Ceil(float64(max(bevelW, radius)))) + 1
 

@@ -71,9 +71,9 @@ func DefaultParams(dark, clear bool, tint color.NRGBA, radius float32) Params {
 	if tint.A == 0 {
 		if dark {
 			if clear {
-				tint = color.NRGBA{R: 18, G: 22, B: 30, A: 107} // rgba(18, 22, 30, 0.42) dark glass
+				tint = color.NRGBA{R: 42, G: 49, B: 64, A: 110} // rgba(42, 49, 64, 0.43) luminous dark crystal
 			} else {
-				tint = color.NRGBA{R: 18, G: 22, B: 30, A: 128}
+				tint = color.NRGBA{R: 34, G: 40, B: 52, A: 146} // rgba(34, 40, 52, 0.57) frosted dark slate
 			}
 		} else {
 			if clear {
@@ -83,21 +83,21 @@ func DefaultParams(dark, clear bool, tint color.NRGBA, radius float32) Params {
 			}
 		}
 	}
-	blurPasses := 1
-	bevel := float32(16.0)
-	thickness := float32(20.0)
-	disp := float32(0.010)
-	spec := float32(0.60)
-	caustic := float32(0.07)
-	vib := float32(1.24)
+	blurPasses := 2
+	bevel := float32(15.0)
+	thickness := float32(34.0)
+	disp := float32(0.008)
+	spec := float32(0.84)
+	caustic := float32(0.14)
+	vib := float32(1.32)
 	if clear {
 		blurPasses = 0
-		bevel = 18.0
-		thickness = 22.0
-		disp = 0.012
-		spec = 0.64
-		caustic = 0.08
-		vib = 1.26
+		bevel = 15.0
+		thickness = 34.0
+		disp = 0.008
+		spec = 0.92
+		caustic = 0.14
+		vib = 1.38
 	}
 	if !dark {
 		spec *= 0.94
@@ -108,11 +108,11 @@ func DefaultParams(dark, clear bool, tint color.NRGBA, radius float32) Params {
 		SquircleN:        4.0,
 		BevelWidth:       bevel,
 		Thickness:        thickness,
-		IOR:              1.50,
+		IOR:              1.46,
 		Dispersion:       disp,
 		BlurPasses:       blurPasses,
 		Tint:             tint,
-		FresnelF0:        0.05,
+		FresnelF0:        0.048,
 		SpecularStrength: spec,
 		CausticStrength:  caustic,
 		Vibrancy:         vib,
@@ -179,14 +179,14 @@ func (p Params) Sanitize(sz image.Point) Params {
 			p.SquircleN = 2.0 + (p.SquircleN-2.0)*(1.0-tPill)
 		}
 	}
-	rawBevel := max(finite32(p.BevelWidth, 16.0), 1.0)
-	maxBevel := max(1.0, minDim*0.24)
+	rawBevel := max(finite32(p.BevelWidth, 15.0), 1.0)
+	maxBevel := max(1.0, minDim*0.34)
 	p.BevelWidth = clamp32(rawBevel, 1.0, maxBevel)
-	rawThick := clamp32(finite32(p.Thickness, 18.0), 0.0, 180.0)
+	rawThick := clamp32(finite32(p.Thickness, 34.0), 0.0, 180.0)
 	if rawBevel > p.BevelWidth && rawBevel > 1e-3 {
 		rawThick *= p.BevelWidth / rawBevel
 	}
-	p.Thickness = min(rawThick, max(1.0, minDim*0.55))
+	p.Thickness = min(rawThick, max(1.0, minDim*0.85))
 	p.IOR = clamp32(finite32(p.IOR, 1.48), 1.0, 2.5)
 	p.Dispersion = clamp32(finite32(p.Dispersion, 0.0), 0.0, 0.40)
 	if p.BlurPasses < 0 {

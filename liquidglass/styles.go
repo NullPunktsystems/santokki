@@ -83,50 +83,51 @@ func ParamsForTintedStyle(style StylePreset, accent color.NRGBA, dark bool, back
 	}
 	switch style {
 	case StyleClear:
-		// iOS 26 / macOS 26 floating pill & toolbar control glass: silky 1-pass
-		// optical frost, calm legible interior, gentle C2 lip meniscus curvature,
-		// whisper-subtle 0.012 dispersion glint, and crisp 1px directional catchlight.
+		// Luminous dark-mode crystal floating pill & toolbar control glass:
+		// cool silvery-slate translucent tint, 2-pass silky blur, vibrant chroma,
+		// gentle C2 lip meniscus curvature, whisper-subtle 0.008 dispersion, and
+		// crisp 1.0-1.3px Apple directional specular rim.
 		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 128}
 		if dark {
-			tint = color.NRGBA{R: 18, G: 22, B: 30, A: 107} // rgba(18, 22, 30, 0.42)
+			tint = color.NRGBA{R: 42, G: 49, B: 64, A: 110} // rgba(42, 49, 64, 0.43)
 		}
 		return Params{
 			CornerRadius:     radius,
 			SquircleN:        4.0,
-			BevelWidth:       18.0,
-			Thickness:        22.0,
-			IOR:              1.50,
-			Dispersion:       0.012,
-			BlurPasses:       1,
+			BevelWidth:       15.0,
+			Thickness:        34.0,
+			IOR:              1.46,
+			Dispersion:       0.008,
+			BlurPasses:       2,
 			Tint:             tint,
 			FresnelF0:        0.048,
-			SpecularStrength: clamp32(0.58+0.12*(1-luma), 0.55, 0.70),
-			CausticStrength:  0.08,
-			Vibrancy:         1.24,
+			SpecularStrength: 0.92,
+			CausticStrength:  0.14,
+			Vibrancy:         1.38,
 			Theme:            theme,
 		}
 
 	case StyleFrosted:
 		// Silky subsurface satin frost (4-pass Dual-Kawase cloud diffusion) for
 		// floating panels, inspectors, dropdowns, and confirmation modals: calm
-		// non-wavy interior, concentric 16px bevel, and delicate 1px rim catchlight.
+		// non-wavy interior, luminous slate tint, and crisp 1.0-1.3px rim catchlight.
 		tint := color.NRGBA{R: 252, G: 251, B: 248, A: uint8(152 + (1-luma)*22)}
 		if dark {
-			tint = color.NRGBA{R: 20, G: 24, B: 32, A: uint8(138 + luma*24)}
+			tint = color.NRGBA{R: 34, G: 40, B: 52, A: 146} // rgba(34, 40, 52, 0.57)
 		}
 		return Params{
 			CornerRadius:     radius,
 			SquircleN:        4.0,
-			BevelWidth:       16.0,
-			Thickness:        18.0,
-			IOR:              1.48,
+			BevelWidth:       15.0,
+			Thickness:        34.0,
+			IOR:              1.46,
 			Dispersion:       0.008,
 			BlurPasses:       4,
 			Tint:             tint,
 			FresnelF0:        0.048,
-			SpecularStrength: clamp32(0.56+0.10*(1-luma), 0.55, 0.66),
-			CausticStrength:  0.06,
-			Vibrancy:         1.26,
+			SpecularStrength: 0.84,
+			CausticStrength:  0.14,
+			Vibrancy:         1.32,
 			Theme:            theme,
 		}
 

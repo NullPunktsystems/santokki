@@ -77,11 +77,17 @@ void main() {
     float minDim = min(size.x, size.y);
     float radius = clamp(u.backdropAndShape.z, 0.0, minDim * 0.5);
     float squircleN = u.backdropAndShape.w;
-    float maxBevel = max(1.0, 0.24 * minDim);
+    float maxBevel = max(1.0, 0.34 * minDim);
     float bevelW = clamp(min(u.optics.x, maxBevel), 1.0, maxBevel);
-    float thickness = min(u.optics.y, max(1.0, 0.55 * minDim));
+    float thickness = min(u.optics.y, max(1.0, 0.85 * minDim));
     vec2 invBackdrop = 1.0 / max(u.backdropAndShape.xy, vec2(1.0));
     vec2 basePx = u.rectOriginAndSize.xy + vLocalPx;
+
+    // Subtle internal overhead studio dome reflection sheen (topGlow + bottom bounce).
+    float vY = clamp((vLocalPx.y + 0.5) / max(size.y, 1.0), 0.0, 1.0);
+    float topGlow = pow(max(1.0 - vY * 2.1, 0.0), 2.0) * 0.075;
+    float botBounce = pow(max((vY - 0.55) / 0.45, 0.0), 2.2) * 0.028;
+    vec3 domeSheen = vec3(0.86, 0.92, 1.0) * topGlow + vec3(0.78, 0.86, 0.98) * botBounce;
 
     // Pre-SDF flat-interior fast-path: skips evalSDF, discard, refraction,
     // dispersion, rim ALU, and mip derivatives for 95%+ of 1080p/4K/8K pixels.
@@ -90,7 +96,7 @@ void main() {
     vec2 qCorner = ap - (halfSize - vec2(radius));
     if (min(dEdge.x, dEdge.y) >= bevelW + 0.6 && min(qCorner.x, qCorner.y) <= 0.0) {
         vec3 bg = applyVibrancy(textureLod(uBackdrop, clamp(basePx * invBackdrop, 0.0, 1.0), 0.0).rgb, u.lighting.w);
-        outColor = vec4(mix(bg, u.tintRGBA.rgb, u.tintRGBA.a), 1.0);
+        outColor = vec4(clamp(mix(bg, u.tintRGBA.rgb, u.tintRGBA.a) + domeSheen, 0.0, 1.0), 1.0);
         return;
     }
 
@@ -155,14 +161,14 @@ void main() {
     float keyPos = max(align, 0.0);
     float bncPos = max(-align, 0.0);
     float keyCatch = keyPos * sqrt(keyPos);
-    float bounceCatch = bncPos * bncPos * 0.45;
-    float dirCatch = keyCatch + bounceCatch;
+    float bounceCatch = bncPos * bncPos;
+    float dirCatch = 0.54 * keyCatch + 0.32 * bounceCatch;
 
     float rimWire = exp2(-edgeDist * edgeDist * 1.659099);
-    float fresnelSheen = grazingFresnel * (0.14 + 0.34 * keyCatch + 0.12 * bounceCatch);
+    float fresnelSheen = grazingFresnel * (0.12 + 0.54 * keyCatch + 0.32 * bounceCatch);
     float gate = smoothstep(0.03, 0.72, rawLuma);
-    float rimAmb = min(((0.10 + 0.42 * dirCatch) * rimWire + fresnelSheen * 0.22) * u.lighting.y, 0.52);
-    float rimAdapt = min(((0.20 + 0.44 * dirCatch) * rimWire + fresnelSheen * 0.36) * u.lighting.y, 0.48);
+    float rimAmb = min(((0.12 + 0.62 * dirCatch) * rimWire + fresnelSheen * 0.24) * u.lighting.y, 0.68);
+    float rimAdapt = min(((0.18 + 0.56 * dirCatch) * rimWire + fresnelSheen * 0.36) * u.lighting.y, 0.56);
     float rimTotal = rimAmb + rimAdapt * gate;
 
     // Focused internal caustic band + steep outer meniscus optical depth cushion.
@@ -172,7 +178,7 @@ void main() {
     float depthDark = u.lighting.z * 0.95 * wallBell * (0.72 + 0.28 * bncPos);
     float causticMod = clamp(1.0 + causticGlow - depthDark, 0.65, 1.35);
 
-    vec3 baseCol = clamp(tinted * causticMod, 0.0, 1.0);
+    vec3 baseCol = clamp(tinted * causticMod + domeSheen, 0.0, 1.0);
     vec3 rimTint = mix(vec3(1.0), baseCol, 0.28);
     float dither = (fract(52.9829189 * fract(dot(vLocalPx, vec2(0.06711056, 0.00583715)))) - 0.5) * (1.0 / 255.0);
     vec3 col = clamp(baseCol + rimTotal * rimTint + vec3(dither), 0.0, 1.0);

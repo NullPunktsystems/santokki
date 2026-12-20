@@ -249,7 +249,7 @@ func evalDomeLighting(sd, gx, gy float32, p Params) (nx, ny, nz, u, domeU, fresn
 	grazingFresnel := (1.0 - p.FresnelF0) * om5
 	fresnel = p.FresnelF0 + grazingFresnel
 
-	// Elevated top-left studio key light (-0.58, -0.81462) + delicate opposing bottom-right catchlight.
+	// Elevated top-left studio key light (-0.58, -0.81462) + opposing bottom-right bounce.
 	const keyLX = float32(-0.58)
 	const keyLY = float32(-0.81461647)
 	align := gx*keyLX + gy*keyLY
@@ -258,16 +258,16 @@ func evalDomeLighting(sd, gx, gy float32, p Params) (nx, ny, nz, u, domeU, fresn
 		keyCatch = align * float32(math.Sqrt(float64(align)))
 	} else {
 		bncPos = -align
-		bounceCatch = bncPos * bncPos * 0.45
+		bounceCatch = bncPos * bncPos
 	}
-	dirCatch := keyCatch + bounceCatch
+	dirCatch := 0.54*keyCatch + 0.32*bounceCatch
 
-	// Razor-crisp 1.0-1.3px Gaussian hairline catchlight (zero wide fuzzy white halo).
+	// Razor-crisp 1.0-1.3px Apple directional specular rim (zero wide fuzzy white halo).
 	rimWire := float32(math.Exp(float64(-edgeDist * edgeDist * 1.15)))
-	fresnelSheen := grazingFresnel * (0.14 + 0.34*keyCatch + 0.12*bounceCatch)
+	fresnelSheen := grazingFresnel * (0.12 + 0.54*keyCatch + 0.32*bounceCatch)
 	if p.SpecularStrength > 0 || p.FresnelF0 > 0 {
-		rimAmb = min(((0.10+0.42*dirCatch)*rimWire+fresnelSheen*0.22)*p.SpecularStrength, 0.52)
-		rimAdapt = min(((0.20+0.44*dirCatch)*rimWire+fresnelSheen*0.36)*p.SpecularStrength, 0.48)
+		rimAmb = min(((0.12+0.62*dirCatch)*rimWire+fresnelSheen*0.24)*p.SpecularStrength, 0.68)
+		rimAdapt = min(((0.18+0.56*dirCatch)*rimWire+fresnelSheen*0.36)*p.SpecularStrength, 0.56)
 	}
 
 	causticMod = 1.0
@@ -323,8 +323,8 @@ func (e *Engine) ensurePlan(w, h int, p Params) *lensPlan {
 
 	fw, fh := float32(w), float32(h)
 	minDim := min(fw, fh)
-	p.BevelWidth = clamp32(min(p.BevelWidth, 0.24*minDim), 1.0, max(1.0, 0.24*minDim))
-	p.Thickness = min(p.Thickness, max(1.0, 0.55*minDim))
+	p.BevelWidth = clamp32(min(p.BevelWidth, 0.34*minDim), 1.0, max(1.0, 0.34*minDim))
+	p.Thickness = min(p.Thickness, max(1.0, 0.85*minDim))
 	hasDisp := p.Dispersion > 1e-4
 	iorR := max(1.0, p.IOR-p.Dispersion)
 	iorG := p.IOR

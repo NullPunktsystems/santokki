@@ -41,6 +41,13 @@ const (
 	TagCommandPalette
 	TagDataGrid
 	TagMenu
+	TagOverlay
+	TagSegmented
+	TagIcon
+	TagIconBtn
+	TagAccordion
+	TagModal
+	TagInclude
 )
 
 // SpanStyle represents inline Markdown styling inside text nodes.
@@ -123,16 +130,29 @@ type Node struct {
 	SlotName   string
 
 	// Widget-specific attributes.
-	GlassStyle  liquidglass.StylePreset
-	HasGlass    bool
-	Min         float32
-	Max         float32
-	Step        float32
-	Ratio       float32
-	Placeholder string
-	Items       []string
-	Columns     []string
-	RowsKey     string
+	GlassStyle    liquidglass.StylePreset
+	HasGlass      bool
+	Min           float32
+	Max           float32
+	Step          float32
+	Ratio         float32
+	Placeholder   string
+	Items         []string
+	Columns       []string
+	RowsKey       string
+	Anchor        string
+	InsetX        float32
+	InsetY        float32
+	IconName      string
+	IconSize      float32
+	ActiveExpr    string
+	ActiveNegated bool
+	Title         string
+	OpenExpr      string
+	OpenNegated   bool
+	OpenDefault   bool
+	HasOpenAttr   bool
+	IncludeSrc    string
 
 	// Pre-compiled text spans (for text/h1..h3/button/badge/toast).
 	Spans []TextSpan
@@ -146,6 +166,8 @@ type Node struct {
 	SplitIdx   int32
 	GlassIdx   int32
 	TabStart   int32
+	SpringIdx  int32
+	AccOpenIdx int32
 	PaletteIdx int32
 	GridIdx    int32
 	MenuIdx    int32
@@ -153,6 +175,15 @@ type Node struct {
 
 // Parse parses a .stk segmented document into a pre-compiled zero-alloc View.
 func Parse(src string) (*View, error) {
+	return parseWithOptions(src, nil, nil)
+}
+
+// includeResolver resolves an <include src="..."> path relative to the current
+// file and returns the raw .stk UI source (plus optional style/data sections)
+// and canonical key for cycle detection.
+type includeResolver func(srcPath string) (canonical string, content string, err error)
+
+func parseWithOptions(src string, baseStyles map[string]StyleRule, resolve includeResolver) (*View, error) {
 	sections, err := splitSections(src)
 	if err != nil {
 		return nil, err
@@ -160,9 +191,12 @@ func Parse(src string) (*View, error) {
 
 	v := &View{
 		defaults: make(State),
-		styles:   make(map[string]StyleRule),
+		styles:   make(map[string]StyleRule, len(baseStyles)),
 		nodes:    make([]Node, 1, 32),
 		scratch:  make([]byte, 0, 256),
+	}
+	for k, rule := range baseStyles {
+		v.styles[k] = rule
 	}
 	v.nodes[0] = Node{Kind: TagRoot, FirstChild: -1, NextSibling: -1}
 
@@ -173,12 +207,12 @@ func Parse(src string) (*View, error) {
 		parseStyleSection(styleSec, v.styles)
 	}
 	if uiSec, ok := sections["ui"]; ok {
-		if err := v.parseUISection(uiSec); err != nil {
+		if err := v.parseUISectionWithIncludes(uiSec, resolve, nil); err != nil {
 			return nil, err
 		}
 	} else if len(sections) == 0 && strings.Contains(src, "<") {
 		// Allow raw UI fragment without explicit --- ui header.
-		if err := v.parseUISection(src); err != nil {
+		if err := v.parseUISectionWithIncludes(src, resolve, nil); err != nil {
 			return nil, err
 		}
 	}
@@ -294,104 +328,6 @@ func parseScalar(val string) any {
 	return val
 }
 
-func parseStyleSection(src string, dst map[string]StyleRule) {
-	for _, rawLine := range strings.Split(src, "\n") {
-		line := strings.TrimSpace(rawLine)
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "//") {
-			continue
-		}
-		idx := strings.IndexByte(line, ':')
-		if idx <= 0 {
-			continue
-		}
-		name := strings.TrimSpace(line[:idx])
-		props := strings.Fields(line[idx+1:])
-		rule := dst[name]
-		for _, prop := range props {
-			eq := strings.IndexByte(prop, '=')
-			if eq <= 0 {
-				continue
-			}
-			k := strings.ToLower(prop[:eq])
-			val := strings.Trim(prop[eq+1:], `"'`)
-			switch k {
-			case "radius":
-				if f, err := strconv.ParseFloat(val, 32); err == nil {
-					rule.Radius = float32(f)
-					rule.HasRadius = true
-				}
-			case "pad", "padding":
-				if f, err := strconv.ParseFloat(val, 32); err == nil {
-					rule.Pad = float32(f)
-					rule.HasPad = true
-				}
-			case "gap":
-				if f, err := strconv.ParseFloat(val, 32); err == nil {
-					rule.Gap = float32(f)
-					rule.HasGap = true
-				}
-			case "glass":
-				if g, ok := parseGlassStyle(val); ok {
-					rule.Glass = g
-					rule.HasGlass = true
-				}
-			case "bg":
-				if c, ok := parseHexColor(val); ok {
-					rule.Bg = c
-					rule.HasBg = true
-				}
-			case "fg", "color":
-				if c, ok := parseHexColor(val); ok {
-					rule.Fg = c
-					rule.HasFg = true
-				}
-			}
-		}
-		dst[name] = rule
-	}
-}
-
-func parseGlassStyle(s string) (liquidglass.StylePreset, bool) {
-	switch strings.ToLower(strings.TrimSpace(s)) {
-	case "clear":
-		return liquidglass.StyleClear, true
-	case "frosted":
-		return liquidglass.StyleFrosted, true
-	case "obsidian", "darkobsidian", "dark":
-		return liquidglass.StyleDarkObsidian, true
-	case "tinted":
-		return liquidglass.StyleTinted, true
-	case "prism":
-		return liquidglass.StylePrism, true
-	case "ultrathin", "thin":
-		return liquidglass.StyleUltraThin, true
-	case "industrial":
-		return liquidglass.StyleIndustrial, true
-	default:
-		return liquidglass.StyleFrosted, false
-	}
-}
-
-func parseHexColor(s string) (color.NRGBA, bool) {
-	s = strings.TrimPrefix(strings.TrimSpace(s), "#")
-	switch len(s) {
-	case 6:
-		v, err := strconv.ParseUint(s, 16, 32)
-		if err != nil {
-			return color.NRGBA{}, false
-		}
-		return color.NRGBA{R: uint8(v >> 16), G: uint8(v >> 8), B: uint8(v), A: 255}, true
-	case 8:
-		v, err := strconv.ParseUint(s, 16, 32)
-		if err != nil {
-			return color.NRGBA{}, false
-		}
-		return color.NRGBA{R: uint8(v >> 24), G: uint8(v >> 16), B: uint8(v >> 8), A: uint8(v)}, true
-	default:
-		return color.NRGBA{}, false
-	}
-}
-
 func tagKindFromName(name string) (TagKind, bool) {
 	switch strings.ToLower(name) {
 	case "glass":
@@ -444,18 +380,43 @@ func tagKindFromName(name string) (TagKind, bool) {
 		return TagDataGrid, true
 	case "menu", "contextmenu":
 		return TagMenu, true
+	case "overlay":
+		return TagOverlay, true
+	case "segmented":
+		return TagSegmented, true
+	case "icon":
+		return TagIcon, true
+	case "iconbtn", "icon-btn":
+		return TagIconBtn, true
+	case "accordion":
+		return TagAccordion, true
+	case "modal":
+		return TagModal, true
+	case "include":
+		return TagInclude, true
 	default:
 		return TagRoot, false
 	}
 }
 
-func (v *View) parseUISection(src string) error {
+func (v *View) parseUISectionWithIncludes(src string, resolve includeResolver, activeStack []string) error {
+	return v.parseUIFragment(src, 0, resolve, activeStack)
+}
+
+func (v *View) parseUIFragment(src string, rootParent int32, resolve includeResolver, activeStack []string) error {
 	const maxNodes = 4096
 	const maxDepth = 64
 
 	stack := make([]int32, 1, 16)
-	stack[0] = 0
+	stack[0] = rootParent
 	lastChild := make(map[int32]int32, 16)
+	// Seed lastChild[rootParent] if rootParent already has children.
+	if c := v.nodes[rootParent].FirstChild; c >= 0 {
+		for v.nodes[c].NextSibling >= 0 {
+			c = v.nodes[c].NextSibling
+		}
+		lastChild[rootParent] = c
+	}
 
 	appendChild := func(parent int32, child int32) {
 		if prev, ok := lastChild[parent]; ok {
@@ -524,6 +485,7 @@ func (v *View) parseUISection(src string) error {
 				NextSibling: -1,
 				Max:         100,
 				Ratio:       0.5,
+				IconSize:    18,
 				ClickIdx:    -1,
 				BoolIdx:     -1,
 				FloatIdx:    -1,
@@ -532,11 +494,102 @@ func (v *View) parseUISection(src string) error {
 				SplitIdx:    -1,
 				GlassIdx:    -1,
 				TabStart:    -1,
+				SpringIdx:   -1,
+				AccOpenIdx:  -1,
 				PaletteIdx:  -1,
 				GridIdx:     -1,
 				MenuIdx:     -1,
 			}
 			parseAttrs(attrStr, &node, v.styles)
+
+			// Compile-time <include src="..." if="..." /> expansion.
+			if kind == TagInclude {
+				if node.IncludeSrc == "" {
+					return fmt.Errorf("stk: <include> requires src attribute")
+				}
+				if resolve == nil {
+					return fmt.Errorf("stk: <include src=%q> requires Project (LoadDir/LoadFS)", node.IncludeSrc)
+				}
+				canonical, incRaw, err := resolve(node.IncludeSrc)
+				if err != nil {
+					return err
+				}
+				for _, prev := range activeStack {
+					if prev == canonical {
+						return fmt.Errorf("stk: circular <include> detected: %s -> %s", strings.Join(activeStack, " -> "), canonical)
+					}
+				}
+				incSections, err := splitSections(incRaw)
+				if err != nil {
+					return err
+				}
+				if dSec, ok := incSections["data"]; ok {
+					incData := make(State)
+					parseDataSection(dSec, incData)
+					for k, val := range incData {
+						if _, exists := v.defaults[k]; !exists {
+							v.defaults[k] = val
+						}
+					}
+				}
+				if sSec, ok := incSections["style"]; ok {
+					incStyles := make(map[string]StyleRule)
+					parseStyleSection(sSec, incStyles)
+					for k, rule := range incStyles {
+						if _, exists := v.styles[k]; !exists {
+							v.styles[k] = rule
+						}
+					}
+				}
+				incUI := incRaw
+				if uSec, ok := incSections["ui"]; ok {
+					incUI = uSec
+				} else if len(incSections) > 0 {
+					incUI = ""
+				}
+				targetParent := stack[len(stack)-1]
+				if node.IfExpr != "" {
+					wrap := Node{
+						Kind:        TagVStack,
+						FirstChild:  -1,
+						NextSibling: -1,
+						IfExpr:      node.IfExpr,
+						IfNegated:   node.IfNegated,
+						ClickIdx:    -1,
+						BoolIdx:     -1,
+						FloatIdx:    -1,
+						EditorIdx:   -1,
+						ListIdx:     -1,
+						SplitIdx:    -1,
+						GlassIdx:    -1,
+						TabStart:    -1,
+						SpringIdx:   -1,
+						AccOpenIdx:  -1,
+						PaletteIdx:  -1,
+						GridIdx:     -1,
+						MenuIdx:     -1,
+					}
+					wIdx := int32(len(v.nodes))
+					v.nodes = append(v.nodes, wrap)
+					appendChild(targetParent, wIdx)
+					targetParent = wIdx
+				}
+				if incUI != "" {
+					nextStack := append(activeStack, canonical)
+					if err := v.parseUIFragment(incUI, targetParent, resolve, nextStack); err != nil {
+						return err
+					}
+					// Refresh lastChild[targetParent] after recursive insertion.
+					if c := v.nodes[targetParent].FirstChild; c >= 0 {
+						for v.nodes[c].NextSibling >= 0 {
+							c = v.nodes[c].NextSibling
+						}
+						lastChild[targetParent] = c
+					}
+				}
+				i = tagEnd + 1
+				continue
+			}
 
 			idx := int32(len(v.nodes))
 			v.nodes = append(v.nodes, node)
@@ -578,7 +631,7 @@ func (v *View) parseUISection(src string) error {
 
 func isVoidTag(k TagKind) bool {
 	switch k {
-	case TagDivider, TagSpacer, TagSlot, TagSlider, TagInput, TagToggle, TagTabs, TagCommandPalette, TagDataGrid, TagMenu:
+	case TagDivider, TagSpacer, TagSlot, TagSlider, TagInput, TagToggle, TagTabs, TagSegmented, TagIcon, TagIconBtn, TagInclude, TagCommandPalette, TagDataGrid, TagMenu:
 		return true
 	default:
 		return false
@@ -753,7 +806,58 @@ func parseAttrs(s string, node *Node, styles map[string]StyleRule) {
 		case "on:change", "on:select":
 			node.OnChange = strings.TrimSpace(val)
 		case "name":
-			node.SlotName = strings.TrimSpace(val)
+			if node.Kind == TagIcon {
+				node.IconName = strings.TrimSpace(val)
+			} else {
+				node.SlotName = strings.TrimSpace(val)
+			}
+		case "icon":
+			node.IconName = strings.TrimSpace(val)
+		case "size":
+			if f, err := strconv.ParseFloat(val, 32); err == nil && f > 0 {
+				node.IconSize = float32(f)
+			}
+		case "anchor":
+			node.Anchor = strings.ToLower(strings.TrimSpace(val))
+		case "inset":
+			if f, err := strconv.ParseFloat(val, 32); err == nil {
+				node.InsetX = float32(f)
+				node.InsetY = float32(f)
+			}
+		case "inset-x":
+			if f, err := strconv.ParseFloat(val, 32); err == nil {
+				node.InsetX = float32(f)
+			}
+		case "inset-y":
+			if f, err := strconv.ParseFloat(val, 32); err == nil {
+				node.InsetY = float32(f)
+			}
+		case "active":
+			expr := strings.TrimSpace(val)
+			if strings.HasPrefix(expr, "!") {
+				node.ActiveNegated = true
+				expr = strings.TrimSpace(expr[1:])
+			}
+			node.ActiveExpr = expr
+		case "title":
+			node.Title = val
+		case "open":
+			node.HasOpenAttr = true
+			expr := strings.TrimSpace(val)
+			switch strings.ToLower(expr) {
+			case "true", "1":
+				node.OpenDefault = true
+			case "false", "0":
+				node.OpenDefault = false
+			default:
+				if strings.HasPrefix(expr, "!") {
+					node.OpenNegated = true
+					expr = strings.TrimSpace(expr[1:])
+				}
+				node.OpenExpr = expr
+			}
+		case "src":
+			node.IncludeSrc = strings.TrimSpace(val)
 		case "min":
 			if f, err := strconv.ParseFloat(val, 32); err == nil {
 				node.Min = float32(f)
@@ -794,115 +898,4 @@ func parseAttrs(s string, node *Node, styles map[string]StyleRule) {
 			node.Vertical = strings.EqualFold(val, "vertical")
 		}
 	}
-}
-
-func applyStyleRule(node *Node, rule StyleRule) {
-	if rule.HasRadius {
-		node.Radius = rule.Radius
-		node.HasRadius = true
-	}
-	if rule.HasPad {
-		node.Pad = rule.Pad
-	}
-	if rule.HasGap {
-		node.Gap = rule.Gap
-	}
-	if rule.HasGlass {
-		node.GlassStyle = rule.Glass
-		node.HasGlass = true
-	}
-	if rule.HasBg {
-		node.Bg = rule.Bg
-		node.HasBg = true
-	}
-	if rule.HasFg {
-		node.Fg = rule.Fg
-		node.HasFg = true
-	}
-}
-
-// parseInlineMarkdown pre-parses **bold**, *italic*, and `code` spans plus {{key}} templates.
-func parseInlineMarkdown(s string) []TextSpan {
-	var spans []TextSpan
-	i := 0
-	n := len(s)
-	plainStart := 0
-
-	flushPlain := func(end int) {
-		if end > plainStart {
-			spans = append(spans, TextSpan{
-				Style: SpanPlain,
-				Parts: parseTemplateParts(s[plainStart:end]),
-			})
-		}
-	}
-
-	for i < n {
-		if i+1 < n && s[i] == '*' && s[i+1] == '*' {
-			if closeIdx := strings.Index(s[i+2:], "**"); closeIdx > 0 {
-				flushPlain(i)
-				spans = append(spans, TextSpan{
-					Style: SpanBold,
-					Parts: parseTemplateParts(s[i+2 : i+2+closeIdx]),
-				})
-				i = i + 2 + closeIdx + 2
-				plainStart = i
-				continue
-			}
-		}
-		if s[i] == '`' {
-			if closeIdx := strings.IndexByte(s[i+1:], '`'); closeIdx > 0 {
-				flushPlain(i)
-				spans = append(spans, TextSpan{
-					Style: SpanCode,
-					Parts: parseTemplateParts(s[i+1 : i+1+closeIdx]),
-				})
-				i = i + 1 + closeIdx + 1
-				plainStart = i
-				continue
-			}
-		}
-		if s[i] == '*' {
-			if closeIdx := strings.IndexByte(s[i+1:], '*'); closeIdx > 0 {
-				flushPlain(i)
-				spans = append(spans, TextSpan{
-					Style: SpanItalic,
-					Parts: parseTemplateParts(s[i+1 : i+1+closeIdx]),
-				})
-				i = i + 1 + closeIdx + 1
-				plainStart = i
-				continue
-			}
-		}
-		i++
-	}
-	flushPlain(n)
-	return spans
-}
-
-func parseTemplateParts(s string) []TemplatePart {
-	var parts []TemplatePart
-	i := 0
-	for i < len(s) {
-		openIdx := strings.Index(s[i:], "{{")
-		if openIdx < 0 {
-			parts = append(parts, TemplatePart{Text: s[i:]})
-			break
-		}
-		if openIdx > 0 {
-			parts = append(parts, TemplatePart{Text: s[i : i+openIdx]})
-		}
-		varStart := i + openIdx + 2
-		closeIdx := strings.Index(s[varStart:], "}}")
-		if closeIdx < 0 {
-			parts = append(parts, TemplatePart{Text: s[i+openIdx:]})
-			break
-		}
-		key := strings.TrimSpace(s[varStart : varStart+closeIdx])
-		if key != "" {
-			parts = append(parts, TemplatePart{IsVar: true, Text: key})
-		}
-		i = varStart + closeIdx + 2
-	}
-	return parts
 }
