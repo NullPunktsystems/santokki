@@ -12,7 +12,6 @@ import (
 	"io"
 	"math"
 	"os"
-	"os/exec"
 	"runtime"
 	"strconv"
 	"sync"
@@ -59,6 +58,8 @@ import (
 #include "wayland_text_input.h"
 #include "wayland_xdg_shell.h"
 #include "wayland_xdg_decoration.h"
+#include "wayland_fractional_scale.h"
+#include "wayland_viewporter.h"
 
 extern const struct wl_registry_listener gio_registry_listener;
 extern const struct wl_surface_listener gio_surface_listener;
@@ -89,6 +90,8 @@ type wlDisplay struct {
 	shm               *C.struct_wl_shm
 	dataDeviceManager *C.struct_wl_data_device_manager
 	decor             *C.struct_zxdg_decoration_manager_v1
+	fracScaleMgr      *C.struct_wp_fractional_scale_manager_v1
+	viewporter        *C.struct_wp_viewporter
 	seat              *wlSeat
 	xkb               *xkb.Context
 	outputMap         map[C.uint32_t]*C.struct_wl_output
@@ -163,6 +166,8 @@ type window struct {
 	wmSurf     *C.struct_xdg_surface
 	topLvl     *C.struct_xdg_toplevel
 	decor      *C.struct_zxdg_toplevel_decoration_v1
+	fracScale  *C.struct_wp_fractional_scale_v1
+	viewport   *C.struct_wp_viewport
 	ppdp, ppsp float32
 	scroll     struct {
 		time  time.Duration
@@ -212,8 +217,9 @@ type window struct {
 
 	animating bool
 	// The most recent configure serial waiting to be ack'ed.
-	serial C.uint32_t
-	scale  int
+	serial       C.uint32_t
+	scale        int
+	fracScale120 int // preferred_scale in 1/120ths from wp_fractional_scale_v1 (0 if unused)
 	// size is the unscaled window size (unlike config.Size which is scaled).
 	size         image.Point
 	config       Config
@@ -417,6 +423,7 @@ func (d *wlDisplay) createNativeWindow(options []Option) (*window, error) {
 	C.wl_surface_add_listener(w.surf, &C.gio_surface_listener, unsafe.Pointer(w.surf))
 	C.xdg_surface_add_listener(w.wmSurf, &C.gio_xdg_surface_listener, unsafe.Pointer(w.surf))
 	C.xdg_toplevel_add_listener(w.topLvl, &C.gio_xdg_toplevel_listener, unsafe.Pointer(w.surf))
+	w.attachFractionalScale(d)
 
 	if d.decor != nil {
 		w.decor = C.zxdg_decoration_manager_v1_get_toplevel_decoration(d.decor, w.topLvl)
@@ -590,6 +597,7 @@ func gio_onToplevelConfigure(data unsafe.Pointer, topLvl *C.struct_xdg_toplevel,
 	w := callbackLoad(data).(*window)
 	if width != 0 && height != 0 {
 		w.size = image.Pt(int(width), int(height))
+		w.syncViewport()
 		w.updateOpaqueRegion()
 	}
 }
@@ -693,6 +701,10 @@ func gio_onRegistryGlobal(data unsafe.Pointer, reg *C.struct_wl_registry, name C
 	switch C.GoString(cintf) {
 	case "wl_compositor":
 		d.compositor = (*C.struct_wl_compositor)(C.wl_registry_bind(reg, name, &C.wl_compositor_interface, 3))
+	case "wp_fractional_scale_manager_v1":
+		d.fracScaleMgr = (*C.struct_wp_fractional_scale_manager_v1)(C.wl_registry_bind(reg, name, &C.wp_fractional_scale_manager_v1_interface, 1))
+	case "wp_viewporter":
+		d.viewporter = (*C.struct_wp_viewporter)(C.wl_registry_bind(reg, name, &C.wp_viewporter_interface, 1))
 	case "wl_output":
 		output := (*C.struct_wl_output)(C.wl_registry_bind(reg, name, &C.wl_output_interface, 2))
 		C.wl_output_add_listener(output, &C.gio_output_listener, unsafe.Pointer(d.disp))
@@ -814,9 +826,10 @@ func gio_onTouchDown(data unsafe.Pointer, touch *C.struct_wl_touch, serial, t C.
 	s.serial = serial
 	w := callbackLoad(unsafe.Pointer(surf)).(*window)
 	s.touchFoci[id] = w
+	scale := w.scaleFactor()
 	w.lastTouch = f32.Point{
-		X: fromFixed(x) * float32(w.scale),
-		Y: fromFixed(y) * float32(w.scale),
+		X: fromFixed(x) * scale,
+		Y: fromFixed(y) * scale,
 	}
 	w.ProcessEvent(pointer.Event{
 		Kind:      pointer.Press,
@@ -848,9 +861,10 @@ func gio_onTouchUp(data unsafe.Pointer, touch *C.struct_wl_touch, serial, t C.ui
 func gio_onTouchMotion(data unsafe.Pointer, touch *C.struct_wl_touch, t C.uint32_t, id C.int32_t, x, y C.wl_fixed_t) {
 	s := callbackLoad(data).(*wlSeat)
 	w := s.touchFoci[id]
+	scale := w.scaleFactor()
 	w.lastTouch = f32.Point{
-		X: fromFixed(x) * float32(w.scale),
-		Y: fromFixed(y) * float32(w.scale),
+		X: fromFixed(x) * scale,
+		Y: fromFixed(y) * scale,
 	}
 	w.ProcessEvent(pointer.Event{
 		Kind:      pointer.Move,
@@ -886,7 +900,8 @@ func gio_onPointerEnter(data unsafe.Pointer, pointer *C.struct_wl_pointer, seria
 	w := callbackLoad(unsafe.Pointer(surf)).(*window)
 	s.pointerFocus = w
 	w.setCursor(pointer, serial)
-	w.lastPos = f32.Point{X: fromFixed(x), Y: fromFixed(y)}
+	scale := w.scaleFactor()
+	w.lastPos = f32.Point{X: fromFixed(x) * scale, Y: fromFixed(y) * scale}
 	w.motion.reset()
 }
 
@@ -911,7 +926,7 @@ func gio_onPointerMotion(data unsafe.Pointer, p *C.struct_wl_pointer, t C.uint32
 		return
 	}
 	w.resetFling()
-	scale := float32(w.scale)
+	scale := w.scaleFactor()
 	pos := f32.Point{
 		X: fromFixed(x) * scale,
 		Y: fromFixed(y) * scale,
@@ -1139,20 +1154,21 @@ func (w *window) Configure(options []Option) {
 		switch prev.Mode {
 		case Fullscreen:
 			w.config.Mode = Windowed
-			w.size = w.wsize.Div(w.scale)
+			w.size = w.unscaleSize(w.wsize)
 			C.xdg_toplevel_unset_fullscreen(w.topLvl)
 		case Minimized:
 			w.config.Mode = Windowed
 		case Maximized:
 			w.config.Mode = Windowed
-			w.size = w.wsize.Div(w.scale)
+			w.size = w.unscaleSize(w.wsize)
 			C.xdg_toplevel_unset_maximized(w.topLvl)
 		}
 		w.setTitle(prev, cnf)
 		if prev.Size != cnf.Size {
 			w.config.Size = cnf.Size
-			w.config.Size.Y += int(w.decoHeight()) * w.scale
-			w.size = w.config.Size.Div(w.scale)
+			w.config.Size.Y += int(math.Round(float64(w.decoHeight()) * float64(w.scaleFactor())))
+			w.size = w.unscaleSize(w.config.Size)
+			w.syncViewport()
 		}
 		w.config.MinSize = cnf.MinSize
 		w.config.MaxSize = cnf.MaxSize
@@ -1163,10 +1179,10 @@ func (w *window) Configure(options []Option) {
 
 func (w *window) setWindowConstraints() {
 	decoHeight := w.decoHeight()
-	if scaled := w.config.MinSize.Div(w.scale); scaled != (image.Point{}) {
+	if scaled := w.unscaleSize(w.config.MinSize); scaled != (image.Point{}) {
 		C.xdg_toplevel_set_min_size(w.topLvl, C.int32_t(scaled.X), C.int32_t(scaled.Y+decoHeight))
 	}
-	if scaled := w.config.MaxSize.Div(w.scale); scaled != (image.Point{}) {
+	if scaled := w.unscaleSize(w.config.MaxSize); scaled != (image.Point{}) {
 		C.xdg_toplevel_set_max_size(w.topLvl, C.int32_t(scaled.X), C.int32_t(scaled.Y+decoHeight))
 	}
 }
@@ -1604,6 +1620,7 @@ func (w *window) destroy() {
 	if w.topLvl != nil {
 		C.xdg_toplevel_destroy(w.topLvl)
 	}
+	w.destroyFractionalScale()
 	if w.surf != nil {
 		C.wl_surface_destroy(w.surf)
 	}
@@ -1675,7 +1692,7 @@ func (s *wlSeat) sendCursorRectangle(w *window) {
 	sel := w.w.EditorState().Selection
 	top := sel.Transform.Transform(sel.Caret.Pos.Sub(f32.Pt(0, sel.Caret.Ascent)))
 	bottom := sel.Transform.Transform(sel.Caret.Pos.Add(f32.Pt(0, sel.Caret.Descent)))
-	scale := float32(max(1, w.scale))
+	scale := w.scaleFactor()
 	minX, maxX := min(top.X, bottom.X)/scale, max(top.X, bottom.X)/scale
 	minY, maxY := min(top.Y, bottom.Y)/scale, max(top.Y, bottom.Y)/scale
 	x, y := math.Floor(float64(minX)), math.Floor(float64(minY))
@@ -1995,7 +2012,9 @@ func (w *window) updateOutputs() {
 	if found && scale != w.scale {
 		w.scale = scale
 		w.fullDamage = true
-		C.wl_surface_set_buffer_scale(w.surf, C.int32_t(w.scale))
+		if w.fracScale120 == 0 || w.viewport == nil {
+			C.wl_surface_set_buffer_scale(w.surf, C.int32_t(w.scale))
+		}
 		w.draw(true)
 	}
 	if found {
@@ -2004,10 +2023,11 @@ func (w *window) updateOutputs() {
 }
 
 func (w *window) getConfig() (image.Point, unit.Metric) {
-	size := w.size.Mul(w.scale)
+	size := w.scaleSize(w.size)
+	sf := w.scaleFactor()
 	return size, unit.Metric{
-		PxPerDp: w.ppdp * float32(w.scale),
-		PxPerSp: w.ppsp * float32(w.scale),
+		PxPerDp: w.ppdp * sf,
+		PxPerSp: w.ppsp * sf,
 	}
 }
 
@@ -2213,20 +2233,6 @@ func (w *window) NewContext() (context, error) {
 	return nil, errors.New("wayland: no available GPU backends")
 }
 
-// detectUIScale reports the system UI scale, or 1.0 if it fails.
-func detectUIScale() float32 {
-	// TODO: What about other window environments?
-	out, err := exec.Command("gsettings", "get", "org.gnome.desktop.interface", "text-scaling-factor").Output()
-	if err != nil {
-		return 1.0
-	}
-	scale, err := strconv.ParseFloat(string(bytes.TrimSpace(out)), 32)
-	if err != nil {
-		return 1.0
-	}
-	return float32(scale)
-}
-
 func newWLDisplay() (*wlDisplay, error) {
 	d := &wlDisplay{
 		outputMap:    make(map[C.uint32_t]*C.struct_wl_output),
@@ -2294,6 +2300,7 @@ func (d *wlDisplay) destroy() {
 	if d.decor != nil {
 		C.zxdg_decoration_manager_v1_destroy(d.decor)
 	}
+	d.destroyFractionalScaleGlobals()
 	if d.shm != nil {
 		C.wl_shm_destroy(d.shm)
 	}
@@ -2314,13 +2321,4 @@ func (d *wlDisplay) destroy() {
 		callbackDelete(unsafe.Pointer(d.disp))
 		d.disp = nil
 	}
-}
-
-// fromFixed converts a Wayland wl_fixed_t 23.8 number to float32.
-func fromFixed(v C.wl_fixed_t) float32 {
-	// Convert to float64 to avoid overflow.
-	// From wayland-util.h.
-	b := ((1023 + 44) << 52) + (1 << 51) + uint64(v)
-	f := math.Float64frombits(b) - (3 << 43)
-	return float32(f)
 }

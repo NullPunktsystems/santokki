@@ -77,8 +77,8 @@ float4 PSMain(PSInput input) : SV_TARGET {
     float2 basePx = uRectOriginAndSize.xy + input.localPx;
 
     float vY = saturate((input.localPx.y + 0.5) / max(size.y, 1.0));
-    float topGlow = pow(max(1.0 - vY * 2.1, 0.0), 2.0) * 0.075;
-    float botBounce = pow(max((vY - 0.55) / 0.45, 0.0), 2.2) * 0.028;
+    float topGlow = pow(max(1.0 - vY * 3.5714, 0.0), 1.8) * 0.08;
+    float botBounce = pow(max((vY - 0.60) / 0.40, 0.0), 2.2) * 0.025;
     float3 domeSheen = float3(0.86, 0.92, 1.0) * topGlow + float3(0.78, 0.86, 0.98) * botBounce;
 
     float2 ap = abs(input.localPx + float2(0.5, 0.5) - halfSize);

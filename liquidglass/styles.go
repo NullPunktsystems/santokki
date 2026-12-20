@@ -87,10 +87,10 @@ func ParamsForTintedStyle(style StylePreset, accent color.NRGBA, dark bool, back
 		// linear-sRGB calibrated translucent tint (keeps crisp legibility even over
 		// bright white aircraft surfaces), 1-pass silky micro-frost, proportional
 		// bevel (<=0.26*minDim), subtle 0.008 dispersion, and Gaussian 1px rim.
-		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 42}
+		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 120}
 		spec := float32(1.00)
 		if dark {
-			tint = color.NRGBA{R: 28, G: 36, B: 52, A: 42}
+			tint = color.NRGBA{R: 16, G: 21, B: 30, A: 108}
 			spec = 1.15
 		}
 		return Params{
@@ -110,22 +110,22 @@ func ParamsForTintedStyle(style StylePreset, accent color.NRGBA, dark bool, back
 		}
 
 	case StyleFrosted:
-		// Silky subsurface satin frost (4-pass Dual-Kawase diffusion) for floating
-		// panels, inspectors, dropdowns, and modals: seamless luminous frosted
-		// glass with ZERO 14px picture-frame seam.
-		tint := color.NRGBA{R: 255, G: 255, B: 255, A: 128}
+		// Smoked obsidian frosted glass in dark mode (guaranteed high-contrast
+		// legibility even over pure #FFFFFF aircraft fuselages while visibly
+		// refracting & blurring behind it); luminous frosted quartz in light mode.
+		tint := color.NRGBA{R: 248, G: 250, B: 252, A: 165}
 		spec := float32(0.90)
 		if dark {
-			tint = color.NRGBA{R: 130, G: 152, B: 190, A: 26}
-			spec = 0.95
+			tint = color.NRGBA{R: 12, G: 15, B: 22, A: 145}
+			spec = 1.05
 		}
 		return Params{
 			CornerRadius:     radius,
 			SquircleN:        4.0,
 			BevelWidth:       14.0,
 			Thickness:        22.0,
-			IOR:              1.44,
-			Dispersion:       0.008,
+			IOR:              1.46,
+			Dispersion:       0.010,
 			BlurPasses:       4,
 			Tint:             tint,
 			FresnelF0:        0.048,

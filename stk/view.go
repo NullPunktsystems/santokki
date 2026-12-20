@@ -34,6 +34,9 @@ type View struct {
 	hoverTime   []time.Time
 	bools       []widget.Bool
 	floats      []widget.Float
+	sliderDrag  []bool
+	sliderHover []bool
+	sliderFocus []bool
 	editors     []widget.Editor
 	lists       []widget.List
 	splits      []*splitter.Split
@@ -186,7 +189,7 @@ func (v *View) allocateWidgetPool() {
 	for i := range v.nodes {
 		n := &v.nodes[i]
 		switch n.Kind {
-		case TagButton, TagIconBtn:
+		case TagButton, TagIconBtn, TagSwatch:
 			n.ClickIdx = int32(len(v.clicks))
 			v.clicks = append(v.clicks, widget.Clickable{})
 		case TagTabs, TagSegmented:
@@ -223,7 +226,10 @@ func (v *View) allocateWidgetPool() {
 			v.bools = append(v.bools, widget.Bool{})
 		case TagSlider:
 			n.FloatIdx = int32(len(v.floats))
-			v.floats = append(v.floats, widget.Float{})
+			v.floats = append(v.floats, widget.Float{Value: n.ValueDefault})
+			v.sliderDrag = append(v.sliderDrag, false)
+			v.sliderHover = append(v.sliderHover, false)
+			v.sliderFocus = append(v.sliderFocus, false)
 		case TagInput:
 			n.EditorIdx = int32(len(v.editors))
 			v.editors = append(v.editors, widget.Editor{SingleLine: true, Submit: true})
