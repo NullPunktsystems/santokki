@@ -87,7 +87,7 @@ func (c *wlContext) Unlock() {
 
 func (c *wlContext) SetPresentMode(mode PresentMode) error {
 	switch mode {
-	case PresentFIFO:
+	case PresentDefault, PresentFIFO:
 		c.Context.EnableVSync(true)
 	case PresentMailbox:
 		c.Context.EnableVSync(false)

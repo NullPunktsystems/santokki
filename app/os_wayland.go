@@ -314,7 +314,9 @@ func (d *wlDisplay) writeClipboard(content []byte) error {
 	s.source = C.wl_data_device_manager_create_data_source(d.dataDeviceManager)
 	C.wl_data_source_add_listener(s.source, &C.gio_data_source_listener, unsafe.Pointer(s.seat))
 	for _, mime := range clipboardMimeTypes {
-		C.wl_data_source_offer(s.source, C.CString(mime))
+		cmime := C.CString(mime)
+		C.wl_data_source_offer(s.source, cmime)
+		C.free(unsafe.Pointer(cmime))
 	}
 	C.wl_data_device_set_selection(s.dataDev, s.source, s.serial)
 	return nil
