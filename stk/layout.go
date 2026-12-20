@@ -118,6 +118,8 @@ func (v *View) layoutNode(gtx layout.Context, th *material.Theme, state State, a
 			}
 		}
 		return layout.Dimensions{}
+	case TagViewport:
+		return v.layoutViewport(gtx, n)
 	default:
 		return layout.Dimensions{}
 	}
@@ -492,10 +494,8 @@ func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State,
 	var click *widget.Clickable
 	if n.ClickIdx >= 0 && int(n.ClickIdx) < len(v.clicks) {
 		click = &v.clicks[n.ClickIdx]
-		if click.Clicked(gtx) && n.OnClick != "" && actions != nil {
-			if fn, ok := actions[n.OnClick]; ok && fn != nil {
-				fn(Event{Action: n.OnClick, Bind: n.BindKey})
-			}
+		if click.Clicked(gtx) && n.OnClick != "" {
+			v.dispatchAction(actions, n.OnClick, Event{Action: n.OnClick, Bind: n.BindKey})
 		}
 	}
 
@@ -638,11 +638,7 @@ func (v *View) layoutSlider(gtx layout.Context, th *material.Theme, state State,
 		if state != nil && n.BindKey != "" {
 			state[n.BindKey] = fl.Value
 		}
-		if n.OnChange != "" && actions != nil {
-			if fn, ok := actions[n.OnChange]; ok && fn != nil {
-				fn(Event{Action: n.OnChange, Bind: n.BindKey, Value: fl.Value})
-			}
-		}
+		v.dispatchChange(actions, n.OnChange, Event{Action: n.OnChange, Bind: n.BindKey, Value: fl.Value})
 	}
 	var norm float32
 	if span := maxV - minV; span > 0 {
@@ -689,11 +685,7 @@ func (v *View) layoutToggle(gtx layout.Context, th *material.Theme, state State,
 		if state != nil && n.BindKey != "" {
 			state[n.BindKey] = bl.Value
 		}
-		if n.OnChange != "" && actions != nil {
-			if fn, ok := actions[n.OnChange]; ok && fn != nil {
-				fn(Event{Action: n.OnChange, Bind: n.BindKey, Value: bl.Value})
-			}
-		}
+		v.dispatchChange(actions, n.OnChange, Event{Action: n.OnChange, Bind: n.BindKey, Value: bl.Value})
 	}
 
 	w := gtx.Dp(36)
@@ -732,11 +724,7 @@ func (v *View) layoutInput(gtx layout.Context, th *material.Theme, state State, 
 			if state != nil && n.BindKey != "" {
 				state[n.BindKey] = txt
 			}
-			if n.OnChange != "" && actions != nil {
-				if fn, ok := actions[n.OnChange]; ok && fn != nil {
-					fn(Event{Action: n.OnChange, Bind: n.BindKey, Value: txt})
-				}
-			}
+			v.dispatchChange(actions, n.OnChange, Event{Action: n.OnChange, Bind: n.BindKey, Value: txt})
 		}
 	}
 
@@ -865,11 +853,7 @@ func (v *View) layoutCommandPalette(gtx layout.Context, th *material.Theme, stat
 		if handler == "" {
 			handler = n.OnClick
 		}
-		if handler != "" && actions != nil {
-			if fn, exists := actions[handler]; exists && fn != nil {
-				fn(Event{Action: handler, Bind: n.BindKey, Value: chosen.ID})
-			}
-		}
+		v.dispatchChange(actions, handler, Event{Action: handler, Bind: n.BindKey, Value: chosen.ID})
 	}
 	if !pal.Open {
 		return layout.Dimensions{}
@@ -955,11 +939,7 @@ func (v *View) layoutMenu(gtx layout.Context, th *material.Theme, state State, a
 		if handler == "" {
 			handler = n.OnChange
 		}
-		if handler != "" && actions != nil {
-			if fn, exists := actions[handler]; exists && fn != nil {
-				fn(Event{Action: handler, Bind: n.BindKey, Value: chosen.ID})
-			}
-		}
+		v.dispatchAction(actions, handler, Event{Action: handler, Bind: n.BindKey, Value: chosen.ID})
 	}
 	if !m.Open {
 		return layout.Dimensions{}

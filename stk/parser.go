@@ -48,6 +48,7 @@ const (
 	TagAccordion
 	TagModal
 	TagInclude
+	TagViewport
 )
 
 // SpanStyle represents inline Markdown styling inside text nodes.
@@ -95,6 +96,7 @@ type Node struct {
 	NextSibling int32 // -1 if none
 
 	// Common layout/style properties (resolved from inline attrs + style class).
+	ID         string
 	Class      string
 	Gap        float32
 	Pad        float32
@@ -169,8 +171,9 @@ type Node struct {
 	SpringIdx  int32
 	AccOpenIdx int32
 	PaletteIdx int32
-	GridIdx    int32
-	MenuIdx    int32
+	GridIdx     int32
+	MenuIdx     int32
+	ViewportIdx int32
 }
 
 // Parse parses a .stk segmented document into a pre-compiled zero-alloc View.
@@ -394,6 +397,8 @@ func tagKindFromName(name string) (TagKind, bool) {
 		return TagModal, true
 	case "include":
 		return TagInclude, true
+	case "viewport":
+		return TagViewport, true
 	default:
 		return TagRoot, false
 	}
@@ -499,6 +504,7 @@ func (v *View) parseUIFragment(src string, rootParent int32, resolve includeReso
 				PaletteIdx:  -1,
 				GridIdx:     -1,
 				MenuIdx:     -1,
+				ViewportIdx: -1,
 			}
 			parseAttrs(attrStr, &node, v.styles)
 
@@ -568,6 +574,7 @@ func (v *View) parseUIFragment(src string, rootParent int32, resolve includeReso
 						PaletteIdx:  -1,
 						GridIdx:     -1,
 						MenuIdx:     -1,
+						ViewportIdx: -1,
 					}
 					wIdx := int32(len(v.nodes))
 					v.nodes = append(v.nodes, wrap)
@@ -631,7 +638,7 @@ func (v *View) parseUIFragment(src string, rootParent int32, resolve includeReso
 
 func isVoidTag(k TagKind) bool {
 	switch k {
-	case TagDivider, TagSpacer, TagSlot, TagSlider, TagInput, TagToggle, TagTabs, TagSegmented, TagIcon, TagIconBtn, TagInclude, TagCommandPalette, TagDataGrid, TagMenu:
+	case TagDivider, TagSpacer, TagSlot, TagSlider, TagInput, TagToggle, TagTabs, TagSegmented, TagIcon, TagIconBtn, TagInclude, TagCommandPalette, TagDataGrid, TagMenu, TagViewport:
 		return true
 	default:
 		return false
@@ -738,6 +745,8 @@ func parseAttrs(s string, node *Node, styles map[string]StyleRule) {
 		}
 
 		switch key {
+		case "id":
+			node.ID = strings.TrimSpace(val)
 		case "class":
 			node.Class = val
 			for _, cls := range strings.Fields(val) {

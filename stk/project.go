@@ -50,6 +50,7 @@ type Project struct {
 	binding     *StructBinding
 	backdrop    *image.RGBA
 	extBackdrop *paint.ExternalImageHandle
+	vpRuntime   *viewportRuntime
 	lastErr     error
 	lastCheck   time.Time
 }
@@ -303,6 +304,7 @@ func (p *Project) compileFileLocked(rel string) (*View, map[string]struct{}, err
 		scratch:     make([]byte, 0, 256),
 		backdrop:    p.backdrop,
 		extBackdrop: p.extBackdrop,
+		vpRuntime:   p.vpRuntime,
 	}
 	for k, rule := range p.sharedStyles {
 		v.styles[k] = rule
@@ -601,6 +603,18 @@ func (p *Project) SetExternalBackdrop(handle *paint.ExternalImageHandle) {
 	p.extBackdrop = handle
 	for _, v := range p.screens {
 		v.SetExternalBackdrop(handle)
+	}
+}
+
+func (p *Project) setViewportRuntime(rt *viewportRuntime) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.vpRuntime = rt
+	for _, v := range p.screens {
+		v.vpRuntime = rt
 	}
 }
 

@@ -175,11 +175,7 @@ func (v *View) layoutSegmentedPill(gtx layout.Context, th *material.Theme, state
 				if state != nil && n.BindKey != "" {
 					state[n.BindKey] = i
 				}
-				if n.OnChange != "" && actions != nil {
-					if fn, ok := actions[n.OnChange]; ok && fn != nil {
-						fn(Event{Action: n.OnChange, Bind: n.BindKey, Value: i, Index: i})
-					}
-				}
+				v.dispatchChange(actions, n.OnChange, Event{Action: n.OnChange, Bind: n.BindKey, Value: i, Index: i})
 			}
 		}
 	}
@@ -318,10 +314,8 @@ func (v *View) layoutIconBtn(gtx layout.Context, th *material.Theme, state State
 	var click *widget.Clickable
 	if n.ClickIdx >= 0 && int(n.ClickIdx) < len(v.clicks) {
 		click = &v.clicks[n.ClickIdx]
-		if click.Clicked(gtx) && n.OnClick != "" && actions != nil {
-			if fn, ok := actions[n.OnClick]; ok && fn != nil {
-				fn(Event{Action: n.OnClick, Bind: n.BindKey})
-			}
+		if click.Clicked(gtx) && n.OnClick != "" {
+			v.dispatchAction(actions, n.OnClick, Event{Action: n.OnClick, Bind: n.BindKey})
 		}
 	}
 	active := false
@@ -419,11 +413,7 @@ func (v *View) layoutAccordion(gtx layout.Context, th *material.Theme, state Sta
 			} else if n.AccOpenIdx >= 0 && int(n.AccOpenIdx) < len(v.accOpen) {
 				v.accOpen[n.AccOpenIdx] = isOpen
 			}
-			if n.OnChange != "" && actions != nil {
-				if fn, ok := actions[n.OnChange]; ok && fn != nil {
-					fn(Event{Action: n.OnChange, Bind: n.OpenExpr, Value: isOpen})
-				}
-			}
+			v.dispatchChange(actions, n.OnChange, Event{Action: n.OnChange, Bind: n.OpenExpr, Value: isOpen})
 		}
 	}
 

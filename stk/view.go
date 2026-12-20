@@ -44,10 +44,12 @@ type View struct {
 	grids       []*datagrid.Grid
 	menus       []*menu.Menu
 	menuItems   [][]menu.Item
+	viewports   []viewportState
 
 	// Shared backdrop handles propagated to all <glass> and <modal> nodes.
 	backdrop    *image.RGBA
 	extBackdrop *paint.ExternalImageHandle
+	vpRuntime   *viewportRuntime
 
 	// Reusable per-frame scratch buffers (0 allocs steady-state).
 	scratch     []byte
@@ -270,7 +272,13 @@ func (v *View) allocateWidgetPool() {
 				}
 			}
 			v.menuItems = append(v.menuItems, items)
+		case TagViewport:
+			n.ViewportIdx = int32(len(v.viewports))
+			v.viewports = append(v.viewports, viewportState{})
 		}
+	}
+	for i := range v.viewports {
+		v.viewports[i].initFilters()
 	}
 	v.childMacros = make([]op.CallOp, 0, 16)
 	v.childDims = make([]layout.Dimensions, 0, 16)
