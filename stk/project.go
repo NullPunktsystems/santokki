@@ -642,6 +642,10 @@ func (p *Project) setViewportRuntime(rt *viewportRuntime) {
 // 0 heap allocations per steady-state frame. For LoadDir projects, live mtime
 // hot-reload checks are throttled to once per 200ms when gtx.Now advances.
 func (p *Project) Layout(gtx layout.Context, screenName string, th *material.Theme, actions Actions, slots Slots) layout.Dimensions {
+	return p.layoutWithSnapshot(gtx, screenName, th, actions, slots, nil)
+}
+
+func (p *Project) layoutWithSnapshot(gtx layout.Context, screenName string, th *material.Theme, actions Actions, slots Slots, rec *snapshotRecorder) layout.Dimensions {
 	if p == nil {
 		return layout.Dimensions{}
 	}
@@ -656,7 +660,7 @@ func (p *Project) Layout(gtx layout.Context, screenName string, th *material.The
 	if v == nil {
 		return layout.Dimensions{}
 	}
-	return v.Layout(gtx, th, st, actions, slots)
+	return v.layoutWithSnapshot(gtx, th, st, actions, slots, rec)
 }
 
 // Schema aggregates sorted screen names and merged Defaults, Actions, Bindings,

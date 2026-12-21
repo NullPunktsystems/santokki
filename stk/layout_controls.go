@@ -62,7 +62,7 @@ func writeSliderState(state State, key string, val float32) {
 	}
 }
 
-func (v *View) layoutSlider(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node) layout.Dimensions {
+func (v *View) layoutSlider(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node, origin image.Point) layout.Dimensions {
 	if n == nil || th == nil || n.FloatIdx < 0 || int(n.FloatIdx) >= len(v.floats) {
 		return layout.Dimensions{}
 	}
@@ -259,10 +259,19 @@ func (v *View) layoutSlider(gtx layout.Context, th *material.Theme, state State,
 
 	area.Pop()
 	tOff.Pop()
-	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(w, totalH))}
+	dims := layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(w, totalH))}
+	if v.snapRec != nil {
+		innerW := dims.Size.X
+		if n.Label != "" {
+			valW, _ := v.snapRec.measureSingleLineText(gtx, th, font.Font{Typeface: th.Face, Weight: font.SemiBold}, max(th.TextSize-1, 11), formatSliderValue(fl.Value, n.Step))
+			innerW = max(0, dims.Size.X-valW-gtx.Dp(4))
+		}
+		v.snapRecordSingleLineControl(gtx, th, "slider", snapshotNodeID(n), n.Label, origin, dims.Size, !n.Disabled, font.Font{Typeface: th.Face, Weight: font.Medium}, max(th.TextSize-1, 11), innerW)
+	}
+	return dims
 }
 
-func (v *View) layoutSwatch(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node, loopVar string, loopVal any) layout.Dimensions {
+func (v *View) layoutSwatch(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
 	if n == nil || th == nil {
 		return layout.Dimensions{}
 	}
@@ -337,6 +346,9 @@ func (v *View) layoutSwatch(gtx layout.Context, th *material.Theme, state State,
 		return layout.Dimensions{Size: sz}
 	}
 
+	if v.snapRec != nil {
+		v.snapRec.recordLeaf("swatch", snapshotNodeID(n), "", image.Rectangle{Min: origin, Max: origin.Add(sz)}, !n.Disabled, 0, 0, false)
+	}
 	if click != nil && !n.Disabled {
 		cgtx := gtx
 		cgtx.Constraints = layout.Exact(sz)
@@ -383,7 +395,7 @@ func (v *View) layoutMarquee(gtx layout.Context, th *material.Theme, state State
 	return layout.Dimensions{Size: gtx.Constraints.Max}
 }
 
-func (v *View) layoutToggle(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node) layout.Dimensions {
+func (v *View) layoutToggle(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node, origin image.Point) layout.Dimensions {
 	if n == nil || th == nil || n.BoolIdx < 0 || int(n.BoolIdx) >= len(v.bools) {
 		return layout.Dimensions{}
 	}
@@ -413,10 +425,14 @@ func (v *View) layoutToggle(gtx layout.Context, th *material.Theme, state State,
 	paint.FillShape(gtx.Ops, bg, clip.UniformRRect(image.Rect(0, 0, w, h), h/2).Op(gtx.Ops))
 	knobD := h - gtx.Dp(6)
 	paint.FillShape(gtx.Ops, th.Palette.Fg, clip.Ellipse(image.Rect(knobX, gtx.Dp(3), knobX+knobD, gtx.Dp(3)+knobD)).Op(gtx.Ops))
-	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(w, h))}
+	dims := layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(w, h))}
+	if v.snapRec != nil {
+		v.snapRec.recordLeaf("toggle", snapshotNodeID(n), "", image.Rectangle{Min: origin, Max: origin.Add(dims.Size)}, !n.Disabled, 0, 0, false)
+	}
+	return dims
 }
 
-func (v *View) layoutInput(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node) layout.Dimensions {
+func (v *View) layoutInput(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node, origin image.Point) layout.Dimensions {
 	if n == nil || th == nil || n.EditorIdx < 0 || int(n.EditorIdx) >= len(v.editors) {
 		return layout.Dimensions{}
 	}
@@ -480,7 +496,11 @@ func (v *View) layoutInput(gtx layout.Context, th *material.Theme, state State, 
 		ed.Layout(egtx, th.Shaper, font.Font{Typeface: th.Face}, th.TextSize, textMat, selMat)
 		off.Pop()
 	}
-	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(w, h))}
+	dims := layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(w, h))}
+	if v.snapRec != nil {
+		v.snapRec.recordLeaf("input", snapshotNodeID(n), ed.Text(), image.Rectangle{Min: origin, Max: origin.Add(dims.Size)}, !n.Disabled, 0, max(0, dims.Size.X-2*gtx.Dp(6)), false)
+	}
+	return dims
 }
 
 func (v *View) layoutScroll(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
@@ -540,7 +560,7 @@ func (v *View) layoutSplitter(gtx layout.Context, th *material.Theme, state Stat
 	return layout.Dimensions{Size: gtx.Constraints.Max}
 }
 
-func (v *View) layoutToast(gtx layout.Context, th *material.Theme, state State, n *Node, loopVar string, loopVal any) layout.Dimensions {
+func (v *View) layoutToast(gtx layout.Context, th *material.Theme, state State, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
 	if n == nil || th == nil {
 		return layout.Dimensions{}
 	}
@@ -560,6 +580,9 @@ func (v *View) layoutToast(gtx layout.Context, th *material.Theme, state State, 
 	off := op.Offset(image.Pt(padX, padY)).Push(gtx.Ops)
 	tCall.Add(gtx.Ops)
 	off.Pop()
+	if v.snapRec != nil {
+		v.snapRecordSingleLineControl(gtx, th, "toast", snapshotNodeID(n), txt, origin, sz, false, font.Font{Typeface: th.Face, Weight: font.Medium}, th.TextSize, sz.X-2*padX)
+	}
 	return layout.Dimensions{Size: sz}
 }
 
@@ -649,7 +672,7 @@ func (v *View) layoutDataGrid(gtx layout.Context, th *material.Theme, state Stat
 	)
 }
 
-func (v *View) layoutMenu(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node) layout.Dimensions {
+func (v *View) layoutMenu(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node, origin image.Point) layout.Dimensions {
 	if n == nil || th == nil || n.MenuIdx < 0 || int(n.MenuIdx) >= len(v.menus) {
 		return layout.Dimensions{}
 	}
@@ -675,11 +698,46 @@ func (v *View) layoutMenu(gtx layout.Context, th *material.Theme, state State, a
 	if !m.Open {
 		return layout.Dimensions{}
 	}
-	return m.Layout(gtx, items, func(rgtx layout.Context, item menu.Item, selected bool, hasSubmenu bool) layout.Dimensions {
+	dims := m.Layout(gtx, items, func(rgtx layout.Context, item menu.Item, selected bool, hasSubmenu bool) layout.Dimensions {
 		col := th.Palette.Fg
 		if selected {
 			col = th.Palette.ContrastBg
 		}
 		return drawTextRun(rgtx, th, item.Label, font.Font{Typeface: th.Face}, th.TextSize, col)
 	})
+	if v.snapRec != nil {
+		snapItems := make([]struct {
+			ID        string
+			Label     string
+			Disabled  bool
+			Separator bool
+		}, len(items))
+		for i, it := range items {
+			snapItems[i].ID = it.ID
+			snapItems[i].Label = it.Label
+			snapItems[i].Disabled = it.Disabled
+			snapItems[i].Separator = it.Separator
+		}
+		v.snapRecordMenu(gtx, th, n, origin, dims.Size, m.Anchor, gtx.Dp(m.RowHeight), gtx.Dp(m.SeparatorHeight), snapItems)
+	}
+	return dims
+}
+
+func (v *View) lookupFloatPx(state State, loopVar string, loopVal any, expr string, fallback float32) float32 {
+	if expr == "" {
+		return fallback
+	}
+	if raw, ok := v.lookup(state, loopVar, loopVal, expr); ok && raw != nil {
+		switch x := raw.(type) {
+		case float32:
+			return x
+		case float64:
+			return float32(x)
+		case int:
+			return float32(x)
+		case int64:
+			return float32(x)
+		}
+	}
+	return fallback
 }
