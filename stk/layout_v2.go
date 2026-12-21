@@ -162,6 +162,8 @@ func (v *View) layoutOverlay(gtx layout.Context, th *material.Theme, state State
 
 	// Measure children into reusable scratch ops (0 allocs, no event consumption)
 	// so we compute exact screen-space PanelOrigin before rendering nested <glass>.
+	savedSnap := v.snapRec
+	v.snapRec = nil
 	v.measureOps.Reset()
 	mgtx := gtx
 	mgtx.Ops = &v.measureOps
@@ -169,6 +171,7 @@ func (v *View) layoutOverlay(gtx layout.Context, th *material.Theme, state State
 	mgtx.Constraints.Min = image.Point{}
 	mgtx.Constraints.Max = innerMax
 	childDims := v.layoutOverlayChildren(mgtx, th, state, nil, slots, n, loopVar, loopVal, image.Point{})
+	v.snapRec = savedSnap
 
 	ox := insetX
 	oy := insetY
@@ -226,7 +229,7 @@ func (v *View) layoutOverlayChildren(gtx layout.Context, th *material.Theme, sta
 // layoutSegmentedPill renders ONE single unified concentric inset pill active
 // indicator (3dp inset, concentric capsule radius, smooth anim.Spring slide)
 // shared identically by <segmented> and <tabs>.
-func (v *View) layoutSegmentedPill(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node) layout.Dimensions {
+func (v *View) layoutSegmentedPill(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node, origin image.Point) layout.Dimensions {
 	if n == nil || th == nil || len(n.Items) == 0 {
 		return layout.Dimensions{}
 	}
@@ -407,7 +410,11 @@ func (v *View) layoutSegmentedPill(gtx layout.Context, th *material.Theme, state
 
 	v.childMacros = v.childMacros[:startIdx]
 	v.childDims = v.childDims[:startIdx]
-	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(totalW, totalH))}
+	dims := layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(totalW, totalH))}
+	if v.snapRec != nil {
+		v.snapRecordSegmented(gtx, th, n, origin, dims.Size, inset, padX, maxH, activeIdx, segXs[:], segWs[:])
+	}
+	return dims
 }
 
 func (v *View) layoutIcon(gtx layout.Context, th *material.Theme, n *Node) layout.Dimensions {
@@ -432,7 +439,7 @@ func (v *View) layoutIcon(gtx layout.Context, th *material.Theme, n *Node) layou
 	return doc.LayoutTinted(gtx, unit.Dp(sz), fg)
 }
 
-func (v *View) layoutIconBtn(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node, loopVar string, loopVal any) layout.Dimensions {
+func (v *View) layoutIconBtn(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
 	if n == nil || th == nil {
 		return layout.Dimensions{}
 	}
@@ -475,7 +482,11 @@ func (v *View) layoutIconBtn(gtx layout.Context, th *material.Theme, state State
 	}
 	sz := gtx.Constraints.Constrain(image.Pt(btnW, btnH))
 
-	hoverT := v.stepHover(gtx, int(n.ClickIdx), !active && click != nil && click.Hovered() && !n.Disabled)
+	btnHovered := false
+	if click != nil {
+		btnHovered = !active && click.Hovered() && !n.Disabled
+	}
+	hoverT := v.stepHover(gtx, int(n.ClickIdx), btnHovered)
 	fg := mixColor(th.Palette.Fg, th.Palette.Bg, 0.25*(1-hoverT))
 	if active {
 		fg = th.Palette.Fg
@@ -509,6 +520,9 @@ func (v *View) layoutIconBtn(gtx layout.Context, th *material.Theme, state State
 		return layout.Dimensions{Size: sz}
 	}
 
+	if v.snapRec != nil {
+		v.snapRec.recordLeaf("iconbtn", snapshotNodeID(n), n.IconName, image.Rectangle{Min: origin, Max: origin.Add(sz)}, !n.Disabled, 0, 0, false)
+	}
 	if click != nil {
 		cgtx := gtx
 		cgtx.Constraints = layout.Exact(sz)
@@ -568,7 +582,11 @@ func (v *View) layoutAccordion(gtx layout.Context, th *material.Theme, state Sta
 	hdrH := max(td.Size.Y+2*padY, iconPx+2*padY)
 	hdrSz := image.Pt(hdrW, hdrH)
 
-	accHoverT := v.stepHover(gtx, int(n.ClickIdx), click != nil && click.Hovered())
+	accHovered := false
+	if click != nil {
+		accHovered = click.Hovered()
+	}
+	accHoverT := v.stepHover(gtx, int(n.ClickIdx), accHovered)
 	drawHdr := func(hgtx layout.Context) layout.Dimensions {
 		pointer.CursorPointer.Add(hgtx.Ops)
 		if accHoverT > 0.005 {
@@ -591,6 +609,11 @@ func (v *View) layoutAccordion(gtx layout.Context, th *material.Theme, state Sta
 		return layout.Dimensions{Size: hdrSz}
 	}
 
+	accSnapIdx := -1
+	if v.snapRec != nil {
+		accSnapIdx = v.snapPushContainer(n)
+		v.snapRecordSingleLineControl(gtx, th, "accordion-header", snapshotNodeID(n), title, origin, hdrSz, true, font.Font{Typeface: th.Face, Weight: font.SemiBold}, th.TextSize, hdrW-(2*padX+iconPx+gtx.Dp(6)))
+	}
 	if click != nil {
 		hgtx := gtx
 		hgtx.Constraints = layout.Exact(hdrSz)
@@ -619,7 +642,11 @@ func (v *View) layoutAccordion(gtx layout.Context, th *material.Theme, state Sta
 			maxW = bodyOff.X + bd.Size.X
 		}
 	}
-	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(maxW, totalH))}
+	dims := layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(maxW, totalH))}
+	if v.snapRec != nil {
+		v.snapRec.popContainer(accSnapIdx, image.Rectangle{Min: origin, Max: origin.Add(dims.Size)})
+	}
+	return dims
 }
 
 func (v *View) layoutModal(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
@@ -698,6 +725,8 @@ func (v *View) layoutModal(gtx layout.Context, th *material.Theme, state State, 
 	cardMaxH := max(0, avail.Y-gtx.Dp(32))
 	innerMax := image.Pt(max(0, cardMaxW-2*pad), max(0, cardMaxH-2*pad))
 
+	savedSnap := v.snapRec
+	v.snapRec = nil
 	v.measureOps.Reset()
 	mgtx := gtx
 	mgtx.Ops = &v.measureOps
@@ -709,6 +738,7 @@ func (v *View) layoutModal(gtx layout.Context, th *material.Theme, state State, 
 		FirstChild: n.FirstChild,
 		Gap:        n.Gap,
 	}, loopVar, loopVal, image.Point{})
+	v.snapRec = savedSnap
 
 	titleH := 0
 	if n.Title != "" {
@@ -754,13 +784,20 @@ func (v *View) layoutModal(gtx layout.Context, th *material.Theme, state State, 
 		gst.Pop()
 	}
 
+	modalSnapIdx := -1
+	if v.snapRec != nil {
+		modalSnapIdx = v.snapPushContainer(n)
+	}
 	curY := pad
 	if n.Title != "" {
 		toff := op.Offset(image.Pt(pad, curY)).Push(gtx.Ops)
 		tgtx := gtx
 		tgtx.Constraints.Min = image.Point{}
 		tgtx.Constraints.Max = image.Pt(max(0, boxSize.X-2*pad), titleH)
-		drawTextRun(tgtx, th, n.Title, font.Font{Typeface: th.Face, Weight: font.SemiBold}, max(th.TextSize+2, 15), th.Palette.Fg)
+		td := drawTextRun(tgtx, th, n.Title, font.Font{Typeface: th.Face, Weight: font.SemiBold}, max(th.TextSize+2, 15), th.Palette.Fg)
+		if v.snapRec != nil {
+			v.snapRecordSingleLineControl(tgtx, th, "heading", "", n.Title, cardOrigin.Add(image.Pt(pad, curY)), td.Size, false, font.Font{Typeface: th.Face, Weight: font.SemiBold}, max(th.TextSize+2, 15), max(0, boxSize.X-2*pad))
+		}
 		toff.Pop()
 		curY += titleH
 	}
@@ -781,30 +818,14 @@ func (v *View) layoutModal(gtx layout.Context, th *material.Theme, state State, 
 		bst.Pop()
 		v.inGlass = prevInGlass
 	}
+	if v.snapRec != nil {
+		v.snapRec.popContainer(modalSnapIdx, image.Rectangle{Min: cardOrigin, Max: cardOrigin.Add(boxSize)})
+	}
 	st.Pop()
 	if backdropClicked {
 		closeModal()
 	}
 	return layout.Dimensions{Size: avail}
-}
-
-func (v *View) lookupFloatPx(state State, loopVar string, loopVal any, expr string, fallback float32) float32 {
-	if expr == "" {
-		return fallback
-	}
-	if raw, ok := v.lookup(state, loopVar, loopVal, expr); ok && raw != nil {
-		switch x := raw.(type) {
-		case float32:
-			return x
-		case float64:
-			return float32(x)
-		case int:
-			return float32(x)
-		case int64:
-			return float32(x)
-		}
-	}
-	return fallback
 }
 
 func (v *View) layoutPopover(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
@@ -876,6 +897,8 @@ func (v *View) layoutPopover(gtx layout.Context, th *material.Theme, state State
 	popW = min(popW, max(0, avail.X-gtx.Dp(16)))
 	innerMax := image.Pt(max(0, popW-2*pad), max(0, avail.Y-gtx.Dp(16)-2*pad))
 
+	savedSnap := v.snapRec
+	v.snapRec = nil
 	v.measureOps.Reset()
 	mgtx := gtx
 	mgtx.Ops = &v.measureOps
@@ -887,6 +910,7 @@ func (v *View) layoutPopover(gtx layout.Context, th *material.Theme, state State
 		FirstChild: n.FirstChild,
 		Gap:        n.Gap,
 	}, loopVar, loopVal, image.Point{})
+	v.snapRec = savedSnap
 
 	boxSize := image.Pt(max(popW, bodyDims.Size.X+2*pad), min(avail.Y-gtx.Dp(16), bodyDims.Size.Y+2*pad))
 	margin := gtx.Dp(8)
@@ -927,6 +951,10 @@ func (v *View) layoutPopover(gtx layout.Context, th *material.Theme, state State
 		gst.Pop()
 	}
 
+	popSnapIdx := -1
+	if v.snapRec != nil {
+		popSnapIdx = v.snapPushContainer(n)
+	}
 	if n.FirstChild >= 0 {
 		prevInGlass := v.inGlass
 		v.inGlass = true
@@ -944,6 +972,9 @@ func (v *View) layoutPopover(gtx layout.Context, th *material.Theme, state State
 		bst.Pop()
 		cst.Pop()
 		v.inGlass = prevInGlass
+	}
+	if v.snapRec != nil {
+		v.snapRec.popContainer(popSnapIdx, image.Rectangle{Min: popOrigin, Max: popOrigin.Add(boxSize)})
 	}
 	st.Pop()
 	if backdropClicked {

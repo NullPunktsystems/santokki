@@ -22,11 +22,20 @@ import (
 // Layout renders the compiled .stk View into gtx using th, state, actions, and slots.
 // Steady-state calls execute with 0 heap allocations per frame.
 func (v *View) Layout(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots) layout.Dimensions {
+	return v.layoutWithSnapshot(gtx, th, state, actions, slots, nil)
+}
+
+func (v *View) layoutWithSnapshot(gtx layout.Context, th *material.Theme, state State, actions Actions, slots Slots, rec *snapshotRecorder) layout.Dimensions {
 	if v == nil || len(v.nodes) == 0 {
 		return layout.Dimensions{}
 	}
 	if th == nil {
 		return layout.Dimensions{}
+	}
+	if rec != nil {
+		prev := v.snapRec
+		v.snapRec = rec
+		defer func() { v.snapRec = prev }()
 	}
 	return v.layoutNode(gtx, th, state, actions, slots, 0, "", nil, image.Point{})
 }
@@ -62,26 +71,39 @@ func (v *View) layoutNode(gtx layout.Context, th *material.Theme, state State, a
 	}
 
 	switch n.Kind {
-	case TagRoot:
-		return v.layoutVStack(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
-	case TagVStack:
-		return v.layoutVStack(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
-	case TagHStack:
-		return v.layoutHStack(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
-	case TagZStack:
-		return v.layoutZStack(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
-	case TagOverlay:
-		return v.layoutOverlay(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
-	case TagGlass:
-		return v.layoutGlass(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
-	case TagCard, TagPanel:
-		return v.layoutSurface(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
+	case TagRoot, TagVStack, TagHStack, TagZStack, TagOverlay, TagGlass, TagCard, TagPanel, TagScroll, TagSplitter:
+		snapIdx := -1
+		if v.snapRec != nil {
+			snapIdx = v.snapPushContainer(n)
+		}
+		var dims layout.Dimensions
+		switch n.Kind {
+		case TagRoot, TagVStack:
+			dims = v.layoutVStack(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
+		case TagHStack:
+			dims = v.layoutHStack(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
+		case TagZStack:
+			dims = v.layoutZStack(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
+		case TagOverlay:
+			dims = v.layoutOverlay(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
+		case TagGlass:
+			dims = v.layoutGlass(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
+		case TagCard, TagPanel:
+			dims = v.layoutSurface(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
+		case TagScroll:
+			dims = v.layoutScroll(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
+		case TagSplitter:
+			dims = v.layoutSplitter(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
+		default:
+		}
+		if v.snapRec != nil {
+			v.snapRec.popContainer(snapIdx, image.Rectangle{Min: origin, Max: origin.Add(dims.Size)})
+		}
+		return dims
 	case TagTabs, TagSegmented:
-		return v.layoutSegmentedPill(gtx, th, state, actions, n)
-	case TagIcon:
-		return v.layoutIcon(gtx, th, n)
+		return v.layoutSegmentedPill(gtx, th, state, actions, n, origin)
 	case TagIconBtn:
-		return v.layoutIconBtn(gtx, th, state, actions, n, loopVar, loopVal)
+		return v.layoutIconBtn(gtx, th, state, actions, n, loopVar, loopVal, origin)
 	case TagAccordion:
 		return v.layoutAccordion(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	case TagModal:
@@ -89,46 +111,52 @@ func (v *View) layoutNode(gtx layout.Context, th *material.Theme, state State, a
 	case TagPopover:
 		return v.layoutPopover(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
 	case TagButton:
-		return v.layoutButton(gtx, th, state, actions, n, loopVar, loopVal)
+		return v.layoutButton(gtx, th, state, actions, n, loopVar, loopVal, origin)
 	case TagBadge:
-		return v.layoutBadge(gtx, th, state, n, loopVar, loopVal)
+		return v.layoutBadge(gtx, th, state, n, loopVar, loopVal, origin)
 	case TagText, TagH1, TagH2, TagH3:
-		return v.layoutText(gtx, th, state, n, loopVar, loopVal)
-	case TagDivider:
-		return v.layoutDivider(gtx, th, n)
-	case TagSpacer:
-		return v.layoutSpacer(gtx, n)
+		return v.layoutText(gtx, th, state, n, loopVar, loopVal, origin)
 	case TagInput:
-		return v.layoutInput(gtx, th, state, actions, n)
+		return v.layoutInput(gtx, th, state, actions, n, origin)
 	case TagSlider:
-		return v.layoutSlider(gtx, th, state, actions, n)
+		return v.layoutSlider(gtx, th, state, actions, n, origin)
 	case TagToggle:
-		return v.layoutToggle(gtx, th, state, actions, n)
-	case TagScroll:
-		return v.layoutScroll(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
-	case TagSplitter:
-		return v.layoutSplitter(gtx, th, state, actions, slots, n, loopVar, loopVal, origin)
+		return v.layoutToggle(gtx, th, state, actions, n, origin)
 	case TagToast:
-		return v.layoutToast(gtx, th, state, n, loopVar, loopVal)
-	case TagCommandPalette:
-		return v.layoutCommandPalette(gtx, th, state, actions, n)
-	case TagDataGrid:
-		return v.layoutDataGrid(gtx, th, state, actions, n)
+		return v.layoutToast(gtx, th, state, n, loopVar, loopVal, origin)
 	case TagMenu:
-		return v.layoutMenu(gtx, th, state, actions, n)
-	case TagSlot:
-		if slots != nil {
-			if w, ok := slots[n.SlotName]; ok && w != nil {
-				return w(gtx)
-			}
-		}
-		return layout.Dimensions{}
-	case TagViewport:
-		return v.layoutViewport(gtx, n)
+		return v.layoutMenu(gtx, th, state, actions, n, origin)
 	case TagSwatch:
-		return v.layoutSwatch(gtx, th, state, actions, n, loopVar, loopVal)
-	case TagMarquee:
-		return v.layoutMarquee(gtx, th, state, n, loopVar, loopVal)
+		return v.layoutSwatch(gtx, th, state, actions, n, loopVar, loopVal, origin)
+	case TagIcon, TagDivider, TagSpacer, TagCommandPalette, TagDataGrid, TagSlot, TagViewport, TagMarquee:
+		var dims layout.Dimensions
+		switch n.Kind {
+		case TagIcon:
+			dims = v.layoutIcon(gtx, th, n)
+		case TagDivider:
+			dims = v.layoutDivider(gtx, th, n)
+		case TagSpacer:
+			dims = v.layoutSpacer(gtx, n)
+		case TagCommandPalette:
+			dims = v.layoutCommandPalette(gtx, th, state, actions, n)
+		case TagDataGrid:
+			dims = v.layoutDataGrid(gtx, th, state, actions, n)
+		case TagSlot:
+			if slots != nil {
+				if w, ok := slots[n.SlotName]; ok && w != nil {
+					dims = w(gtx)
+				}
+			}
+		case TagViewport:
+			dims = v.layoutViewport(gtx, n)
+		case TagMarquee:
+			dims = v.layoutMarquee(gtx, th, state, n, loopVar, loopVal)
+		default:
+		}
+		if v.snapRec != nil {
+			v.snapRec.recordLeaf(snapshotTagName(n.Kind), snapshotNodeID(n), "", image.Rectangle{Min: origin, Max: origin.Add(dims.Size)}, false, 0, 0, false)
+		}
+		return dims
 	default:
 		return layout.Dimensions{}
 	}
@@ -260,10 +288,15 @@ func (v *View) layoutHStack(gtx layout.Context, th *material.Theme, state State,
 		children = append(children, child)
 	}
 
+	var snapTrack []hstackSnapChild
+	if v.snapRec != nil {
+		snapTrack = make([]hstackSnapChild, 0, len(children))
+	}
 	if n.Justify == "between" && len(children) >= 2 && len(children) <= len(childBuf) {
 		var done [32]bool
 		var recMacros [32]op.CallOp
 		var recDims [32]layout.Dimensions
+		var recSnap [32]hstackSnapChild
 		reservedW := 0
 		compactCount := 0
 
@@ -278,9 +311,17 @@ func (v *View) layoutHStack(gtx layout.Context, th *material.Theme, state State,
 				remW = max(0, remW-gap)
 			}
 			cgtx.Constraints.Max = image.Pt(remW, innerMaxH)
+			estOrg := origin.Add(image.Pt(pad, pad))
+			snStart := 0
+			if v.snapRec != nil {
+				snStart = len(v.snapRec.snap.Nodes)
+			}
 			m := op.Record(gtx.Ops)
-			dims := v.layoutNode(cgtx, th, state, actions, slots, child, loopVar, loopVal, origin.Add(image.Pt(pad, pad)))
+			dims := v.layoutNode(cgtx, th, state, actions, slots, child, loopVar, loopVal, estOrg)
 			call := m.Stop()
+			if v.snapRec != nil {
+				recSnap[i] = hstackSnapChild{estOrigin: estOrg, startIdx: snStart, endIdx: len(v.snapRec.snap.Nodes)}
+			}
 			done[i] = true
 			recMacros[i] = call
 			recDims[i] = dims
@@ -305,9 +346,17 @@ func (v *View) layoutHStack(gtx layout.Context, th *material.Theme, state State,
 			gaps := compactCount + flexCount
 			remW := max(0, innerMaxW-used-gaps*gap)
 			cgtx.Constraints.Max = image.Pt(remW, innerMaxH)
+			estOrg := origin.Add(image.Pt(pad+flexUsedW, pad))
+			snStart := 0
+			if v.snapRec != nil {
+				snStart = len(v.snapRec.snap.Nodes)
+			}
 			m := op.Record(gtx.Ops)
-			dims := v.layoutNode(cgtx, th, state, actions, slots, child, loopVar, loopVal, origin.Add(image.Pt(pad+flexUsedW, pad)))
+			dims := v.layoutNode(cgtx, th, state, actions, slots, child, loopVar, loopVal, estOrg)
 			call := m.Stop()
+			if v.snapRec != nil {
+				recSnap[i] = hstackSnapChild{estOrigin: estOrg, startIdx: snStart, endIdx: len(v.snapRec.snap.Nodes)}
+			}
 			recMacros[i] = call
 			recDims[i] = dims
 			if dims.Size.X > 0 || dims.Size.Y > 0 {
@@ -323,6 +372,9 @@ func (v *View) layoutHStack(gtx layout.Context, th *material.Theme, state State,
 			}
 			v.childMacros = append(v.childMacros, recMacros[i])
 			v.childDims = append(v.childDims, dims)
+			if v.snapRec != nil {
+				snapTrack = append(snapTrack, recSnap[i])
+			}
 			if count > 0 {
 				totalW += gap
 			}
@@ -345,14 +397,22 @@ func (v *View) layoutHStack(gtx layout.Context, th *material.Theme, state State,
 			if count > 0 {
 				estX += gap
 			}
+			estOrg := origin.Add(image.Pt(estX, pad))
+			snStart := 0
+			if v.snapRec != nil {
+				snStart = len(v.snapRec.snap.Nodes)
+			}
 			m := op.Record(gtx.Ops)
-			dims := v.layoutNode(cgtx, th, state, actions, slots, child, loopVar, loopVal, origin.Add(image.Pt(estX, pad)))
+			dims := v.layoutNode(cgtx, th, state, actions, slots, child, loopVar, loopVal, estOrg)
 			call := m.Stop()
 			if dims.Size.X == 0 && dims.Size.Y == 0 {
 				continue
 			}
 			v.childMacros = append(v.childMacros, call)
 			v.childDims = append(v.childDims, dims)
+			if v.snapRec != nil {
+				snapTrack = append(snapTrack, hstackSnapChild{estOrigin: estOrg, startIdx: snStart, endIdx: len(v.snapRec.snap.Nodes)})
+			}
 			if count > 0 {
 				totalW += gap
 			}
@@ -397,6 +457,10 @@ func (v *View) layoutHStack(gtx layout.Context, th *material.Theme, state State,
 		st := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
 		macros[i].Add(gtx.Ops)
 		st.Pop()
+		if v.snapRec != nil && i < len(snapTrack) {
+			tr := snapTrack[i]
+			v.snapRec.shiftSubtree(tr.startIdx, tr.endIdx, origin.Add(image.Pt(x, y)).Sub(tr.estOrigin))
+		}
 		x += d.Size.X + stepGap
 	}
 
@@ -561,7 +625,7 @@ func (v *View) layoutSurface(gtx layout.Context, th *material.Theme, state State
 	return layout.Dimensions{Size: boxSize}
 }
 
-func (v *View) layoutText(gtx layout.Context, th *material.Theme, state State, n *Node, loopVar string, loopVal any) layout.Dimensions {
+func (v *View) layoutText(gtx layout.Context, th *material.Theme, state State, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
 	size := th.TextSize
 	weight := font.Normal
 	switch n.Kind {
@@ -600,7 +664,12 @@ func (v *View) layoutText(gtx layout.Context, th *material.Theme, state State, n
 				style = font.Italic
 			}
 		}
-		return drawTextRun(gtx, th, txt, font.Font{Typeface: th.Face, Weight: weight, Style: style}, size, col)
+		f := font.Font{Typeface: th.Face, Weight: weight, Style: style}
+		d := drawTextRun(gtx, th, txt, f, size, col)
+		if v.snapRec != nil {
+			v.snapRecordTextLeaf(gtx, th, n, origin, d, txt, f, size)
+		}
+		return d
 	}
 
 	// Multi-span inline Markdown row (**bold**, *italic*, `code`).
@@ -634,7 +703,12 @@ func (v *View) layoutText(gtx layout.Context, th *material.Theme, state State, n
 			maxH = d.Size.Y
 		}
 	}
-	return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(x, maxH))}
+	dims := layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(x, maxH))}
+	if v.snapRec != nil {
+		fullTxt := v.formatSpans(n.Spans, state, loopVar, loopVal)
+		v.snapRecordTextLeaf(gtx, th, n, origin, dims, fullTxt, font.Font{Typeface: th.Face, Weight: weight}, size)
+	}
+	return dims
 }
 
 func drawTextRun(gtx layout.Context, th *material.Theme, txt string, f font.Font, size unit.Sp, col color.NRGBA) layout.Dimensions {
@@ -668,7 +742,7 @@ func (v *View) evalActive(state State, loopVar string, loopVal any, n *Node) boo
 	return v.evalCond(state, loopVar, loopVal, n.ActiveExpr, n.ActiveNegated)
 }
 
-func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node, loopVar string, loopVal any) layout.Dimensions {
+func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State, actions Actions, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
 	if n == nil || th == nil {
 		return layout.Dimensions{}
 	}
@@ -796,6 +870,9 @@ func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State,
 		return layout.Dimensions{Size: btnSize}
 	}
 
+	if v.snapRec != nil {
+		v.snapRecordSingleLineControl(gtx, th, "button", snapshotNodeID(n), txt, origin, btnSize, !n.Disabled, font.Font{Typeface: th.Face, Weight: weight}, th.TextSize, btnSize.X-2*padX)
+	}
 	if click != nil && !n.Disabled {
 		bgtx := gtx
 		bgtx.Constraints = layout.Exact(btnSize)
@@ -804,7 +881,7 @@ func (v *View) layoutButton(gtx layout.Context, th *material.Theme, state State,
 	return drawBtn(gtx)
 }
 
-func (v *View) layoutBadge(gtx layout.Context, th *material.Theme, state State, n *Node, loopVar string, loopVal any) layout.Dimensions {
+func (v *View) layoutBadge(gtx layout.Context, th *material.Theme, state State, n *Node, loopVar string, loopVal any, origin image.Point) layout.Dimensions {
 	if n == nil || th == nil {
 		return layout.Dimensions{}
 	}
@@ -856,6 +933,9 @@ func (v *View) layoutBadge(gtx layout.Context, th *material.Theme, state State, 
 	off := op.Offset(image.Pt((sz.X-td.Size.X)/2, (sz.Y-td.Size.Y)/2)).Push(gtx.Ops)
 	tCall.Add(gtx.Ops)
 	off.Pop()
+	if v.snapRec != nil {
+		v.snapRecordSingleLineControl(gtx, th, "badge", snapshotNodeID(n), txt, origin, sz, false, font.Font{Typeface: th.Face, Weight: font.SemiBold}, th.TextSize, sz.X-2*padX)
+	}
 	return layout.Dimensions{Size: sz}
 }
 

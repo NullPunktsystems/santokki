@@ -67,6 +67,9 @@ type View struct {
 	inGlassCapsule bool
 	capsuleRad     int
 	capsuleInnerH  int
+
+	// Optional read-only layout snapshot recorder (nil in production -> 0 allocs).
+	snapRec *snapshotRecorder
 }
 
 // SetBackdrop sets a software RGBA backdrop image used by all <glass> and

@@ -72,6 +72,7 @@ type AppConfig struct {
 // material theme, reactive state, and headless/live frame loop.
 type App struct {
 	mu       sync.RWMutex
+	frameMu  sync.Mutex
 	cfg      AppConfig
 	win      *app.Window
 	ops      op.Ops
@@ -250,6 +251,10 @@ func (a *App) runWindowLoop(w *app.Window) error {
 }
 
 func (a *App) renderContext(gtx layout.Context) {
+	a.renderContextWithSnapshot(gtx, nil)
+}
+
+func (a *App) renderContextWithSnapshot(gtx layout.Context, rec *snapshotRecorder) {
 	a.mu.Lock()
 	a.frames++
 	frameNum := a.frames
@@ -263,9 +268,9 @@ func (a *App) renderContext(gtx layout.Context) {
 	}
 
 	if a.cfg.Project != nil {
-		a.cfg.Project.Layout(gtx, screen, th, nil, nil)
+		a.cfg.Project.layoutWithSnapshot(gtx, screen, th, nil, nil, rec)
 	} else if a.cfg.View != nil {
-		a.cfg.View.Layout(gtx, th, st, nil, nil)
+		a.cfg.View.layoutWithSnapshot(gtx, th, st, nil, nil, rec)
 	}
 
 	if a.cfg.OnKey != nil {
@@ -289,12 +294,31 @@ func (a *App) renderContext(gtx layout.Context) {
 // rendering, DMABUF/RGBA backdrop propagation, and input routing) with 0 heap
 // allocations in steady state.
 func (a *App) StepFrame(physW, physH int, pxPerDp float32) {
+	a.stepFrameInternal(physW, physH, pxPerDp, nil)
+}
+
+// StepFrameSnapshot executes one full deterministic headless frame and returns
+// a read-only LayoutSnapshot of every visible layout node, control bounds,
+// Z-layer, interactivity, and single-line text width metrics.
+func (a *App) StepFrameSnapshot(physW, physH int, pxPerDp float32) *LayoutSnapshot {
+	if a == nil || physW <= 0 || physH <= 0 {
+		return nil
+	}
+	rec := newSnapshotRecorder(physW, physH)
+	a.stepFrameInternal(physW, physH, pxPerDp, rec)
+	return &rec.snap
+}
+
+func (a *App) stepFrameInternal(physW, physH int, pxPerDp float32, rec *snapshotRecorder) {
 	if a == nil || physW <= 0 || physH <= 0 {
 		return
 	}
 	if pxPerDp <= 0 {
 		pxPerDp = 1
 	}
+	a.frameMu.Lock()
+	defer a.frameMu.Unlock()
+
 	a.ops.Reset()
 	a.now = a.now.Add(16 * time.Millisecond)
 	gtx := layout.Context{
@@ -304,7 +328,7 @@ func (a *App) StepFrame(physW, physH int, pxPerDp float32) {
 		Constraints: layout.Exact(image.Pt(physW, physH)),
 		Source:      a.router.Source(),
 	}
-	a.renderContext(gtx)
+	a.renderContextWithSnapshot(gtx, rec)
 	a.router.Frame(&a.ops)
 	a.mu.RLock()
 	f := a.frames
